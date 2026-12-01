@@ -70,6 +70,6 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 
 ## Validación
 
-**30 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**31 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.

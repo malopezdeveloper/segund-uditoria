@@ -20,9 +20,16 @@ $script:card=[Drawing.ColorTranslator]::FromHtml('#101d2d')
 $script:cyan=[Drawing.Color]::Turquoise;$script:muted=[Drawing.Color]::LightSteelBlue
 $form=New-Object Windows.Forms.Form
 $form.Text='Características del equipo - PowerShell';$form.BackColor=$script:bg;$form.ForeColor=[Drawing.Color]::WhiteSmoke
-$form.FormBorderStyle='None';$form.WindowState='Maximized';$form.MinimumSize=New-Object Drawing.Size(800,600)
+$form.FormBorderStyle='None';$form.WindowState='Normal';$form.MinimumSize=New-Object Drawing.Size(800,600)
 $form.KeyPreview=$true;$form.AutoScaleMode='None'
-$form.MaximizedBounds=[Windows.Forms.Screen]::PrimaryScreen.Bounds
+function Apply-FullScreen($window,$bounds) {
+    # MaximizedBounds es protegida en WinForms; usar sólo propiedades públicas.
+    $window.WindowState='Normal'
+    $window.FormBorderStyle='None'
+    $window.StartPosition='Manual'
+    $window.Bounds=$bounds
+}
+Apply-FullScreen $form ([Windows.Forms.Screen]::PrimaryScreen.Bounds)
 $panel=New-Object AuditPanel;$panel.Dock='Fill';$panel.BackColor=$script:bg;$form.Controls.Add($panel)
 $tip=New-Object Windows.Forms.ToolTip
 function Font($size,$bold=$true) {
@@ -375,7 +382,7 @@ $timer.Add_Tick({
 $form.Add_KeyDown({
     if ($_.KeyCode -eq 'F8') {Set-Photo (!$script:photo);$_.Handled=$true}
     elseif ($_.KeyCode -eq 'Escape') {if ($script:photo) {Set-Photo $false} else {$form.Close()}}
-    elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {$form.MaximizedBounds=[Windows.Forms.Screen]::FromControl($form).Bounds;$form.FormBorderStyle='None';$form.WindowState='Maximized'}}
+    elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {Apply-FullScreen $form ([Windows.Forms.Screen]::FromControl($form).Bounds)}}
 })
 $panel.Add_Resize({$panel.Invalidate()})
 $form.Add_FormClosing({$script:closing=$true;$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})

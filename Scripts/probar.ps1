@@ -116,4 +116,10 @@ $old=($initial.Blocks | Where-Object {$_.Names -contains 'RAM'}).Rect.Height
 $new=($grown.Blocks | Where-Object {$_.Names -contains 'RAM'}).Rect.Height
 Check ($new -gt $old) 'El recuadro crece al aumentar RAM'
 Check ($grown.Groups.Discos.Size -eq $initial.Groups.Discos.Size) 'Aumentar RAM no reduce el texto de discos'
+$fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Apply-FullScreen'},$false)
+. ([scriptblock]::Create($fn.Extent.Text))
+$window=[pscustomobject]@{WindowState='Maximized';FormBorderStyle='Sizable';StartPosition='CenterScreen';Bounds=$null}
+$bounds=Rect 1920 0 1920 1080
+Apply-FullScreen $window $bounds
+Check ($window.Bounds -eq $bounds -and $window.WindowState -eq 'Normal' -and $window.FormBorderStyle -eq 'None') 'Pantalla completa mediante Bounds público, sin propiedad protegida'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."
