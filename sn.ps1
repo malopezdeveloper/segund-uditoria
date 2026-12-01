@@ -26,87 +26,57 @@ function ValidNumber($n) { return ($null -ne $n -and [double]$n -gt 0 -and [doub
 '@
 $definitions = [ordered]@{}
 $definitions['Equipo'] = @'
-Section 'EQUIPO'
-$pc = Query 'Win32_ComputerSystem'
-$bios = Query 'Win32_BIOS'
-$chassis = Query 'Win32_SystemEnclosure'
-Info 'Fabricante' $pc.Manufacturer
-Info 'Modelo' $pc.Model
+$pc=Query 'Win32_ComputerSystem';$bios=Query 'Win32_BIOS'
+Info 'MARCA' $pc.Manufacturer
+Info 'MODELO' $pc.Model
 Info 'SN' $bios.SerialNumber
-
 '@
 $definitions['Licencia'] = @'
-Section 'LICENCIA WINDOWS'
-$os = Query 'Win32_OperatingSystem'
-Info 'Windows instalado' $os.Caption
-function Normalize-Key($value) {
-    return (([string]$value).Trim().ToUpperInvariant() -replace '\s','')
-}
-$registryKey=''; $registryError=$false
-try {
-    $reg = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform' -ErrorAction Stop
-    $registryKey=Normalize-Key $reg.BackupProductKeyDefault
-} catch { $registryError=$true }
-$sl = Query 'SoftwareLicensingService'
-$firmwareKey=Normalize-Key $sl.OA3xOriginalProductKey
-$keyPattern='^[A-Z0-9]{5}(-[A-Z0-9]{5}){4}$'
-$hasRegistry=$registryKey -match $keyPattern
-$hasFirmware=$firmwareKey -match $keyPattern
-$same=$hasRegistry -and $hasFirmware -and ($registryKey -eq $firmwareKey)
-$different=$hasRegistry -and $hasFirmware -and !$same
-if ($same) {
-    Info 'Comparacion' 'REGISTRO Y FIRMWARE COINCIDEN'
-    Info 'Clave (Registro + OEM)' $registryKey
-    Info 'Descripcion OEM' $sl.OA3xOriginalProductKeyDescription
-} else {
-    if ($different) { Write-Output '! ATENCION: CLAVES DE REGISTRO Y FIRMWARE DISTINTAS' }
-    else { Write-Output '! COMPARACION NO DISPONIBLE: falta alguna clave valida' }
-    Write-Output '[CLAVE DEL REGISTRO]'
-    if ($hasRegistry) { Info 'Clave completa' $registryKey }
-    elseif ($registryError) { Info 'Clave completa' 'Registro no accesible' }
-    else { Info 'Clave completa' 'No disponible o formato no valido' }
-    Info 'Origen' 'HKLM / SoftwareProtectionPlatform / BackupProductKeyDefault'
-    Write-Output 'Puede ser una clave generica o anterior; no acredita activacion.'
-    Write-Output '[LICENCIA OEM DEL FIRMWARE]'
-    if ($hasFirmware) { Info 'Clave completa' $firmwareKey }
-    else { Info 'Clave completa' 'No disponible o formato no valido' }
-    Info 'Tipo' 'OEM del firmware (si existe)'
-    Info 'Descripcion OEM' $sl.OA3xOriginalProductKeyDescription
-    Write-Output 'La activacion de esta clave OEM no se comprueba por separado.'
-}
-$licenses = @(Query 'SoftwareLicensingProduct')
-$states = @{0='Sin licencia';1='Activado';2='Periodo de gracia inicial';3='Periodo de gracia adicional';4='Gracia: no original';5='Notificacion';6='Gracia ampliada'}
-Write-Output '[LICENCIA INSTALADA EN WINDOWS]'
-if (!$licenses.Count) { Info 'Canal / activacion' 'No disponible' }
+$os=Query 'Win32_OperatingSystem'
+$edition=([string]$os.Caption -replace '^Microsoft\s+','' -replace '^Windows\s+','').Trim()
+$licenses=@(Query 'SoftwareLicensingProduct' | Sort-Object -Property @(@{Expression={if ($_.LicenseStatus -eq 1) {0} else {1}}},'Name'))
+$states=@{0='SIN LICENCIA';1='ACTIVADO';2='EN GRACIA';3='EN GRACIA';4='NO ORIGINAL';5='SIN ACTIVAR';6='EN GRACIA'}
+if (!$licenses.Count) {Info 'WINDOWS' "$edition | Licencia no disponible"}
 foreach ($lic in $licenses) {
-    $channel=$null
-    if ($lic.Description -match ',\s*(.+?)\s+channel') { $channel=$Matches[1] }
-    if (!$same) { Info 'Producto' $lic.Name }
-    Info 'Canal instalado' $channel
-    Info 'Estado instalado' $states[[int]$lic.LicenseStatus]
-    if (!$same) {
-        Info 'Descripcion instalada' $lic.Description
-        Info 'Ultimos 5 instalados' $lic.PartialProductKey
-    }
+ $channel='Tipo no disponible'
+ if ($lic.Description -match ',\s*(.+?)\s+channel') {$channel=$Matches[1]}
+ $state=$states[[int]$lic.LicenseStatus];if (!$state) {$state='ESTADO DESCONOCIDO'}
+ Info 'WINDOWS' "$edition | $channel | $state"
+}
+$regKey='';$oemKey=''
+try {$regKey=([string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform' -ErrorAction Stop).BackupProductKeyDefault).Trim().ToUpperInvariant()} catch {}
+$sl=Query 'SoftwareLicensingService'
+$oemKey=([string]$sl.OA3xOriginalProductKey).Trim().ToUpperInvariant()
+$pattern='^[A-Z0-9]{5}(-[A-Z0-9]{5}){4}$'
+$hasReg=$regKey -match $pattern;$hasOem=$oemKey -match $pattern
+if ($hasReg -and $hasOem -and $regKey -eq $oemKey) {
+ Info 'CLAVE REGISTRO = OEM' $regKey
+} else {
+ $prefix='';if ($hasReg -and $hasOem) {Write-Output '! CLAVES DISTINTAS';$prefix='! '}
+ if (!$hasReg) {$regKey='NO DISPONIBLE'}
+ if (!$hasOem) {$oemKey='NO DISPONIBLE'}
+ Info ($prefix+'CLAVE REGISTRO') $regKey
+ Info ($prefix+'CLAVE OEM') $oemKey
+ if ($hasOem -and $sl.OA3xOriginalProductKeyDescription) {Info 'OEM' $sl.OA3xOriginalProductKeyDescription}
 }
 '@
 $definitions['RAM'] = @'
-Section 'RAM INSTALADA'
+Section 'RAM'
 $modules = @(Query 'Win32_PhysicalMemory')
 $total = ($modules | Measure-Object Capacity -Sum).Sum
-if ($total) { Info 'Total fisico' ('{0:N2} GB' -f ($total/1073741824)) } else { $pc=Query 'Win32_ComputerSystem'; Info 'Total fisico' ('{0:N2} GB (sistema)' -f ($pc.TotalPhysicalMemory/1073741824)) }
+if ($total) { Info 'RAM TOTAL' ('{0:0.##} GB' -f ($total/1073741824)) } else { $pc=Query 'Win32_ComputerSystem'; Info 'RAM TOTAL' ('{0:0.##} GB (sistema)' -f ($pc.TotalPhysicalMemory/1073741824)) }
 $types = @{20='DDR';21='DDR2';24='DDR3';26='DDR4';30='LPDDR4';34='DDR5';35='LPDDR5'}
 $number=0
 foreach ($m in $modules) {
     $number++
     $type = $types[[int]$m.SMBIOSMemoryType]; if (!$type) { $type='Tipo no informado' }
     $speed = $m.ConfiguredClockSpeed; if (!$speed) { $speed=$m.Speed }
-    Info ("RAM $number") ("$($m.DeviceLocator) | {0:N2} GB | $type | $speed MHz | $($m.Manufacturer) $($m.PartNumber.Trim())" -f ($m.Capacity/1073741824))
+    Info ("RAM $number") ("{0:0.##} GB | $type | $speed MHz | $($m.Manufacturer) $(([string]$m.PartNumber).Trim())" -f ($m.Capacity/1073741824))
 }
 
 '@
 $definitions['Discos'] = @'
-Section 'ALMACENAMIENTO FISICO'
+Section 'DISCOS'
 $physical = @()
 try { $physical = @(Get-CimInstance -Namespace root/Microsoft/Windows/Storage -ClassName MSFT_PhysicalDisk -Property @('DeviceId','FriendlyName','SerialNumber','MediaType') -OperationTimeoutSec 5 -ErrorAction Stop) } catch {}
 $disks = @(Query 'Win32_DiskDrive')
@@ -116,16 +86,19 @@ foreach ($d in $disks) {
     try {
     $match = @($physical | Where-Object { $_.SerialNumber -and $d.SerialNumber -and $_.SerialNumber.Trim() -eq $d.SerialNumber.Trim() })
     if ($match.Count -ne 1) { $match = @($physical | Where-Object { [string]$_.DeviceId -eq [string]$d.Index -and $_.FriendlyName -eq $d.Model }) }
-    $kind = 'SSD/HDD no determinado'
+    $kind = 'Tipo N/D'
     if ($match.Count -eq 1) {
         # Get-PhysicalDisk puede devolver numeros o nombres como SSD/HDD.
         switch (([string]$match[0].MediaType).Trim().ToUpperInvariant()) {
-            '3' {$kind='HDD'} 'HDD' {$kind='HDD'}
-            '4' {$kind='SSD'} 'SSD' {$kind='SSD'}
-            '5' {$kind='SCM'} 'SCM' {$kind='SCM'}
+            '3' {$kind='HDD'}
+            'HDD' {$kind='HDD'}
+            '4' {$kind='SSD'}
+            'SSD' {$kind='SSD'}
+            '5' {$kind='SCM'}
+            'SCM' {$kind='SCM'}
         }
     }
-    Info ("Disco $number") ("$kind | $($d.Model) | {0:N0} GB | $($d.InterfaceType) | SN: $($d.SerialNumber)" -f ($d.Size/1e9))
+    Info ("Disco $number") ("$kind | $($d.Model) | {0:N0} GB | SN: $($d.SerialNumber)" -f ($d.Size/1e9))
     } catch {
         Info 'Disco' $d.Model
         Write-Host ("No se pudieron leer todos los datos de este disco: {0}" -f $_.Exception.Message) -ForegroundColor Yellow
@@ -135,62 +108,52 @@ if (!$disks.Count) { Info 'Discos' 'No disponibles' }
 
 '@
 $definitions['Pantalla'] = @'
-$pc=Query 'Win32_ComputerSystem'
-$chassis=Query 'Win32_SystemEnclosure'
-$portable=($pc.PCSystemType -eq 2) -or (@($chassis.ChassisTypes | Where-Object { $_ -in 8,9,10,11,14,30,31,32 }).Count -gt 0)
+$pc=Query 'Win32_ComputerSystem';$chassis=Query 'Win32_SystemEnclosure'
+$portable=($pc.PCSystemType -eq 2) -or (@($chassis.ChassisTypes | Where-Object {$_ -in 8,9,10,11,14,30,31,32}).Count -gt 0)
 if ($portable) {
-    Section 'RESOLUCION ACTUAL DE PANTALLA'
-    try {
-        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
-        foreach ($screen in [System.Windows.Forms.Screen]::AllScreens) {
-            Info $screen.DeviceName ("$($screen.Bounds.Width) x $($screen.Bounds.Height) | Principal: $($screen.Primary)")
-        }
-        Write-Host 'Resolucion del escritorio actual; incluye monitores externos conectados.'
-    } catch { Info 'Resolucion' 'No disponible en esta sesion' }
+ Add-Type -AssemblyName System.Windows.Forms
+ $number=0
+ foreach ($screen in [System.Windows.Forms.Screen]::AllScreens) {
+  $number++;$primary='';if ($screen.Primary) {$primary=' | Principal'}
+  Info ("PANTALLA $number") "$($screen.Bounds.Width) x $($screen.Bounds.Height)$primary"
+ }
 }
-
 '@
 $definitions['Bateria'] = @'
 $batteries=@(Query 'Win32_Battery')
 if ($batteries.Count) {
-    $statuses = @(Query 'BatteryStatus' 'root/wmi')
-    $fulls = @(Query 'BatteryFullChargedCapacity' 'root/wmi')
-    $statics = @(Query 'BatteryStaticData' 'root/wmi')
-    $cycles = @(Query 'BatteryCycleCount' 'root/wmi')
-    Section 'BATERIA'
-    foreach ($b in $batteries) { Info 'Bateria' $b.Name; Info 'Nivel de carga' "$($b.EstimatedChargeRemaining) %" }
-    foreach ($st in $statuses) {
-        Info 'Identificador' $st.InstanceName
-        $state='En reposo'; if ($st.Charging) {$state='Cargando'} elseif ($st.Discharging) {$state='Descargando'}
-        Info 'Estado' $state
-        Info 'Alimentacion externa' $st.PowerOnline
-        $static = $statics | Where-Object InstanceName -eq $st.InstanceName | Select-Object -First 1
-        $full = $fulls | Where-Object InstanceName -eq $st.InstanceName | Select-Object -First 1
-        $cycle = $cycles | Where-Object InstanceName -eq $st.InstanceName | Select-Object -First 1
-        # BATTERY_CAPACITY_RELATIVE: no convertir unidades relativas a mAh.
-        $absolute = $static -and (([long]$static.Capabilities -band 0x40000000) -eq 0)
-        $unit='unidades del firmware'; if ($absolute) { $unit='mWh' }
-        if (ValidNumber $st.RemainingCapacity) { Info 'Capacidad restante' "$($st.RemainingCapacity) $unit" }
-        if (ValidNumber $static.DesignedCapacity) { Info 'Capacidad de diseno' "$($static.DesignedCapacity) $unit" }
-        if (ValidNumber $full.FullChargedCapacity) { Info 'Capacidad carga completa' "$($full.FullChargedCapacity) $unit" }
-        if ((ValidNumber $static.DesignedCapacity) -and (ValidNumber $full.FullChargedCapacity)) {
-            Info 'Salud' ('{0:N1} %' -f (100*$full.FullChargedCapacity/$static.DesignedCapacity))
-        }
-        if (ValidNumber $st.Voltage) { Info 'Voltaje' ('{0:N2} V' -f ($st.Voltage/1000)) }
-        if ($cycle) { Info 'Ciclos' $cycle.CycleCount }
-        $rate=$null
-        if ($st.Charging) {$rate=$st.ChargeRate} elseif ($st.Discharging) {$rate=$st.DischargeRate}
-        if ($absolute -and (ValidNumber $rate)) {
-            Info 'Potencia carga/descarga' ('{0:N2} W' -f ($rate/1000))
-            if (ValidNumber $st.Voltage) { Info 'Corriente estimada' ('{0:N0} mA' -f (1000*$rate/$st.Voltage)) }
-        }
-        if ($absolute -and (ValidNumber $st.Voltage) -and (ValidNumber $st.RemainingCapacity)) {
-            Info 'Carga restante estimada' ('{0:N0} mAh (voltaje actual)' -f (1000*$st.RemainingCapacity/$st.Voltage))
-        }
-    }
-    if (!$statuses.Count) { Write-Host 'El firmware no proporciona telemetria detallada de bateria.' }
+ $statuses=@(Query 'BatteryStatus' 'root/wmi')
+ $fulls=@(Query 'BatteryFullChargedCapacity' 'root/wmi')
+ $statics=@(Query 'BatteryStaticData' 'root/wmi')
+ $cycles=@(Query 'BatteryCycleCount' 'root/wmi')
+ $number=0
+ foreach ($b in $batteries) {$number++;Info ("BATERIA $number") ("Carga: {0} %" -f $b.EstimatedChargeRemaining)}
+ $number=0
+ foreach ($st in $statuses) {
+  $number++;$state='En reposo'
+  if ($st.Charging) {$state='Cargando'} elseif ($st.Discharging) {$state='Descargando'}
+  $power='Sin cargador';if ($st.PowerOnline) {$power='Con cargador'}
+  $static=$statics | Where-Object InstanceName -eq $st.InstanceName | Select-Object -First 1
+  $full=$fulls | Where-Object InstanceName -eq $st.InstanceName | Select-Object -First 1
+  $cycle=$cycles | Where-Object InstanceName -eq $st.InstanceName | Select-Object -First 1
+  $health='Salud: N/D'
+  if ((ValidNumber $static.DesignedCapacity) -and (ValidNumber $full.FullChargedCapacity)) {$health='Salud: {0:0.#} %' -f (100*$full.FullChargedCapacity/$static.DesignedCapacity)}
+  Info ("BAT $number ESTADO") "$state | $power | $health"
+  $absolute=$static -and (([long]$static.Capabilities -band 0x40000000) -eq 0)
+  if ($absolute) {
+   Info ("BAT $number CAPACIDAD") ("Actual: {0} | Max: {1} | Diseno: {2} mWh" -f $st.RemainingCapacity,$full.FullChargedCapacity,$static.DesignedCapacity)
+  }
+  $electrical=New-Object 'System.Collections.Generic.List[string]'
+  if (ValidNumber $st.Voltage) {$electrical.Add(('{0:0.##} V' -f ($st.Voltage/1000)))}
+  $rate=$null;if ($st.Charging) {$rate=$st.ChargeRate} elseif ($st.Discharging) {$rate=$st.DischargeRate}
+  if ($absolute -and (ValidNumber $rate)) {
+   $electrical.Add(('{0:0.##} W' -f ($rate/1000)))
+   if (ValidNumber $st.Voltage) {$electrical.Add(('{0:0} mA aprox.' -f (1000*$rate/$st.Voltage)))}
+  }
+  if ($cycle) {$electrical.Add(("Ciclos: $($cycle.CycleCount)"))}
+  if ($electrical.Count) {Info ("BAT $number DATOS") ($electrical -join ' | ')}
+ }
 }
-
 '@
 
 $form = New-Object System.Windows.Forms.Form
@@ -231,37 +194,48 @@ $panel.Add_Paint({
  param($sender,$eventArgs)
  $g=$eventArgs.Graphics
  $g.TextRenderingHint=[System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
- $left=Get-Lines @('Equipo','Licencia','Bateria')
- $right=Get-Lines @('RAM','Discos','Pantalla')
- $margin=20; $gap=24
- $width=[Math]::Max(1,($panel.ClientSize.Width-2*$margin-$gap)/2)
- $height=[Math]::Max(1,$panel.ClientSize.Height-2*$margin-30)
- # Measure all lines, including long disk descriptions, with wrapping disabled.
+ $left=Get-Lines @('Equipo','Licencia')
+ $right=Get-Lines @('Bateria','Pantalla')
+ $bottom=Get-Lines @('RAM','Discos')
+ $margin=24;$gap=24
+ $usable=[Math]::Max(1,$panel.ClientSize.Width-2*$margin)
+ $height=[Math]::Max(1,$panel.ClientSize.Height-2*$margin-24)
+ $hasRight=@($right | Where-Object {$_}).Count -gt 0
  $format=[System.Drawing.StringFormat]::GenericTypographic.Clone()
  $format.FormatFlags=$format.FormatFlags -bor [System.Drawing.StringFormatFlags]::NoWrap
  $format.Trimming=[System.Drawing.StringTrimming]::None
- $low=0.25; $high=256.0
+ # Allocate top columns by their real text widths. RAM/disks use the full width.
+ $probe=New-Object System.Drawing.Font('Segoe UI',20,[System.Drawing.FontStyle]::Bold,[System.Drawing.GraphicsUnit]::Pixel)
+ $leftMax=1.0;$rightMax=1.0
+ foreach ($line in $left) {$leftMax=[Math]::Max($leftMax,$g.MeasureString($line,$probe,2147483647,$format).Width)}
+ foreach ($line in $right) {$rightMax=[Math]::Max($rightMax,$g.MeasureString($line,$probe,2147483647,$format).Width)}
+ $probe.Dispose()
+ $leftWidth=$usable;$rightWidth=0
+ if ($hasRight) {$leftWidth=($usable-$gap)*$leftMax/($leftMax+$rightMax);$rightWidth=$usable-$gap-$leftWidth}
+ $topCount=[Math]::Max($left.Count,$right.Count)
+ $low=0.25;$high=256.0
  for ($iteration=0;$iteration -lt 14;$iteration++) {
   $size=($low+$high)/2
-  $font=New-Object System.Drawing.Font('Consolas',[single]$size,[System.Drawing.FontStyle]::Regular,[System.Drawing.GraphicsUnit]::Pixel)
-  $lineHeight=$font.GetHeight($g)*1.22
-  $fits=([Math]::Max($left.Count,$right.Count)*$lineHeight -le $height)
-  if ($fits) {foreach ($line in @($left)+@($right)) {
-   if ($line -and $g.MeasureString($line,$font,2147483647,$format).Width -gt $width) {$fits=$false;break}
-  }}
+  $font=New-Object System.Drawing.Font('Segoe UI',[single]$size,[System.Drawing.FontStyle]::Bold,[System.Drawing.GraphicsUnit]::Pixel)
+  $lineHeight=$font.GetHeight($g)*1.12
+  $fits=(($topCount+$bottom.Count)*$lineHeight -le $height)
+  foreach ($group in @(@{Lines=$left;Width=$leftWidth},@{Lines=$right;Width=$rightWidth},@{Lines=$bottom;Width=$usable})) {
+   if (!$fits) {break}
+   foreach ($line in $group.Lines) {if ($line -and $g.MeasureString($line,$font,2147483647,$format).Width -gt $group.Width) {$fits=$false;break}}
+  }
   $font.Dispose()
   if ($fits) {$low=$size} else {$high=$size}
  }
- $font=New-Object System.Drawing.Font('Consolas',[single]$low,[System.Drawing.FontStyle]::Regular,[System.Drawing.GraphicsUnit]::Pixel)
- $lineHeight=$font.GetHeight($g)*1.22
- for ($column=0;$column -lt 2;$column++) {
-  $lines=$left; if ($column -eq 1) {$lines=$right}
-  $x=$margin+$column*($width+$gap);$y=$margin
-  foreach ($line in $lines) {
+ $font=New-Object System.Drawing.Font('Segoe UI',[single]$low,[System.Drawing.FontStyle]::Bold,[System.Drawing.GraphicsUnit]::Pixel)
+ $lineHeight=$font.GetHeight($g)*1.12
+ $groups=@(@{Lines=$left;X=$margin;Y=$margin},@{Lines=$right;X=($margin+$leftWidth+$gap);Y=$margin},@{Lines=$bottom;X=$margin;Y=($margin+$topCount*$lineHeight)})
+ foreach ($group in $groups) {
+  $y=$group.Y
+  foreach ($line in $group.Lines) {
    $brush=[System.Drawing.Brushes]::WhiteSmoke
    if ($line.StartsWith('[')) {$brush=[System.Drawing.Brushes]::Turquoise}
-   if ($line.StartsWith('!')) {$brush=[System.Drawing.Brushes]::OrangeRed}
-   $g.DrawString($line,$font,$brush,[single]$x,[single]$y,$format)
+   if ($line.StartsWith('!') -or $line -match 'SIN ACTIVAR|SIN LICENCIA|NO ORIGINAL') {$brush=[System.Drawing.Brushes]::OrangeRed}
+   $g.DrawString($line,$font,$brush,[single]$group.X,[single]$y,$format)
    $y+=$lineHeight
   }
  }
@@ -282,7 +256,7 @@ $timer.Add_Tick({
    catch {$script:results[$job.Name]=@("[$($job.Name)]",'Datos no disponibles: '+$_.Exception.Message)}
    $job.PS.Dispose();$job.Done=$true;$changed=$true
   } elseif (([DateTime]::UtcNow-$job.Started).TotalSeconds -gt 25) {
-   $script:results[$job.Name]=@("[$($job.Name)]",'La consulta ha superado el tiempo limite.')
+   $script:results[$job.Name]=@("[$($job.Name)]",'NO DISPONIBLE (tiempo agotado)')
    # BeginStop is asynchronous: a slow provider must never freeze the window.
    try {[void]$job.PS.BeginStop($null,$null)} catch {}
    $job.Done=$true;$changed=$true
