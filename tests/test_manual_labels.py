@@ -138,12 +138,12 @@ class ManualLabelTests(unittest.TestCase):
     def test_long_caption_reflows_without_clipping(self):
         self.type_label('Referencia proveedor ' + 'X' * 40)
         w = self.window
-        size, blocks, measures = w.best_layout(QRectF(20, 85, 1326, 640))
+        size, blocks, measures = w.best_layout(w.frame_geometry()[0])
         pad, icon, gap, _, _ = measures
         metrics = QFontMetricsF(font(size))
         for block in blocks:
-            for row in block.rows:
-                self.assertLessEqual(metrics.horizontalAdvance(row.text) + 2 * pad + icon + gap,
+            for section in block.sections:
+                self.assertLessEqual(w.section_width(section,size) + 2 * pad,
                                      block.rect.width() + 0.1)
 
     def test_annotation_does_not_transfer_to_new_key(self):

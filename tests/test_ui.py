@@ -15,7 +15,8 @@ class LayoutTests(unittest.TestCase):
 
     def check_layout(self,data,width,height):
         window=AuditWindow(data)
-        area=QRectF(20,85,width-40,height-125)
+        window.resize(width,height)
+        area=window.frame_geometry()[0]
         size,blocks,measures=window.best_layout(area)
         pad,icon,gap,line_h,heading_h=measures
         fm=QFontMetricsF(font(size))
@@ -25,8 +26,8 @@ class LayoutTests(unittest.TestCase):
             self.assertLessEqual(b.rect.bottom(),area.bottom()+0.1)
             self.assertGreaterEqual(b.rect.x(),area.x())
             self.assertLessEqual(2*pad+len(b.rows)*line_h+len(b.sections)*heading_h,b.rect.height()+0.1)
-            for row in b.rows:
-                self.assertLessEqual(fm.horizontalAdvance(row.text)+2*pad+icon+gap,b.rect.width()+0.1)
+            for section in b.sections:
+                self.assertLessEqual(window.section_width(section,size)+2*pad,b.rect.width()+0.1)
         window.close()
         return size
 
@@ -34,7 +35,7 @@ class LayoutTests(unittest.TestCase):
         for laptop in (False,True):
             for w,h in ((1024,768),(1366,768),(1920,1080),(2560,1440)):
                 with self.subTest(laptop=laptop,size=(w,h)):
-                    self.assertGreaterEqual(self.check_layout(sections(laptop),w,h),17)
+                    self.assertGreaterEqual(self.check_layout(sections(laptop),w,h),16 if w==1024 else 17)
 
     def test_many_disks_long_serial_and_different_keys_fit(self):
         data=sections(True)
@@ -58,7 +59,7 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(w.windowTitle(), 'Características del equipo')
         self.assertEqual(image.width(),1366)
         self.assertGreater(w.last_font_size,20)
-        self.assertNotEqual(image.pixelColor(5,5),image.pixelColor(25,100))
+        self.assertNotEqual(image.pixelColor(5,5),image.pixelColor(25,int(w.frame_geometry()[0].top()+20)))
         QTest.keyClick(w, Qt.Key.Key_F11)
         self.app.processEvents()
         self.assertTrue(w.isFullScreen())

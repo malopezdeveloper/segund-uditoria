@@ -14,7 +14,8 @@ La primera vez se crea un entorno en `Engine/.venv` y se descargan las dependenc
 
 Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La ventana se marca permanentemente como **DEMO · DATOS FICTICIOS**.
 
-- **Esc**: salir.
+- **Esc**: salir (en modo foto, primero vuelve a la vista normal).
+- **F8** o **Modo foto**: ocultar controles y cursor para fotografiar; F8 vuelve a mostrarlos.
 - **F11**: alternar entre pantalla completa y ventana.
 - Espera a **DATOS RECOPILADOS** (color neutro) antes de fotografiar; si alguna consulta falla se muestra **LECTURA CON INCIDENCIAS**. Estos avisos se refieren a la lectura, no certifican que el equipo haya superado calidad.
 
@@ -117,6 +118,8 @@ Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes
 
 La distribución de tarjetas cambia automáticamente para obtener el mayor tamaño de letra que permita mostrar todas las líneas sin partirlas. RAM y discos aprovechan el ancho completo. La batería y pantalla se colocan junto al equipo cuando hay espacio, y la licencia puede ocupar una tarjeta de ancho completo. Con más dispositivos o números de serie largos, la letra se reduce.
 
+El **SN aparece centrado arriba y abajo**, en negrita y con tamaño independiente del resto del texto. Las etiquetas son discretas y los valores destacan; RAM y discos mantienen una línea por dispositivo con columnas alineadas y separadores. La carga y la salud de batería comparten una línea. El modo foto conserva todos los datos, el SN, la fecha y el aviso de demostración, y oculta los botones, atajos y cursor.
+
 ## Estructura
 
 | Ruta | Contenido |
@@ -137,7 +140,7 @@ Una coincidencia de cinco caracteres no prueba que la clave almacenada haya orig
 
 **Salud estimada** = capacidad máxima de carga actual ÷ capacidad de diseño × 100. No usa el porcentaje de carga ni la capacidad restante. Sólo aparece si se detecta batería; si faltan capacidades fiables se muestra `N/D`. Se intenta obtener incluso si no está disponible la telemetría de carga/descarga.
 
-Los datos dependen de Windows y del firmware. No se deduce SSD/HDD sólo a partir de SCSI o de un tamaño. Las capacidades de batería se muestran en mWh sólo cuando no son unidades relativas. Los mA se estiman a partir de potencia y voltaje. En equipos con varias baterías, los detalles de telemetría se mantienen separados si no existe una identidad inequívoca.
+Los datos dependen de Windows y del firmware. No se deduce SSD/HDD sólo a partir de SCSI o de un tamaño. Las capacidades absolutas de batería se presentan en Wh con hasta tres decimales (1 Wh = 1000 mWh); no se inventan unidades absolutas para valores relativos. Los mA se estiman a partir de potencia y voltaje. En equipos con varias baterías, los detalles de telemetría se mantienen separados si no existe una identidad inequívoca.
 
 Los errores de aplicación se registran en `SegundaAuditoria.log`, junto al EXE (o en la carpeta temporal si no se puede escribir allí). No se vuelcan claves ni inventarios en los registros. La UI y los formatos se prueban con datos ficticios; la detección real, velocidad y compilación deben validarse en Windows. No se ha generado ni probado un EXE Windows desde Linux.
 

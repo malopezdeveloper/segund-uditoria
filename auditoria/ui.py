@@ -12,10 +12,12 @@ from .license_labels import label_caption, normalize_label
 from .ports import PortChecklist
 from .ports_dialog import PortsDialog
 from .port_icons import paint_port_icon
+from .presentation import present_rows
+import re
 
 BG = QColor('#0a101c')
-CARD = QColor('#111e30')
-BORDER = QColor('#26394e')
+CARD = QColor('#101d2d')
+BORDER = QColor('#23364a')
 INK = QColor('#f6f9fc')
 MUTED = QColor('#adc0d4')
 CYAN = QColor('#56dfd5')
@@ -51,6 +53,11 @@ class AuditWindow(QWidget):
                              for key, title in TITLES.items()}
         self.last_font_size = 0
         self.last_blocks = []
+        self.photo_mode = False
+        self.photo_button_rect = QRectF()
+        self.last_sn_rects = []
+        self.last_sn_font_size = 0
+        self.last_text_rects = []
         self.ports = PortChecklist()
         self.port_hit_rects = []
         self.port_config_rect = QRectF()
@@ -95,8 +102,12 @@ class AuditWindow(QWidget):
         return QSize(1366, 768)
 
     def keyPressEvent(self, event: QKeyEvent):
-        if event.key() == Qt.Key.Key_Escape:
-            if self.label_editor.isVisible():
+        if event.key() == Qt.Key.Key_F8:
+            self.set_photo_mode(not self.photo_mode)
+        elif event.key() == Qt.Key.Key_Escape:
+            if self.photo_mode:
+                self.set_photo_mode(False)
+            elif self.label_editor.isVisible():
                 self.label_editor.cancel()
             else:
                 self.close()
@@ -138,9 +149,12 @@ class AuditWindow(QWidget):
         editor.cancel()
 
     def mouseMoveEvent(self, event):
+        if self.photo_mode:
+            self.setCursor(Qt.CursorShape.BlankCursor)
+            return
         point = event.position()
         port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
-        if port_hover or self.port_config_rect.contains(point):
+        if port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.schedule_editor_hide()
             self.editor_suppressed = False
@@ -163,6 +177,13 @@ class AuditWindow(QWidget):
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
+        if self.photo_mode:
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton and self.photo_button_rect.contains(event.position()):
+            self.set_photo_mode(True)
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton:
             if self.port_config_rect.contains(event.position()):
                 self.label_editor.cancel()
@@ -207,7 +228,7 @@ class AuditWindow(QWidget):
                 continue
             rows = [replace(row, label=label_caption(self.registry_label))
                     if row.editable_label and row.value == self.registry_label_key and self.registry_label
-                    else row for row in section.rows]
+                    else row for row in present_rows(section)]
             sections.append(replace(section, rows=rows))
         return sections
 
@@ -228,7 +249,7 @@ class AuditWindow(QWidget):
         lines = []
         line, used = [], 0.0
         for port in self.ports.ports:
-            item_width = checkbox + inner_gap + icon + inner_gap + metrics.horizontalAdvance(port.label)
+            item_width = 2 * max(5, size * .20) + checkbox + inner_gap + icon + inner_gap + metrics.horizontalAdvance(port.label)
             extra = spacing if line else 0
             if line and used + extra + item_width > width:
                 lines.append(line)
@@ -238,6 +259,77 @@ class AuditWindow(QWidget):
         if line:
             lines.append(line)
         return lines, (checkbox, inner_gap, spacing, icon)
+
+    def set_photo_mode(self, enabled):
+        self.label_editor.cancel()
+        self.photo_mode = bool(enabled)
+        self.editor_hide_timer.stop()
+        self.setCursor(Qt.CursorShape.BlankCursor if self.photo_mode else Qt.CursorShape.ArrowCursor)
+        self.update()
+
+    def serial_number(self):
+        section = self.data.get('equipo')
+        if section:
+            row = next((r for r in section.rows if r.label == 'SN'), None)
+            if row:
+                return row.value
+            if section.status != 'loading':
+                return 'NO DISPONIBLE'
+        return 'CONSULTANDO…'
+
+    def frame_geometry(self):
+        margin = max(16, min(self.width(), self.height()) * .022)
+        title_h = 52 if self.height() < 900 else 56
+        sn_h = max(52, min(98, self.height() * .085))
+        controls_h = 24
+        gap = max(8, self.height() * .010)
+        top = QRectF(margin, title_h, self.width()-2*margin, sn_h)
+        bottom = QRectF(margin, self.height()-margin-controls_h-sn_h, self.width()-2*margin, sn_h)
+        body = QRectF(margin, top.bottom()+gap, self.width()-2*margin,
+                      max(1, bottom.top()-gap-(top.bottom()+gap)))
+        return body, top, bottom, margin
+
+    @staticmethod
+    def row_segments(row):
+        return row.value.split(' | ') if re.fullmatch(r'(RAM|DISCO) \d+', row.label) else None
+
+    @staticmethod
+    def activation_parts(row):
+        if row.icon != 'windows' or ' | ' not in row.value:
+            return None
+        head, state = row.value.rsplit(' | ', 1)
+        if state in {'ACTIVADO','SIN ACTIVAR','SIN LICENCIA','EN GRACIA','NO ORIGINAL','ESTADO N/D'}:
+            return head, state
+        return None
+
+    def row_width(self, row, size):
+        label_width = QFontMetricsF(font(size*.77,False)).horizontalAdvance(row.label + ':') if row.label else 0
+        gap = size*.4 if row.label else 0
+        parts = self.activation_parts(row)
+        if parts:
+            width = QFontMetricsF(font(size)).horizontalAdvance(parts[0])
+            width += size*.5 + QFontMetricsF(font(size*.78)).horizontalAdvance(parts[1]) + size*.65
+        else:
+            width = QFontMetricsF(font(size)).horizontalAdvance(row.value)
+        return label_width + gap + width
+
+    def section_columns(self, section, size):
+        values = [self.row_segments(row) for row in section.rows]
+        if not any(values):
+            return None
+        metrics = QFontMetricsF(font(size))
+        cols = max(len(parts) for parts in values if parts)
+        return [max((metrics.horizontalAdvance(parts[i]) for parts in values if parts and i<len(parts)),default=0)
+                for i in range(cols)]
+
+    def section_width(self, section, size):
+        widths = self.section_columns(section,size)
+        largest = max((self.row_width(row,size) for row in section.rows),default=0)
+        if widths:
+            labels = QFontMetricsF(font(size*.77,False))
+            label_w = max((labels.horizontalAdvance(row.label+':') for row in section.rows),default=0)
+            largest = max(largest,label_w+size*.4+sum(widths)+size*.72*(len(widths)-1))
+        return largest
 
     def layout_for(self, size: float, area: QRectF, separate_license=False):
         fm = QFontMetricsF(font(size))
@@ -261,12 +353,12 @@ class AuditWindow(QWidget):
             return sum(len(s.rows) for s in sections)
 
         def measured(sections):
-            return max((fm.horizontalAdvance(r.text) for s in sections for r in s.rows), default=0)
+            return max((self.section_width(section,size) for section in sections), default=0)
 
         def height(sections):
             return 2 * pad + count(sections) * line_h + len(sections) * heading_h
 
-        overhead = 2 * pad + icon + icon_gap
+        overhead = 2 * pad
         left_w = area.width()
         right_w = 0
         if right:
@@ -312,54 +404,108 @@ class AuditWindow(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), BG)
-        margin = max(16, min(self.width(), self.height()) * 0.025)
-        header_h = 74 if self.height() >= 700 else 60
-        footer_h = 30
-        area = QRectF(margin, header_h + margin / 2, self.width() - 2 * margin,
-                      self.height() - header_h - footer_h - margin)
+        area, top_sn, bottom_sn, margin = self.frame_geometry()
         size, blocks, measures = self.best_layout(area)
         self.last_font_size, self.last_blocks = size, blocks
-        self.paint_header(p, margin, header_h)
+        self.last_text_rects = []
+        self.paint_header(p,margin,52)
+        self.paint_serials(p,top_sn,bottom_sn)
         pad, icon, icon_gap, line_h, heading_h = measures
-        main_font = font(size)
-        self.registry_row_rect = QRectF()
-        self.registry_row = None
-        self.port_hit_rects = []
-        self.port_config_rect = QRectF()
+        self.registry_row_rect=QRectF();self.registry_row=None
+        self.port_hit_rects=[];self.port_config_rect=QRectF()
         for block in blocks:
-            p.setPen(QPen(BORDER, 1))
-            p.setBrush(CARD)
-            p.drawRoundedRect(block.rect, 12, 12)
-            y = block.rect.y() + pad
+            p.setPen(QPen(BORDER,1));p.setBrush(CARD)
+            p.drawRoundedRect(block.rect,10,10)
+            y=block.rect.y()+pad
             for section in block.sections:
-                if section.key == 'puertos':
-                    self.paint_ports(p, block, y, size, measures)
-                    y += heading_h + len(section.rows) * line_h
+                if section.key=='puertos':
+                    self.paint_ports(p,block,y,size,measures)
+                    y+=heading_h+len(section.rows)*line_h
                     continue
-                p.setPen(CYAN)
-                p.setFont(font(max(11, min(size * 0.53, 18))))
-                p.drawText(QRectF(block.rect.x() + pad, y, block.rect.width() - 2 * pad, heading_h),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, section.title)
-                y += heading_h
+                header_font=font(max(11,min(size*.55,18)))
+                p.setFont(header_font);p.setPen(CYAN)
+                first_icon=section.rows[0].icon if section.rows else 'info'
+                draw_icon(p,first_icon,QRectF(block.rect.x()+pad,y+1,heading_h-3,heading_h-3),CYAN)
+                p.drawText(QRectF(block.rect.x()+pad+heading_h+5,y,block.rect.width()-2*pad-heading_h-5,heading_h),
+                           Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,section.title)
+                y+=heading_h
+                widths=self.section_columns(section,size)
+                label_w=max((QFontMetricsF(font(size*.77,False)).horizontalAdvance(r.label+':')
+                             for r in section.rows),default=0) if widths else None
                 for row in section.rows:
-                    color = TONES.get(row.tone, INK)
-                    x = block.rect.x() + pad
+                    rect=QRectF(block.rect.x()+pad,y,block.rect.width()-2*pad,line_h)
                     if row.editable_label:
-                        self.registry_row_rect = QRectF(x, y, block.rect.width() - 2 * pad, line_h)
-                        self.registry_row = row
-                    draw_icon(p, row.icon, QRectF(x, y + (line_h - icon) / 2, icon, icon), color)
-                    p.setFont(main_font)
-                    p.setPen(color)
-                    p.drawText(QRectF(x + icon + icon_gap, y,
-                                     block.rect.width() - 2 * pad - icon - icon_gap, line_h),
-                               Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, row.text)
-                    y += line_h
-        p.setFont(font(12, False))
-        p.setPen(MUTED)
-        footer = 'ESC · Salir     F11 · Pantalla completa / ventana'
-        p.drawText(QRectF(margin, self.height() - footer_h, self.width() - 2 * margin, footer_h),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, footer)
+                        self.registry_row_rect=rect;self.registry_row=row
+                    self.paint_row(p,row,rect,size,widths,label_w)
+                    y+=line_h
+        self.photo_button_rect=QRectF()
+        if not self.photo_mode:
+            self.paint_controls(p,margin)
         p.end()
+
+    def paint_row(self,p,row,rect,size,columns=None,label_width=None):
+        x=rect.x()
+        if row.label:
+            p.setFont(font(size*.77,False));p.setPen(MUTED)
+            width=QFontMetricsF(p.font()).horizontalAdvance(row.label+':')
+            p.drawText(QRectF(x,rect.y(),width,rect.height()),Qt.AlignmentFlag.AlignVCenter,row.label+':')
+            x+=(label_width if label_width is not None else width)+size*.4
+        parts=self.activation_parts(row)
+        color=TONES.get(row.tone,INK)
+        if parts:
+            p.setFont(font(size));p.setPen(INK)
+            width=QFontMetricsF(p.font()).horizontalAdvance(parts[0])
+            p.drawText(QRectF(x,rect.y(),width,rect.height()),Qt.AlignmentFlag.AlignVCenter,parts[0])
+            x+=width+size*.5
+            p.setFont(font(size*.78));badge_w=QFontMetricsF(p.font()).horizontalAdvance(parts[1])+size*.65
+            badge=QRectF(x,rect.y()+2,badge_w,rect.height()-4)
+            p.setBrush(QColor('#15382d') if parts[1]=='ACTIVADO' else QColor('#40321e'))
+            p.setPen(Qt.PenStyle.NoPen);p.drawRoundedRect(badge,6,6)
+            p.setPen(color);p.drawText(badge,Qt.AlignmentFlag.AlignCenter,parts[1])
+        else:
+            p.setFont(font(size));p.setPen(color)
+            segments=self.row_segments(row)
+            if segments and columns:
+                for i,segment in enumerate(segments):
+                    p.drawText(QRectF(x,rect.y(),columns[i]+1,rect.height()),Qt.AlignmentFlag.AlignVCenter,segment)
+                    x+=columns[i]
+                    if i < len(segments)-1:
+                        p.setPen(MUTED)
+                        p.drawText(QRectF(x,rect.y(),size*.72,rect.height()),Qt.AlignmentFlag.AlignCenter,'|')
+                        p.setPen(color)
+                    x+=size*.72
+            else:
+                p.drawText(QRectF(x,rect.y(),rect.right()-x,rect.height()),Qt.AlignmentFlag.AlignVCenter,row.value)
+        self.last_text_rects.append((QRectF(rect),row))
+
+    def paint_serials(self,p,top,bottom):
+        text='SN: '+str(self.serial_number())
+        target=min(100,max(40,self.height()*.070))
+        size=int(target)
+        while size>1:
+            f=font(size);f.setFamily('Consolas')
+            metrics=QFontMetricsF(f)
+            if metrics.horizontalAdvance(text)<=top.width()-8 and metrics.height()<=min(top.height(),bottom.height())-6:
+                break
+            size-=1
+        self.last_sn_rects=[QRectF(top),QRectF(bottom)]
+        self.last_sn_font_size=size
+        f=font(size);f.setFamily('Consolas')
+        p.setFont(f);p.setPen(INK)
+        for rect in (top,bottom):
+            p.drawText(rect,Qt.AlignmentFlag.AlignCenter,text)
+
+    def paint_controls(self,p,margin):
+        rect=QRectF(margin,self.height()-26,self.width()-2*margin,23)
+        p.setFont(font(11,False));p.setPen(MUTED)
+        p.drawText(rect,Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,
+                   'ESC · Salir    F11 · Ventana    F8 · Modo foto')
+        width=115
+        self.photo_button_rect=QRectF(rect.right()-width,rect.y(),width,22)
+        p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
+        p.drawRoundedRect(self.photo_button_rect,5,5)
+        p.setFont(font(11));p.setPen(INK)
+        p.drawText(self.photo_button_rect,Qt.AlignmentFlag.AlignCenter,'Modo foto · F8')
 
     def empty_ports_text(self):
         if self.ports.detection_state == 'pending' and not self.ports.reviewed:
@@ -376,14 +522,13 @@ class AuditWindow(QWidget):
         p.setFont(header_font)
         p.setPen(CYAN)
         button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
-        self.port_config_rect = QRectF(x + width - button_width, y - 2, button_width, heading_h + 3)
-        p.drawText(QRectF(x, y, width - button_width - 12, heading_h),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.ports.title)
-        p.setPen(QPen(BORDER, 1))
-        p.setBrush(QColor('#1b344a'))
-        p.drawRoundedRect(self.port_config_rect, 5, 5)
-        p.setPen(INK)
-        p.drawText(self.port_config_rect, Qt.AlignmentFlag.AlignCenter, 'Configurar')
+        self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width,y-2,button_width,heading_h+3)
+        p.drawText(QRectF(x,y,width-(button_width+12 if not self.photo_mode else 0),heading_h),
+                   Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.ports.title)
+        if not self.photo_mode:
+            p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
+            p.drawRoundedRect(self.port_config_rect,5,5);p.setPen(INK)
+            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Configurar')
         y += heading_h
         lines, (checkbox, inner_gap, spacing, port_icon_size) = self.port_lines(size, width)
         p.setFont(font(size))
@@ -395,10 +540,15 @@ class AuditWindow(QWidget):
             current_x = x
             for port, item_width in line:
                 rect = QRectF(current_x, y, item_width, line_h)
-                self.port_hit_rects.append((rect, port))
-                checked = self.ports.checked(port)
-                color = QColor('#60e89d') if checked else MUTED
-                box = QRectF(current_x, y + (line_h - checkbox) / 2, checkbox, checkbox)
+                if not self.photo_mode:
+                    self.port_hit_rects.append((rect,port))
+                checked=self.ports.checked(port)
+                color=QColor('#8aefb5') if checked else MUTED
+                p.setPen(QPen(QColor('#285440') if checked else BORDER,1))
+                p.setBrush(QColor('#15382b') if checked else QColor('#162638'))
+                p.drawRoundedRect(rect.adjusted(0,2,0,-2),6,6)
+                chip_pad=max(5,size*.20)
+                box=QRectF(current_x+chip_pad,y+(line_h-checkbox)/2,checkbox,checkbox)
                 p.setPen(QPen(color, 2))
                 p.setBrush(QColor('#123d2b') if checked else QColor('#0b1524'))
                 p.drawRoundedRect(box, 3, 3)
@@ -407,25 +557,25 @@ class AuditWindow(QWidget):
                                QPointF(box.x() + checkbox * .43, box.y() + checkbox * .75))
                     p.drawLine(QPointF(box.x() + checkbox * .43, box.y() + checkbox * .75),
                                QPointF(box.x() + checkbox * .83, box.y() + checkbox * .25))
-                icon_x = current_x + checkbox + inner_gap
+                icon_x = current_x + chip_pad + checkbox + inner_gap
                 paint_port_icon(p, port.kind, QRectF(icon_x, y + (line_h-port_icon_size)/2,
                                                      port_icon_size, port_icon_size), color)
                 p.setPen(color)
                 text_x = icon_x + port_icon_size + inner_gap
-                p.drawText(QRectF(text_x, y, item_width - (text_x-current_x), line_h),
+                p.drawText(QRectF(text_x, y, item_width - (text_x-current_x)-chip_pad, line_h),
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, port.label)
                 current_x += item_width + spacing
             y += line_h
 
     def paint_header(self, p, margin, header_h):
-        title_size = 25 if self.width() >= 1100 else 20
+        title_size = 22 if self.width() >= 1100 else 17
         p.setFont(font(title_size))
         p.setPen(INK)
-        p.drawText(QRectF(margin, 8, self.width() * 0.65, 36),
+        p.drawText(QRectF(margin, 8, self.width() * 0.70, 29),
                    Qt.AlignmentFlag.AlignVCenter, 'CARACTERÍSTICAS DEL EQUIPO')
-        p.setFont(font(12, False))
+        p.setFont(font(11, False))
         p.setPen(MUTED)
-        p.drawText(QRectF(margin, 39, self.width() * 0.65, 22),
+        p.drawText(QRectF(margin, 34, self.width() * 0.70, 18),
                    Qt.AlignmentFlag.AlignVCenter, f'DEPARTAMENTO DE AUDITORÍA   |   {self.snapshot_time}')
         badge, color = self.collection_badge()
         p.setFont(font(12))
