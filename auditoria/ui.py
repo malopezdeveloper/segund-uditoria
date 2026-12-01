@@ -2,13 +2,15 @@
 from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
-from PySide6.QtCore import Qt, QRectF, QTimer, QSize
+from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QWidget, QDialog
 from .model import Row, Section
 from .collector import Collector, TITLES
 from .label_editor import LicenseLabelEditor
 from .license_labels import label_caption, normalize_label
+from .ports import PortChecklist
+from .ports_dialog import PortsDialog
 
 BG = QColor('#0a101c')
 CARD = QColor('#111e30')
@@ -48,6 +50,9 @@ class AuditWindow(QWidget):
                              for key, title in TITLES.items()}
         self.last_font_size = 0
         self.last_blocks = []
+        self.ports = PortChecklist()
+        self.port_hit_rects = []
+        self.port_config_rect = QRectF()
         self.registry_row_rect = QRectF()
         self.registry_row = None
         self.registry_label = ''
@@ -125,6 +130,13 @@ class AuditWindow(QWidget):
         editor.cancel()
 
     def mouseMoveEvent(self, event):
+        point = event.position()
+        port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
+        if port_hover or self.port_config_rect.contains(point):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.schedule_editor_hide()
+            self.editor_suppressed = False
+            return
         if self.registry_row is not None and self.registry_row_rect.contains(event.position()):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.editor_hide_timer.stop()
@@ -143,6 +155,19 @@ class AuditWindow(QWidget):
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self.port_config_rect.contains(event.position()):
+                self.label_editor.cancel()
+                self.configure_ports()
+                event.accept()
+                return
+            for rect, port in self.port_hit_rects:
+                if rect.contains(event.position()):
+                    self.label_editor.cancel()
+                    self.ports.toggle(port)
+                    self.update()
+                    event.accept()
+                    return
         if self.label_editor.isVisible():
             self.label_editor.cancel()
         super().mousePressEvent(event)
@@ -178,6 +203,33 @@ class AuditWindow(QWidget):
             sections.append(replace(section, rows=rows))
         return sections
 
+    def configure_ports(self):
+        dialog = PortsDialog(self.ports, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.ports.configure(dialog.counts, reset=dialog.reset_requested)
+            self.update()
+        dialog.deleteLater()
+
+    def port_lines(self, size, width):
+        """Wrap whole connectors, never split a checkbox from its label."""
+        metrics = QFontMetricsF(font(size))
+        checkbox = max(10, size * 0.78)
+        inner_gap = max(6, size * 0.25)
+        spacing = max(16, size * 0.7)
+        lines = []
+        line, used = [], 0.0
+        for port in self.ports.ports:
+            item_width = checkbox + inner_gap + metrics.horizontalAdvance(port.label)
+            extra = spacing if line else 0
+            if line and used + extra + item_width > width:
+                lines.append(line)
+                line, used, extra = [], 0.0, 0
+            line.append((port, item_width))
+            used += extra + item_width
+        if line:
+            lines.append(line)
+        return lines, (checkbox, inner_gap, spacing)
+
     def layout_for(self, size: float, area: QRectF, separate_license=False):
         fm = QFontMetricsF(font(size))
         line_h = fm.height() * 1.13
@@ -189,6 +241,12 @@ class AuditWindow(QWidget):
         left = self.visible(['equipo'] if separate_license else ['equipo', 'licencia'])
         right = self.visible(['bateria', 'pantalla'])
         bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['ram']), self.visible(['discos'])]
+        port_width = max(1, area.width() - 2 * pad)
+        port_lines, _ = self.port_lines(size, port_width)
+        port_rows = [Row('', '  '.join(port.label for port, _ in line)) for line in port_lines]
+        if not port_rows:
+            port_rows = [Row('', 'Configura los puertos del equipo')]
+        bottom.append([Section('puertos', 'PUERTOS · PRUEBA MANUAL', port_rows)])
 
         def count(sections):
             return sum(len(s.rows) for s in sections)
@@ -218,6 +276,9 @@ class AuditWindow(QWidget):
                 y += h + gap
         fits = y - gap <= area.bottom() + 0.1
         fits = fits and all(measured(b.sections) + overhead <= b.rect.width() + 0.1 for b in blocks)
+        # Checkbox widths are measured separately from text in this card.
+        fits = fits and all(sum(width for _, width in line) + max(0, len(line) - 1) * max(16, size * 0.7)
+                            <= port_width + 0.1 for line in port_lines)
         return fits, blocks, (pad, icon, icon_gap, line_h, heading_h)
 
     def best_layout(self, area: QRectF):
@@ -254,12 +315,18 @@ class AuditWindow(QWidget):
         main_font = font(size)
         self.registry_row_rect = QRectF()
         self.registry_row = None
+        self.port_hit_rects = []
+        self.port_config_rect = QRectF()
         for block in blocks:
             p.setPen(QPen(BORDER, 1))
             p.setBrush(CARD)
             p.drawRoundedRect(block.rect, 12, 12)
             y = block.rect.y() + pad
             for section in block.sections:
+                if section.key == 'puertos':
+                    self.paint_ports(p, block, y, size, measures)
+                    y += heading_h + len(section.rows) * line_h
+                    continue
                 p.setPen(CYAN)
                 p.setFont(font(max(11, min(size * 0.53, 18))))
                 p.drawText(QRectF(block.rect.x() + pad, y, block.rect.width() - 2 * pad, heading_h),
@@ -284,6 +351,52 @@ class AuditWindow(QWidget):
         p.drawText(QRectF(margin, self.height() - footer_h, self.width() - 2 * margin, footer_h),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, footer)
         p.end()
+
+    def paint_ports(self, p, block, y, size, measures):
+        pad, _, _, line_h, heading_h = measures
+        x = block.rect.x() + pad
+        width = block.rect.width() - 2 * pad
+        header_font = font(max(11, min(size * 0.53, 18)))
+        p.setFont(header_font)
+        p.setPen(CYAN)
+        button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
+        self.port_config_rect = QRectF(x + width - button_width, y - 2, button_width, heading_h + 3)
+        p.drawText(QRectF(x, y, width - button_width - 12, heading_h),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, 'PUERTOS · PRUEBA MANUAL')
+        p.setPen(QPen(BORDER, 1))
+        p.setBrush(QColor('#1b344a'))
+        p.drawRoundedRect(self.port_config_rect, 5, 5)
+        p.setPen(INK)
+        p.drawText(self.port_config_rect, Qt.AlignmentFlag.AlignCenter, 'Configurar')
+        y += heading_h
+        lines, (checkbox, inner_gap, spacing) = self.port_lines(size, width)
+        p.setFont(font(size))
+        if not lines:
+            p.setPen(MUTED)
+            p.drawText(QRectF(x, y, width, line_h),
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, 'Configura los puertos del equipo')
+        for line in lines:
+            current_x = x
+            for port, item_width in line:
+                rect = QRectF(current_x, y, item_width, line_h)
+                self.port_hit_rects.append((rect, port))
+                checked = self.ports.checked(port)
+                color = QColor('#60e89d') if checked else MUTED
+                box = QRectF(current_x, y + (line_h - checkbox) / 2, checkbox, checkbox)
+                p.setPen(QPen(color, 2))
+                p.setBrush(QColor('#123d2b') if checked else QColor('#0b1524'))
+                p.drawRoundedRect(box, 3, 3)
+                if checked:
+                    p.drawLine(QPointF(box.x() + checkbox * .20, box.y() + checkbox * .52),
+                               QPointF(box.x() + checkbox * .43, box.y() + checkbox * .75))
+                    p.drawLine(QPointF(box.x() + checkbox * .43, box.y() + checkbox * .75),
+                               QPointF(box.x() + checkbox * .83, box.y() + checkbox * .25))
+                p.setPen(color)
+                p.drawText(QRectF(current_x + checkbox + inner_gap, y,
+                                 item_width - checkbox - inner_gap, line_h),
+                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, port.label)
+                current_x += item_width + spacing
+            y += line_h
 
     def paint_header(self, p, margin, header_h):
         title_size = 25 if self.width() >= 1100 else 20

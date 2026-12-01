@@ -88,6 +88,16 @@ La lista incluye OEM y variantes, Retail/FPP/ESD, MAR/CMAR/Citizenship, MAK, KMS
 
 Referencias del catálogo: [canales y activación por volumen](https://learn.microsoft.com/windows/deployment/volume-activation/plan-for-volume-activation-client), [Microsoft MAR](https://devicepartner.microsoft.com/en-us/communications/comm-resource-center-microsoft-authorized-refurbisher), [CMAR, denominación del proveedor Infotheek](https://infotheek.com/en/microsoft-cmar-licences/), [suscripciones Windows](https://learn.microsoft.com/windows/deployment/windows-subscription-activation) y [claves de suscripciones Visual Studio](https://learn.microsoft.com/visualstudio/subscriptions/find-keys).
 
+### Puertos · prueba manual
+
+La tarjeta **PUERTOS · PRUEBA MANUAL** aparece al final. No presupone conectores ni cantidades: pulsa **Configurar** e indica los puertos físicos del equipo; usa **0** para los que no tiene. Hay USB-A, USB-C, USB-C/Thunderbolt, HDMI, DisplayPort, miniDP, VGA, DVI, RJ45, Audio, SD, microSD y Serie RS232. USB-C/Thunderbolt es una alternativa a USB-C para ese mismo conector, no otro puerto adicional.
+
+Cada conector se numera por separado (`USB-A 1`, `USB-A 2`…) y empieza sin marcar. **Tras probarlo**, pulsa sobre la casilla o su nombre: se muestra un **check verde**. Otra pulsación lo desmarca. Sin marcar significa pendiente de confirmación, no un fallo detectado automáticamente.
+
+Las cantidades se pueden ajustar; los checks de puertos que permanecen se conservan y los de puertos eliminados se descartan. El botón **Desmarcar todas las pruebas al aplicar** permite empezar de nuevo; **Cancelar** no cambia cantidades ni checks. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro equipo.
+
+La lista envuelve conectores completos en varias líneas cuando hace falta. Forma parte del ajuste de tamaño de letra para mantener la foto en una pantalla. Los checks son confirmaciones del auditor, no pruebas automáticas de Windows ni una certificación global de calidad.
+
 Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes, **sin lanzar PowerShell**. Una consulta lenta no bloquea la interfaz. Hay un límite visual de 25 segundos; un proveedor bloqueado no impide cerrar la aplicación. La lectura corresponde a una instantánea: vuelve a abrir la app para reflejar cambios de hardware o cargador.
 
 La distribución de tarjetas cambia automáticamente para obtener el mayor tamaño de letra que permita mostrar todas las líneas sin partirlas. RAM y discos aprovechan el ancho completo. La batería y pantalla se colocan junto al equipo cuando hay espacio, y la licencia puede ocupar una tarjeta de ancho completo. Con más dispositivos o números de serie largos, la letra se reduce.
