@@ -104,9 +104,7 @@ class PortChecklist:
 
     @property
     def title(self):
-        if self.proposal is not None and not self.reviewed:
-            return 'PUERTOS · PROPUESTA INICIAL · REVISAR CHECKS'
-        return 'PUERTOS · CHECKS EDITABLES'
+        return 'Puertos Disponibles'
 
     def toggle(self, port: Port):
         if port not in self.ports:

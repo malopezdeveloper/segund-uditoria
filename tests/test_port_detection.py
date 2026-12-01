@@ -116,7 +116,7 @@ class EditableProposalTests(unittest.TestCase):
     def test_initial_proposal_populates_checked_connectors(self):
         state=PortChecklist();state.apply_proposal({'counts':{'USB-C':2,'HDMI':1}})
         self.assertEqual(len(state.ports),3);self.assertEqual(state.confirmed,set(state.ports))
-        self.assertIn('PROPUESTA',state.title)
+        self.assertEqual(state.title,'Puertos Disponibles')
 
     def test_late_proposal_never_overwrites_technician(self):
         state=PortChecklist();state.configure({'USB-A':3})

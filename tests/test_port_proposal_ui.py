@@ -30,7 +30,7 @@ class ProposalInterfaceTests(unittest.TestCase):
         self.deliver({'USB-C':2,'HDMI':1})
         self.assertEqual(len(self.window.port_hit_rects),3)
         self.assertEqual(self.window.ports.confirmed,set(self.window.ports.ports))
-        self.assertIn('PROPUESTA',self.window.ports.title)
+        self.assertEqual(self.window.ports.title,'Puertos Disponibles')
 
     def test_late_collector_update_preserves_manual_edits_and_tests(self):
         self.window.ports.configure({'USB-A':1})

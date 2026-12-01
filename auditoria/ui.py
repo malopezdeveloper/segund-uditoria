@@ -54,6 +54,10 @@ class AuditWindow(QWidget):
         self.last_font_size = 0
         self.last_blocks = []
         self.photo_mode = False
+        self.font_steps = {}
+        self.active_font_steps = {}
+        self.font_buttons = []
+        self.photo_blink = False
         self.photo_button_rect = QRectF()
         self.last_sn_rects = []
         self.last_sn_font_size = 0
@@ -76,6 +80,10 @@ class AuditWindow(QWidget):
         self.editor_hide_timer.setSingleShot(True)
         self.editor_hide_timer.setInterval(220)
         self.editor_hide_timer.timeout.connect(self.dismiss_editor_if_idle)
+        self.blink_timer = QTimer(self)
+        self.blink_timer.setInterval(650)
+        self.blink_timer.timeout.connect(self.blink_photo_button)
+        self.blink_timer.start()
         self.collector = None if self.demo else Collector()
         if self.collector:
             self.ports.detection_state = 'pending'
@@ -185,6 +193,11 @@ class AuditWindow(QWidget):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton:
+            for rect, key in self.font_buttons:
+                if rect.contains(event.position()):
+                    self.increase_section_font(key)
+                    event.accept()
+                    return
             if self.port_config_rect.contains(event.position()):
                 self.label_editor.cancel()
                 self.configure_ports()
@@ -263,9 +276,33 @@ class AuditWindow(QWidget):
     def set_photo_mode(self, enabled):
         self.label_editor.cancel()
         self.photo_mode = bool(enabled)
+        if self.photo_mode:
+            self.blink_timer.stop()
+        else:
+            self.blink_timer.start()
         self.editor_hide_timer.stop()
         self.setCursor(Qt.CursorShape.BlankCursor if self.photo_mode else Qt.CursorShape.ArrowCursor)
         self.update()
+
+    def blink_photo_button(self):
+        self.photo_blink = not self.photo_blink
+        self.update(self.photo_button_rect.toAlignedRect())
+
+    def increase_section_font(self, key):
+        previous = dict(self.font_steps)
+        before = self.last_font_size + self.active_font_steps.get(key, 0)
+        self.font_steps[key] = self.font_steps.get(key, 0) + 2
+        self.best_layout(self.frame_geometry()[0])
+        if self.last_font_size + self.active_font_steps.get(key, 0) <= before:
+            self.font_steps = previous
+            self.best_layout(self.frame_geometry()[0])
+        self.label_editor.cancel()
+        self.update()
+
+    @staticmethod
+    def section_measures(size, pad):
+        return (pad, size*.85, max(7,size*.27), QFontMetricsF(font(size)).height()*1.13,
+                max(24,size*.72))
 
     def serial_number(self):
         section = self.data.get('equipo')
@@ -331,19 +368,20 @@ class AuditWindow(QWidget):
             largest = max(largest,label_w+size*.4+sum(widths)+size*.72*(len(widths)-1))
         return largest
 
-    def layout_for(self, size: float, area: QRectF, separate_license=False):
+    def layout_for(self, size: float, area: QRectF, separate_license=False, adjustments=None):
+        adjustments = self.font_steps if adjustments is None else adjustments
         fm = QFontMetricsF(font(size))
         line_h = fm.height() * 1.13
         pad = max(10, size * 0.45)
         icon = size * 0.85
         icon_gap = max(7, size * 0.27)
         gap = max(10, size * 0.42)
-        heading_h = max(18, size * 0.72)
+        heading_h = max(24, size * 0.72)
         left = self.visible(['equipo'] if separate_license else ['equipo', 'licencia'])
         right = self.visible(['bateria', 'pantalla'])
         bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['ram']), self.visible(['discos'])]
         port_width = max(1, area.width() - 2 * pad)
-        port_lines, _ = self.port_lines(size, port_width)
+        port_lines, _ = self.port_lines(size + adjustments.get("puertos",0), port_width)
         port_rows = [Row('', '  '.join(port.label for port, _ in line)) for line in port_lines]
         if not port_rows:
             port_rows = [Row('', self.empty_ports_text())]
@@ -353,10 +391,12 @@ class AuditWindow(QWidget):
             return sum(len(s.rows) for s in sections)
 
         def measured(sections):
-            return max((self.section_width(section,size) for section in sections), default=0)
+            return max((self.section_width(section,size+adjustments.get(section.key,0)) for section in sections), default=0)
 
         def height(sections):
-            return 2 * pad + count(sections) * line_h + len(sections) * heading_h
+            return 2 * pad + sum(len(section.rows)*self.section_measures(size+adjustments.get(section.key,0),pad)[3]
+                                 + self.section_measures(size+adjustments.get(section.key,0),pad)[4]
+                                 for section in sections)
 
         overhead = 2 * pad
         left_w = area.width()
@@ -389,16 +429,23 @@ class AuditWindow(QWidget):
             lo, hi = 1.0, 180.0
             while hi - lo > 0.25:
                 mid = (lo + hi) / 2
-                if self.layout_for(mid, area, separate_license)[0]:
+                if self.layout_for(mid, area, separate_license, {})[0]:
                     lo = mid
                 else:
                     hi = mid
             size = max(1, int(lo))
-            while size > 1 and not self.layout_for(size, area, separate_license)[0]:
+            while size > 1 and not self.layout_for(size, area, separate_license, {})[0]:
                 size -= 1
-            _, blocks, measures = self.layout_for(size, area, separate_license)
+            _, blocks, measures = self.layout_for(size, area, separate_license, {})
             candidates.append((size, blocks, measures))
-        return max(candidates, key=lambda candidate: candidate[0])
+        base = max(candidates, key=lambda candidate: candidate[0])
+        for separate in (False,True):
+            fits, blocks, measures = self.layout_for(base[0],area,separate)
+            if fits:
+                self.active_font_steps = dict(self.font_steps)
+                return base[0],blocks,measures
+        self.active_font_steps = {}
+        return base
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -413,30 +460,40 @@ class AuditWindow(QWidget):
         pad, icon, icon_gap, line_h, heading_h = measures
         self.registry_row_rect=QRectF();self.registry_row=None
         self.port_hit_rects=[];self.port_config_rect=QRectF()
+        self.font_buttons=[]
         for block in blocks:
             p.setPen(QPen(BORDER,1));p.setBrush(CARD)
             p.drawRoundedRect(block.rect,10,10)
             y=block.rect.y()+pad
             for section in block.sections:
+                section_size=size+self.active_font_steps.get(section.key,0)
+                section_metrics=self.section_measures(section_size,pad)
+                line_h,heading_h=section_metrics[3:]
+                if not self.photo_mode:
+                    button=QRectF(block.rect.right()-pad-24,y-1,24,24)
+                    self.font_buttons.append((button,section.key))
+                    p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
+                    p.drawRoundedRect(button,4,4);p.setPen(INK);p.setFont(font(20))
+                    p.drawText(button,Qt.AlignmentFlag.AlignCenter,'+')
                 if section.key=='puertos':
-                    self.paint_ports(p,block,y,size,measures)
+                    self.paint_ports(p,block,y,section_size,section_metrics)
                     y+=heading_h+len(section.rows)*line_h
                     continue
-                header_font=font(max(11,min(size*.55,18)))
+                header_font=font(max(11,min(section_size*.55,18)))
                 p.setFont(header_font);p.setPen(CYAN)
                 first_icon=section.rows[0].icon if section.rows else 'info'
                 draw_icon(p,first_icon,QRectF(block.rect.x()+pad,y+1,heading_h-3,heading_h-3),CYAN)
-                p.drawText(QRectF(block.rect.x()+pad+heading_h+5,y,block.rect.width()-2*pad-heading_h-5,heading_h),
+                p.drawText(QRectF(block.rect.x()+pad+heading_h+5,y,block.rect.width()-2*pad-heading_h-37,heading_h),
                            Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,section.title)
                 y+=heading_h
-                widths=self.section_columns(section,size)
-                label_w=max((QFontMetricsF(font(size*.77,False)).horizontalAdvance(r.label+':')
+                widths=self.section_columns(section,section_size)
+                label_w=max((QFontMetricsF(font(section_size*.77,False)).horizontalAdvance(r.label+':')
                              for r in section.rows),default=0) if widths else None
                 for row in section.rows:
                     rect=QRectF(block.rect.x()+pad,y,block.rect.width()-2*pad,line_h)
                     if row.editable_label:
                         self.registry_row_rect=rect;self.registry_row=row
-                    self.paint_row(p,row,rect,size,widths,label_w)
+                    self.paint_row(p,row,rect,section_size,widths,label_w)
                     y+=line_h
         self.photo_button_rect=QRectF()
         if not self.photo_mode:
@@ -502,7 +559,7 @@ class AuditWindow(QWidget):
                    'ESC · Salir    F11 · Ventana    F8 · Modo foto')
         width=115
         self.photo_button_rect=QRectF(rect.right()-width,rect.y(),width,22)
-        p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
+        p.setPen(QPen(CYAN if self.photo_blink else BORDER,1));p.setBrush(QColor('#28665e') if self.photo_blink else QColor('#1b344a'))
         p.drawRoundedRect(self.photo_button_rect,5,5)
         p.setFont(font(11));p.setPen(INK)
         p.drawText(self.photo_button_rect,Qt.AlignmentFlag.AlignCenter,'Modo foto · F8')
@@ -522,8 +579,8 @@ class AuditWindow(QWidget):
         p.setFont(header_font)
         p.setPen(CYAN)
         button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
-        self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width,y-2,button_width,heading_h+3)
-        p.drawText(QRectF(x,y,width-(button_width+12 if not self.photo_mode else 0),heading_h),
+        self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-32,y-2,button_width,heading_h+3)
+        p.drawText(QRectF(x,y,width-(button_width+44 if not self.photo_mode else 0),heading_h),
                    Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.ports.title)
         if not self.photo_mode:
             p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))

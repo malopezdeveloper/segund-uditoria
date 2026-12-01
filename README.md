@@ -15,7 +15,9 @@ La primera vez se crea un entorno en `Engine/.venv` y se descargan las dependenc
 Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La ventana se marca permanentemente como **DEMO · DATOS FICTICIOS**.
 
 - **Esc**: salir (en modo foto, primero vuelve a la vista normal).
-- **F8** o **Modo foto**: ocultar controles y cursor para fotografiar; F8 vuelve a mostrarlos.
+- **+** en cada sección (equipo, licencia, batería, pantalla, RAM, discos y puertos): aumenta su letra de forma independiente, hasta el límite que permite conservar toda la información en una pantalla. Si se reduce la ventana y los aumentos ya no caben, se usa el ajuste automático. Los cambios duran esta sesión.
+- El botón **Modo foto** parpadea suavemente para localizarlo.
+- **F8** o **Modo foto**: ocultar controles, botones + y cursor para fotografiar; F8 vuelve a mostrarlos.
 - **F11**: alternar entre pantalla completa y ventana.
 - Espera a **DATOS RECOPILADOS** (color neutro) antes de fotografiar; si alguna consulta falla se muestra **LECTURA CON INCIDENCIAS**. Estos avisos se refieren a la lectura, no certifican que el equipo haya superado calidad.
 
@@ -91,7 +93,7 @@ Referencias del catálogo: [canales y activación por volumen](https://learn.mic
 
 ### Puertos · propuesta automática y prueba manual
 
-Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, con los checks activados por defecto. La tarjeta aparece como **PUERTOS · PROPUESTA INICIAL · REVISAR CHECKS** hasta que el técnico revise las cantidades en **Configurar → Aplicar**.
+Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, con los checks activados por defecto. La tarjeta se titula **Puertos Disponibles**. El técnico puede revisar las cantidades en **Configurar → Aplicar**.
 
 | Fuente | Uso en la propuesta |
 | --- | --- |
