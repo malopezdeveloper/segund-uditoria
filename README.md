@@ -1,27 +1,25 @@
-# Información del equipo — SN
+# Información del equipo — segunda auditoría
 
-Script portable de consulta para Windows 10/11 con Windows PowerShell 5.1. No instala programas ni cambia la configuración del equipo.
+Vista de consulta para fotografiar la pantalla en la auditoría de salida, antes de la evaluación en calidad. Compatible con Windows 10/11 y Windows PowerShell 5.1. No instala programas ni cambia la configuración del equipo.
 
 ## Uso
 
-Descarga el repositorio desde **Code → Download ZIP**, extrae los archivos y ejecuta `sn.cmd`. Mantén `sn.cmd` y `sn.ps1` en la misma carpeta.
+Descarga desde **Code → Download ZIP**, extrae los archivos y ejecuta `sn.cmd`. Mantén `sn.cmd` y `sn.ps1` juntos.
 
-- Pantalla completa y dos columnas, con tamaño de letra ajustado al contenido.
+- Pantalla completa, letra en negrita y tamaño automático para que todo quepa.
+- Datos generales en columnas cuando hay batería o pantalla; RAM y discos a todo el ancho para facilitar su lectura.
+- Una línea por concepto, módulo de RAM y disco, con numeración y separadores `|`.
 - **Esc**: salir. **F11**: alternar entre pantalla completa y ventana.
-- Consultas en segundo plano: cada apartado aparece cuando sus datos están disponibles.
+- Consultas independientes en segundo plano. Espera a que desaparezcan los avisos de consulta antes de fotografiar.
 
-## Información mostrada
+## Datos
 
-- Fabricante, modelo y número de serie proporcionados por la BIOS.
-- Windows instalado, clave del Registro (`BackupProductKeyDefault`), clave OEM del firmware, canal y activación de Windows.
-- Comparación de claves completas: una sola clave cuando coinciden; aviso resaltado y datos separados cuando difieren. Si falta alguna, se indica que no se pueden comparar.
-- RAM total y módulos numerados, una línea por módulo con separadores `|`.
-- Discos físicos numerados: tipo disponible, modelo, capacidad, interfaz y número de serie, una línea por disco.
-- Resolución del escritorio en portátiles, incluidos los monitores externos conectados.
-- Batería solo cuando se detecta: carga, estado, capacidad, salud, voltaje, ciclos y estimaciones de corriente cuando el firmware suministra los datos necesarios.
+Marca, modelo y SN; Windows, canal y activación; claves del Registro y OEM; RAM instalada; discos con modelo, capacidad y SN; resolución en portátiles; batería si se detecta, con carga, salud, capacidad y datos eléctricos disponibles.
+
+Las claves iguales se muestran una vez. Si difieren, las dos aparecen resaltadas. La ausencia de una clave se indica como NO DISPONIBLE. Windows sin activar también se resalta.
 
 ## Límites
 
-La clave del Registro puede ser genérica o anterior. El estado de activación mostrado corresponde a la licencia instalada en Windows; no valida por separado las claves almacenadas. Los datos no proporcionados por Windows o por el firmware se indican como no disponibles. Con muchos dispositivos o líneas largas, la letra se reduce para mantener el contenido en una pantalla.
+La clave del Registro (`BackupProductKeyDefault`) puede ser genérica o anterior. El canal y la activación pertenecen a la licencia instalada en Windows, no validan por separado las claves almacenadas. Los datos dependen de lo que suministren Windows y el firmware. Los mA son estimaciones derivadas de potencia y voltaje.
 
-La sintaxis se ha comprobado con un analizador de PowerShell. La interfaz y las consultas de hardware están pendientes de validación en equipos Windows reales.
+Con muchos dispositivos o líneas largas, el tamaño de letra se reduce. La sintaxis de la interfaz y las seis consultas se ha comprobado con un analizador de PowerShell; el funcionamiento visual y las consultas de hardware necesitan validación en Windows real.
