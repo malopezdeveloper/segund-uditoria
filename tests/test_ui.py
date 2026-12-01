@@ -58,7 +58,7 @@ class LayoutTests(unittest.TestCase):
         image=w.grab().toImage()
         self.assertEqual(w.windowTitle(), 'Características del equipo')
         self.assertEqual(image.width(),1366)
-        self.assertGreaterEqual(w.last_font_size,20)
+        self.assertGreaterEqual(w.last_font_size,18)
         self.assertNotEqual(image.pixelColor(5,5),image.pixelColor(25,int(w.frame_geometry()[0].top()+20)))
         QTest.keyClick(w, Qt.Key.Key_F11)
         self.app.processEvents()

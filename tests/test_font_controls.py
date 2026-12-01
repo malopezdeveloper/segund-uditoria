@@ -55,15 +55,15 @@ class FontControlTests(unittest.TestCase):
         plus=next(r for r,k in self.w.font_buttons if k=='puertos')
         self.assertFalse(plus.intersects(self.w.port_config_rect))
 
-    def test_increase_keeps_every_card_and_section_region_fixed(self):
+    def test_increase_can_expand_its_card_without_shrinking_other_text(self):
         rectangles=[block.rect for block in self.w.last_blocks]
-        regions=dict(self.w.section_regions)
         base=self.w.last_font_size
-        self.w.increase_section_font('equipo');self.app.processEvents()
-        self.assertGreater(self.w.active_font_steps.get('equipo',0),0)
+        self.w.increase_section_font('ram');self.app.processEvents()
+        self.assertGreater(self.w.active_font_steps.get('ram',0),0)
         self.assertEqual(self.w.last_font_size,base)
-        self.assertEqual([block.rect for block in self.w.last_blocks],rectangles)
-        self.assertEqual(self.w.section_regions,regions)
+        old=next(r for r,b in zip(rectangles,self.w.last_blocks) if any(s.key=='ram' for s in b.sections))
+        new=next(b.rect for b in self.w.last_blocks if any(s.key=='ram' for s in b.sections))
+        self.assertGreater(new.height(),old.height())
 
     def test_repeated_clicks_use_local_space_without_overflow_or_moving_cards(self):
         self.w.ports.configure({'USB-A':2,'HDMI':1})
@@ -72,7 +72,7 @@ class FontControlTests(unittest.TestCase):
         for key in ('equipo','ram','discos','puertos'):
             for _ in range(12):self.w.increase_section_font(key)
         self.app.processEvents()
-        self.assertEqual([block.rect for block in self.w.last_blocks],before)
+        self.assertTrue(all(block.rect.bottom()<=self.w.frame_geometry()[0].bottom()+.1 for block in self.w.last_blocks))
         size=self.w.last_font_size
         measures=self.w.best_layout(self.w.frame_geometry()[0])[2]
         for block in self.w.last_blocks:

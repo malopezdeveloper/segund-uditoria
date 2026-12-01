@@ -73,7 +73,8 @@ def equipment(wmi: Wmi) -> list[Section]:
     rows = [Row('MARCA', clean(pc.get('Manufacturer')), 'computer'),
             Row('MODELO', clean(pc.get('Model')), 'computer'),
             Row('SN', clean(bios.get('SerialNumber')), 'barcode')]
-    sections = [Section('equipo', 'EQUIPO', rows)]
+    from .device_types import infer_device
+    sections = [Section('equipo', 'EQUIPO', rows, metadata={'device_type':infer_device(pc,chassis)})]
     if is_portable(pc, chassis):
         try:
             sections.append(screen_section())
@@ -209,5 +210,22 @@ def port_inventory(wmi):
     return [Section('puertos', 'PUERTOS', metadata=proposal)]
 
 
+def webcams(wmi):
+    devices=wmi.query("SELECT Name, PNPDeviceID, PNPClass, Service, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE (PNPClass='Camera' OR PNPClass='Image') AND Present=True")
+    rows=[];seen=set()
+    for device in devices:
+        name=clean(device.get('Name'))
+        if str(device.get('PNPClass','')).casefold()!='camera' and not (
+                str(device.get('Service','')).casefold()=='usbvideo' or re.search(r'camera|webcam|cámara',name,re.I)):
+            continue
+        identity=device.get('PNPDeviceID') or name
+        if identity in seen:continue
+        seen.add(identity)
+        code=device.get('ConfigManagerErrorCode')
+        state='Detectada' if code==0 else 'Deshabilitada' if code==22 else f'Error de dispositivo: {code}' if code is not None else 'Estado N/D'
+        rows.append(Row(f'WEBCAM {len(rows)+1}',f'{name} | {state}','camera','normal' if code==0 else 'warning'))
+    return [Section('webcam','WEBCAM',rows,'ready' if rows else 'hidden')]
+
+
 COLLECTORS = {'equipo': equipment, 'licencia': licensing, 'ram': memory,
-              'discos': disks, 'bateria': batteries, 'puertos': port_inventory}
+              'discos': disks, 'bateria': batteries, 'puertos': port_inventory, 'webcam': webcams}

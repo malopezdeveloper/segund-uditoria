@@ -30,5 +30,6 @@ def sections(laptop=False):
                             'Voltage': 12000, 'ChargeRate': 18000},
                            {'Capabilities': 0, 'DesignedCapacity': 54000},
                            {'FullChargedCapacity': 48000}, {'CycleCount': 124}, 1))
+        data['webcam'] = Section('webcam','WEBCAM',[Row('WEBCAM 1','Integrated Camera | Detectada','camera')])
         data['pantalla'] = Section('pantalla', 'PANTALLA', [Row('PANTALLA 1', '1920 × 1080 | Principal', 'screen')])
     return data

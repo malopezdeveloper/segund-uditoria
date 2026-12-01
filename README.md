@@ -15,11 +15,11 @@ La primera vez se crea un entorno en `Engine/.venv` y se descargan las dependenc
 Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La ventana se marca permanentemente como **DEMO · DATOS FICTICIOS**.
 
 - **Esc**: salir (en modo foto, primero vuelve a la vista normal).
-- **+** en cada sección (equipo, licencia, batería, pantalla, RAM, discos y puertos): aumenta su letra de forma independiente dentro del espacio libre de su recuadro, sin cambiar el tamaño de las tarjetas ni mover las otras secciones. El límite se calcula por anchura y altura del texto dentro de esa sección. Si se reduce la ventana, los aumentos se limitan al espacio disponible. Los cambios duran esta sesión.
+- **+** en cada sección (equipo, licencia, batería, pantalla, RAM, discos y puertos): aumenta su letra de forma independiente. Su tarjeta puede crecer y las demás se recolocan; el límite mantiene todos los datos en una sola pantalla, sin reducir la letra de las otras secciones. Si se reduce la ventana, los aumentos se limitan al espacio disponible. Los cambios duran esta sesión.
 - El botón **Modo foto** parpadea suavemente para localizarlo.
 - **F8** o **Modo foto**: ocultar controles, botones + y cursor para fotografiar; F8 vuelve a mostrarlos.
 - **F11**: alternar entre pantalla completa y ventana.
-- Espera a **DATOS RECOPILADOS** (color neutro) antes de fotografiar; si alguna consulta falla se muestra **LECTURA CON INCIDENCIAS**. Estos avisos se refieren a la lectura, no certifican que el equipo haya superado calidad.
+- El icono de la esquina superior derecha representa el dispositivo detectado. Púlsalo para elegir **portátil, sobremesa, mini PC, tablet o móvil**; es una corrección visual durante la sesión. Los avisos de consulta y de incidencias siguen visibles cuando corresponde, pero se elimina el texto «Datos recopilados». El aviso DEMO se conserva.
 
 ## Generar el EXE
 
@@ -112,7 +112,7 @@ Cada conector se muestra con **icono propio de su familia**, nombre y número (`
 
 Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus checks editados. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todos los checks al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro PC.
 
-**Conexión a internet**, a la derecha del recuadro de puertos, lanza un ping a **8.8.8.8** al pulsarlo. El icono de red cableada se ilumina en verde sólo al recibir respuesta; queda en naranja si no responde o falla la consulta. La operación es asíncrona y puede repetirse. El indicador se conserva en modo foto. Comprueba conectividad ICMP con esa dirección; no comprueba DNS ni navegación web y un bloqueo de ICMP puede impedir la respuesta aunque exista acceso a Internet.
+**Conexión a internet**, a la derecha del recuadro de puertos, lanza un ping a **8.8.8.8** al pulsarlo. El botón brilla en rojo al pasar el ratón. Tras recibir respuesta aparece un check verde junto al texto y el icono se ilumina en verde; queda en naranja si no responde o falla la consulta. La operación es asíncrona y puede repetirse. El indicador se conserva en modo foto. Comprueba conectividad ICMP con esa dirección; no comprueba DNS ni navegación web y un bloqueo de ICMP puede impedir la respuesta aunque exista acceso a Internet.
 
 El botón con el símbolo de apagado está a la derecha del SN inferior. Tiene relieve, textura y un halo rojo al pasar el ratón. Pide confirmación antes de solicitar el apagado de Windows y no fuerza el cierre de aplicaciones. Se oculta en modo foto.
 
@@ -125,6 +125,8 @@ Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes
 La distribución de tarjetas cambia automáticamente para obtener el mayor tamaño de letra que permita mostrar todas las líneas sin partirlas. RAM y discos aprovechan el ancho completo. La batería y pantalla se colocan junto al equipo cuando hay espacio, y la licencia puede ocupar una tarjeta de ancho completo. Con más dispositivos o números de serie largos, la letra se reduce.
 
 El **SN aparece centrado arriba y abajo**, en negrita y con tamaño independiente del resto del texto. Las etiquetas son discretas y los valores destacan; RAM y discos mantienen una línea por dispositivo con columnas alineadas y separadores. La carga y la salud de batería comparten una línea. El modo foto conserva todos los datos, el SN, la fecha y el aviso de demostración, y oculta los botones, atajos y cursor.
+
+Debajo de la pantalla se muestra una línea por webcam detectada: nombre y estado de dispositivo comunicado por Windows (detectada, deshabilitada o error). No abre la cámara ni certifica que capte imagen. Si no se detecta ninguna, se oculta; si falla la consulta, se indica que no está disponible. Las webcams externas también pueden aparecer en sobremesas.
 
 ## Estructura
 

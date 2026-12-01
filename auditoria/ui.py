@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent, QLinearGradient, QPainterPath
-from PySide6.QtWidgets import QWidget, QDialog, QMessageBox
+from PySide6.QtWidgets import QWidget, QDialog, QMessageBox, QMenu
 from .model import Row, Section
 from .collector import Collector, TITLES
 from .label_editor import LicenseLabelEditor
@@ -14,6 +14,7 @@ from .ports_dialog import PortsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
+from .device_types import DEVICE_TYPES, paint_device, device_icon
 import re
 
 BG = QColor('#0a101c')
@@ -67,6 +68,9 @@ class AuditWindow(QWidget):
         self.internet.changed.connect(lambda state:self.update())
         self.internet_rect = QRectF()
         self.shutdown_rect = QRectF()
+        self.internet_hover = False
+        self.device_rect = QRectF()
+        self.device_override = None
         self.shutdown_hover = False
         self.ports = PortChecklist()
         self.port_hit_rects = []
@@ -169,12 +173,16 @@ class AuditWindow(QWidget):
             self.setCursor(Qt.CursorShape.BlankCursor)
             return
         point = event.position()
+        net_hover=self.internet_rect.contains(point)
+        if net_hover!=self.internet_hover:
+            self.internet_hover=net_hover
+            self.update(self.internet_rect.adjusted(-5,-5,5,5).toAlignedRect())
         hover = self.shutdown_rect.contains(point)
         if hover != self.shutdown_hover:
             self.shutdown_hover = hover
             self.update(self.shutdown_rect.adjusted(-9,-9,9,9).toAlignedRect())
         port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
-        if port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
+        if port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.schedule_editor_hide()
             self.editor_suppressed = False
@@ -193,6 +201,7 @@ class AuditWindow(QWidget):
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
+        self.internet_hover=False
         self.shutdown_hover = False
         self.update()
         self.schedule_editor_hide()
@@ -207,6 +216,8 @@ class AuditWindow(QWidget):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.device_rect.contains(event.position()):
+                self.choose_device();event.accept();return
             if self.internet_rect.contains(event.position()):
                 self.internet.start();event.accept();return
             if self.shutdown_rect.contains(event.position()):
@@ -231,6 +242,27 @@ class AuditWindow(QWidget):
         if self.label_editor.isVisible():
             self.label_editor.cancel()
         super().mousePressEvent(event)
+
+    def current_device(self):
+        if self.device_override:return self.device_override
+        equipment=self.data.get('equipo')
+        detected=equipment.metadata.get('device_type') if equipment else None
+        if detected in DEVICE_TYPES:return detected
+        battery=self.data.get('bateria')
+        return 'portatil' if battery and battery.rows and battery.status!='hidden' else 'sobremesa'
+
+    def set_device_type(self,kind):
+        if kind in DEVICE_TYPES:
+            self.device_override=kind;self.update()
+
+    def choose_device(self):
+        menu=QMenu(self)
+        for kind,label in DEVICE_TYPES.items():
+            action=menu.addAction(device_icon(kind),label)
+            action.setCheckable(True);action.setChecked(kind==self.current_device())
+            action.triggered.connect(lambda checked=False,value=kind:self.set_device_type(value))
+        menu.exec(self.mapToGlobal(self.device_rect.bottomLeft().toPoint()))
+        menu.deleteLater()
 
     def request_shutdown(self):
         self.label_editor.cancel()
@@ -270,6 +302,12 @@ class AuditWindow(QWidget):
                     if row.editable_label and row.value == self.registry_label_key and self.registry_label
                     else row for row in present_rows(section)]
             sections.append(replace(section, rows=rows))
+        if 'webcam' in names:
+            screen=next((section for section in sections if section.key=='pantalla'),None)
+            camera=next((section for section in sections if section.key=='webcam'),None)
+            if screen and camera:
+                sections=[replace(section,rows=screen.rows+camera.rows) if section.key=='pantalla' else section
+                          for section in sections if section.key!='webcam']
         return sections
 
     def configure_ports(self):
@@ -305,6 +343,7 @@ class AuditWindow(QWidget):
         self.photo_mode = bool(enabled)
         if self.photo_mode:
             self.shutdown_hover = False
+            self.internet_hover = False
             self.blink_timer.stop()
         else:
             self.blink_timer.start()
@@ -406,7 +445,7 @@ class AuditWindow(QWidget):
         gap = max(10, size * 0.42)
         heading_h = max(24, size * 0.72)
         left = self.visible(['equipo'] if separate_license else ['equipo', 'licencia'])
-        right = self.visible(['bateria', 'pantalla'])
+        right = self.visible(['bateria', 'pantalla', 'webcam'])
         bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['ram']), self.visible(['discos'])]
         port_width = max(1, area.width() - 2 * pad)
         port_lines, _ = self.port_lines(size + adjustments.get("puertos",0), port_width)
@@ -423,7 +462,7 @@ class AuditWindow(QWidget):
 
         def height(sections):
             return 2 * pad + sum(len(section.rows)*self.section_measures(size+adjustments.get(section.key,0),pad)[3]
-                                 + self.section_measures(size+adjustments.get(section.key,0),pad)[4]
+                                 + heading_h
                                  for section in sections)
 
         overhead = 2 * pad
@@ -467,30 +506,35 @@ class AuditWindow(QWidget):
             _, blocks, measures = self.layout_for(size, area, separate_license, {})
             candidates.append((size, blocks, measures))
         base = max(candidates, key=lambda candidate: candidate[0])
-        size, blocks, measures = base
-        self.active_font_steps = {}
-        self.section_regions = {}
-        for block in blocks:
-            for section, region in self.fixed_regions(block, measures):
-                self.section_regions[section.key] = region
-                requested = self.font_steps.get(section.key, 0)
-                for step in range(requested, 0, -1):
-                    if self.section_fits(section, region, size+step, measures):
-                        self.active_font_steps[section.key] = step
-                        break
-        return base
+        size=base[0]
+        applied={}
+        chosen=base
+        for key,requested in self.font_steps.items():
+            for step in range(requested,0,-1):
+                trial={**applied,key:step}
+                matches=[]
+                for separate in (False,True):
+                    fits,blocks,measures=self.layout_for(size,area,separate,trial)
+                    if fits:matches.append((size,blocks,measures))
+                if matches:
+                    applied=trial;chosen=matches[0];break
+        self.active_font_steps=applied
+        self.section_regions={section.key:region for block in chosen[1]
+                              for section,region in self.fixed_regions(block,chosen[2])}
+        return chosen
 
-    @staticmethod
-    def fixed_regions(block, measures):
-        pad, _, _, line_h, heading_h = measures
-        used = sum(heading_h+len(section.rows)*line_h for section in block.sections)
-        spare = max(0, block.rect.height()-2*pad-used)/max(1,len(block.sections))
-        y = block.rect.y()+pad
-        regions = []
-        for section in block.sections:
-            height = heading_h+len(section.rows)*line_h+spare
+    def fixed_regions(self, block, measures):
+        pad, _, _, _, heading_h = measures
+        # Base font is encoded by layout_for's icon measure; independent of last paint.
+        base_size=measures[1]/.85
+        heights=[heading_h+len(section.rows)*self.section_measures(base_size+self.active_font_steps.get(section.key,0),pad)[3]
+                 for section in block.sections]
+        spare=max(0,block.rect.height()-2*pad-sum(heights))/max(1,len(heights))
+        y=block.rect.y()+pad;regions=[]
+        for section,height in zip(block.sections,heights):
+            height+=spare
             regions.append((section,QRectF(block.rect.x()+pad,y,block.rect.width()-2*pad,height)))
-            y += height
+            y+=height
         return regions
 
     def section_fits(self, section, region, size, measures):
@@ -658,12 +702,15 @@ class AuditWindow(QWidget):
     def paint_internet(self,p,rect):
         self.internet_rect=rect
         state=self.internet.state
-        color=QColor('#69f5a0') if state=='ok' else TONES['warning'] if state=='failed' else CYAN if state=='running' else MUTED
+        color=QColor('#ff6174') if self.internet_hover else QColor('#69f5a0') if state=='ok' else TONES['warning'] if state=='failed' else CYAN if state=='running' else MUTED
         p.save()
         if state=='ok':
             p.setPen(QPen(QColor('#235d3d'),5));p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(rect.adjusted(1,1,-1,-1),6,6)
-        p.setBrush(QColor('#163d2b') if state=='ok' else QColor('#1b2b3c'))
+        if self.internet_hover:
+            p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(QPen(QColor(255,60,80,85),4))
+            p.drawRoundedRect(rect.adjusted(-1,-1,1,1),6,6)
+        p.setBrush(QColor('#53232e') if self.internet_hover else QColor('#163d2b') if state=='ok' else QColor('#1b2b3c'))
         p.setPen(QPen(color,1));p.drawRoundedRect(rect,5,5)
         # Monitor y conector Ethernet, como el indicador de red cableada de Windows.
         x,y=rect.x()+7,rect.center().y()
@@ -673,7 +720,11 @@ class AuditWindow(QWidget):
         p.drawLine(QPointF(x+3,y+8),QPointF(x+13,y+8))
         p.drawRect(QRectF(x+12,y,7,7))
         p.setFont(font(12));p.setPen(color)
-        p.drawText(rect.adjusted(32,0,-5,0),Qt.AlignmentFlag.AlignVCenter,'Conexión a internet')
+        p.drawText(rect.adjusted(32,0,-25,0),Qt.AlignmentFlag.AlignVCenter,'Conexión a internet')
+        if state=='ok':
+            x,y=rect.right()-18,rect.center().y()
+            p.setPen(QPen(QColor('#69f5a0'),2.3))
+            p.drawLine(QPointF(x,y),QPointF(x+4,y+4));p.drawLine(QPointF(x+4,y+4),QPointF(x+12,y-5))
         p.restore()
 
     def paint_controls(self,p,margin):
@@ -759,14 +810,15 @@ class AuditWindow(QWidget):
         p.setPen(MUTED)
         p.drawText(QRectF(margin, 34, self.width() * 0.70, 18),
                    Qt.AlignmentFlag.AlignVCenter, f'DEPARTAMENTO DE AUDITORÍA   |   {self.snapshot_time}')
-        badge, color = self.collection_badge()
-        p.setFont(font(12))
-        badge_w = QFontMetricsF(p.font()).horizontalAdvance(badge) + 24
-        rect = QRectF(self.width() - margin - badge_w, 15, badge_w, 30)
-        p.setPen(QPen(color, 1))
-        p.setBrush(QColor('#172a37'))
-        p.drawRoundedRect(rect, 9, 9)
-        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, badge)
+        self.device_rect=QRectF(self.width()-margin-48,5,48,46)
+        p.setBrush(QColor('#172a37'));p.setPen(QPen(BORDER,1))
+        p.drawRoundedRect(self.device_rect,8,8)
+        paint_device(p,self.current_device(),self.device_rect.adjusted(7,7,-7,-7),CYAN)
+        # Keep collection incidents and demo data explicit without the former completion badge.
+        badge,color=self.collection_badge()
+        if self.demo or badge!='DATOS RECOPILADOS':
+            p.setFont(font(11));p.setPen(color)
+            p.drawText(QRectF(self.width()-margin-340,14,280,28),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,badge)
 
     def collection_badge(self):
         if self.demo:
@@ -795,6 +847,9 @@ def draw_icon(p: QPainter, kind: str, rect: QRectF, color: QColor):
         p.drawRoundedRect(QRectF(2, 3, 20, 14), 2, 2)
         p.drawLine(12, 17, 12, 21)
         p.drawLine(7, 21, 17, 21)
+    elif kind == 'camera':
+        p.drawRoundedRect(QRectF(2,5,20,15),3,3);p.drawEllipse(QRectF(8,9,8,8))
+        p.drawLine(7,5,9,2);p.drawLine(9,2,15,2)
     elif kind == 'ram':
         p.drawRoundedRect(QRectF(2, 6, 20, 12), 2, 2)
         for x in (5, 10, 15):
