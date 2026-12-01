@@ -1,0 +1,119 @@
+﻿# Pruebas sin Pester ni hardware: no abre ventanas ni ejecuta ping/apagado.
+$ErrorActionPreference='Stop'
+$script:passed=0
+function Check($condition,$name) {
+    if (!$condition) {throw "FALLO: $name"}
+    $script:passed++;Write-Output "OK: $name"
+}
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','probar.ps1')) {
+    $tokens=$null;$errors=$null
+    [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
+    Check ($errors.Count -eq 0) "Sintaxis $file"
+}
+. (Join-Path $PSScriptRoot 'recopilar.ps1')
+$catalog=Get-Content (Join-Path $PSScriptRoot 'catalogos.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Check (($catalog.ports[0..4] -join ',') -eq 'USB-A,USB-C,HDMI,Audio,RJ45') 'Prioridad del catálogo'
+$os=[pscustomobject]@{Caption='Microsoft Windows 11 Pro'}
+$product=[pscustomobject]@{Name='Windows Professional';LicenseFamily='Professional';LicenseStatus=5;PartialProductKey='3V66T';Description='Windows, RETAIL channel'}
+$service=[pscustomobject]@{OA3xOriginalProductKey='';OA3xOriginalProductKeyDescription=''}
+$rows=@(Get-LicenseRows $os @($product) $service 'VK7JG-NPHTM-C97JM-9MPGT-3V66T' $catalog 'Professional')
+Check ($rows[0].Value -match 'SIN ACTIVAR' -and $rows[0].Tone -eq 'warning') 'No confundir clave instalada con activación'
+Check (!(($rows.Value -join ' ') -match 'VK7JG-NPHTM')) 'No mostrar completa una clave genérica'
+$wrong=[pscustomobject]@{LicenseFamily='Core';LicenseStatus=1;PartialProductKey='ABCDE';Description='Windows, OEM_DM channel'}
+$rows=@(Get-LicenseRows $os @($wrong) $service '' $catalog 'Professional')
+Check ($rows[0].Value -notmatch '\| ACTIVADO$') 'No tomar activación de otra edición Windows'
+$reg='ABCDE-12345-FGHIJ-67890-KLMNO';$oem='PQRST-12345-UVWXY-67890-ZABCD'
+$product.PartialProductKey='KLMNO';$product.LicenseStatus=1;$service.OA3xOriginalProductKey=$oem
+$rows=@(Get-LicenseRows $os @($product) $service $reg $catalog 'Professional')
+Check (@($rows | Where-Object {$_.Editable}).Count -eq 1) 'Etiqueta manual sólo en registro instalado distinto de OEM'
+$product.PartialProductKey='ZABCD'
+$rows=@(Get-LicenseRows $os @($product) $service $reg $catalog 'Professional')
+Check (@($rows | Where-Object {$_.Label -eq 'INSTALADA'}).Count -eq 0) 'OEM coincidente simplifica la instalada'
+Check (@($rows | Where-Object {$_.Editable}).Count -eq 0) 'OEM no admite etiqueta de registro'
+$service.OA3xOriginalProductKey='PQRST-12345-UVWXY-67890-KLMNO';$product.PartialProductKey='KLMNO'
+$rows=@(Get-LicenseRows $os @($product) $service $reg $catalog 'Professional')
+Check (($rows.Value -join ' ') -match 'ambigua') 'No decidir origen cuando coinciden ambos sufijos'
+$static=[pscustomobject]@{Capabilities=0;DesignedCapacity=50000};$full=[pscustomobject]@{FullChargedCapacity=40000}
+Check ((Health $static $full) -eq '80 %') 'Salud basada en máxima/diseño, independiente de carga'
+$static.Capabilities=0x40000000
+Check ((Health $static $full) -eq 'N/D') 'No interpretar capacidad relativa como absoluta'
+function Query($class,$namespace='root/cimv2',$filter='') {return $script:fixtures[$class]}
+$script:fixtures=@{'Win32_Battery'=@()}
+$result=Get-AuditData 'Bateria' $catalog
+Check ($result.Rows.Count -eq 0) 'Ocultar batería ausente'
+$script:fixtures=@{'Win32_PnPEntity'=@(
+    [pscustomobject]@{Name='Integrated Camera';PNPClass='Camera';PNPDeviceID='CAM1';ConfigManagerErrorCode=0},
+    [pscustomobject]@{Name='Scanner';PNPClass='Image';PNPDeviceID='SCAN1';ConfigManagerErrorCode=0},
+    [pscustomobject]@{Name='IR Camera';PNPClass='Camera';PNPDeviceID='CAM2';ConfigManagerErrorCode=22})}
+$result=Get-AuditData 'Webcam' $catalog
+Check ($result.Rows.Count -eq 2) 'Excluir escáner de webcams'
+Check ($result.Rows[1].Value -match 'Deshabilitada') 'Distinguir cámara deshabilitada'
+$script:fixtures=@{'Win32_PortConnector'=@(
+    [pscustomobject]@{ExternalReferenceDesignator='Rear USB 1';PortType=16;Tag='P1'},
+    [pscustomobject]@{ExternalReferenceDesignator='Rear USB 1';PortType=16;Tag='P1'},
+    [pscustomobject]@{ExternalReferenceDesignator='USB-C';PortType=16;Tag='P2'},
+    [pscustomobject]@{ExternalReferenceDesignator='Internal USB header';PortType=16;Tag='P3'})}
+$result=Get-AuditData 'Puertos' $catalog
+Check ($result.Meta.Counts['USB-A'] -eq 1 -and $result.Meta.Counts['USB-C'] -eq 1) 'USB desconocido como A, sin duplicados ni internos'
+$script:fixtures=@{'Win32_PhysicalMemory'=@(
+    [pscustomobject]@{Capacity=8589934592;SMBIOSMemoryType=26;ConfiguredClockSpeed=3200;Manufacturer='Kingston';PartNumber='DEMO'})}
+$result=Get-AuditData 'RAM' $catalog
+Check ($result.Rows[1].Value -match '8 GB \| DDR4 \| 3200 MHz') 'RAM numerada en una línea con tuberías'
+$script:fixtures=@{'Win32_DiskDrive'=@([pscustomobject]@{Index=0;Model='Disk';SerialNumber='123';Size=512000000000});'MSFT_PhysicalDisk'=@([pscustomobject]@{DeviceId='0';FriendlyName='Disk';SerialNumber='123';MediaType='SSD'})}
+$result=Get-AuditData 'Discos' $catalog
+Check ($result.Rows[0].Value -match '^SSD \| Disk \| 512 GB') 'SSD textual sin conversión a Int32'
+$script:fixtures=@{
+ 'Win32_Battery'=@([pscustomobject]@{PNPDeviceID='ACPI/BAT/A';EstimatedChargeRemaining=0},[pscustomobject]@{PNPDeviceID='ACPI/BAT/B';EstimatedChargeRemaining=90})
+ 'BatteryStatus'=@([pscustomobject]@{InstanceName='ACPI/BAT/B_0';Charging=$true;PowerOnline=$true;RemainingCapacity=36000;Voltage=12000;ChargeRate=18000},[pscustomobject]@{InstanceName='ACPI/BAT/A_0';Discharging=$true;PowerOnline=$false;RemainingCapacity=0;Voltage=12000;DischargeRate=12000})
+ 'BatteryStaticData'=@([pscustomobject]@{InstanceName='ACPI/BAT/A_0';Capabilities=0;DesignedCapacity=50000},[pscustomobject]@{InstanceName='ACPI/BAT/B_0';Capabilities=0;DesignedCapacity=50000})
+ 'BatteryFullChargedCapacity'=@([pscustomobject]@{InstanceName='ACPI/BAT/A_0';FullChargedCapacity=30000},[pscustomobject]@{InstanceName='ACPI/BAT/B_0';FullChargedCapacity=40000})
+}
+$result=Get-AuditData 'Bateria' $catalog
+Check ($result.Rows[0].Value -match 'Carga: 0 %.*60 %') 'Batería al 0 % conserva salud calculada'
+Check (($result.Rows | Where-Object Label -eq 'BAT 1 ESTADO').Value -match 'Descargando') 'Asociar telemetría por identidad y no por orden'
+Check (($result.Rows | Where-Object Label -eq 'BAT 1 CAPACIDAD').Value -match 'Restante: 0 Wh') 'Capacidad restante cero es válida'
+# Cargar sólo funciones de estado de la UI, sin abrir WinForms ni iniciar consultas.
+$tokens=$null;$errors=$null
+$ast=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'interfaz.ps1'),[ref]$tokens,[ref]$errors)
+$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Ports','Set-Ports','Display-Text'},$false)
+foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
+$script:catalog=$catalog;$script:counts=@{};$script:portKeys=@{};$script:checks=@{};$script:customPorts=@();$script:reviewed=$false
+Set-Ports @{'USB-A'=2;'HDMI'=1} $false
+Check ($script:checks.Count -eq 3) 'Checks de puertos activados por defecto'
+$script:checks.Remove('USB-A|1')
+Set-Ports @{'USB-A'=2;'HDMI'=2}
+Check (!$script:checks.ContainsKey('USB-A|1') -and $script:checks.ContainsKey('HDMI|2')) 'Conservar desmarcados y marcar conectores añadidos'
+Set-Ports @{'USB-A'=1} $true $true
+Check ($script:checks.Count -eq 0) 'Desmarcado explícito de todos los checks'
+$script:customLabel='CMAR';$script:customLabelKey='ABC'
+$row=Row 'CLAVE REGISTRO' 'ABC' 'normal' $true
+Check ((Display-Text $row) -eq 'CLAVE CMAR: ABC' -and $row.Label -eq 'CLAVE REGISTRO') 'Anotación manual sin modificar datos originales'
+# La geometría se prueba con métricas de fuente simuladas (sin GDI/WinForms).
+$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Lines','Measure-Text','Port-Lines','Port-Icon','Rect','Layout'},$false)
+foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
+function Font($size,$bold=$true) {
+ $object=[pscustomobject]@{Size=$size}
+ $object | Add-Member -MemberType ScriptMethod -Name GetHeight -Value {param($g) return $this.Size*1.2}
+ $object | Add-Member -MemberType ScriptMethod -Name Dispose -Value {}
+ return $object
+}
+function Measure-Text($g,$value,$size) {return ([string]$value).Length*$size*.55+4}
+$script:data=@{
+ Equipo=(Result 'Equipo' @((Row 'MARCA' 'DEMO'),(Row 'MODELO' 'MODELO')) @{Portable=$false})
+ Licencia=(Result 'Licencia' @((Row 'WINDOWS' '11 Pro | SIN ACTIVAR')))
+ Bateria=(Result 'Bateria' @())
+ Webcam=(Result 'Webcam' @())
+ RAM=(Result 'RAM' @((Row 'RAM TOTAL' '16 GB'),(Row 'RAM 1' '16 GB | DDR4 | 3200 MHz')))
+ Discos=(Result 'Discos' @((Row 'DISCO 1' 'SSD | 512 GB | SN: DEMO')))
+}
+$script:customLabel='';$script:customLabelKey=''
+Set-Ports @{'USB-A'=2;'HDMI'=1} $false
+$area=Rect 16 120 1000 500
+$initial=Layout $null 16 $area @{} $false
+$grown=Layout $null 16 $area @{'RAM'=4} $false
+Check ($initial.Fits -and $grown.Fits) 'Distribución en una pantalla con conectores'
+$old=($initial.Blocks | Where-Object {$_.Names -contains 'RAM'}).Rect.Height
+$new=($grown.Blocks | Where-Object {$_.Names -contains 'RAM'}).Rect.Height
+Check ($new -gt $old) 'El recuadro crece al aumentar RAM'
+Check ($grown.Groups.Discos.Size -eq $initial.Groups.Discos.Size) 'Aumentar RAM no reduce el texto de discos'
+Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

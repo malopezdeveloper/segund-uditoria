@@ -1,0 +1,410 @@
+﻿# Interfaz WinForms dibujada con GDI+. Todos los cambios manuales son de sesión.
+Add-Type -TypeDefinition @'
+using System.Windows.Forms;
+using System.Runtime.InteropServices;
+public static class AuditDpi { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
+public class AuditPanel : Panel {
+ public AuditPanel() { DoubleBuffered=true; ResizeRedraw=true; }
+}
+'@ -ReferencedAssemblies @('System.Windows.Forms','System.Drawing')
+try {[void][AuditDpi]::SetProcessDPIAware()} catch {}
+$script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
+$script:counts=@{};$script:checks=@{};$script:portKeys=@{};$script:customPorts=@();$script:reviewed=$false
+$script:photo=$false;$script:blink=$false;$script:deviceOverride='';$script:sn='CONSULTANDO…'
+$script:net='idle';$script:ping=$null;$script:pingTask=$null;$script:hover='';$script:labelHover=''
+$script:customLabel='';$script:customLabelKey='';$script:closing=$false
+$script:stamp=Get-Date -Format 'dd/MM/yyyy · HH:mm:ss'
+$script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS Y LICENCIA';Bateria='BATERÍA';Pantalla='PANTALLA';RAM='MEMORIA RAM';Discos='ALMACENAMIENTO';Puertos='Puertos Disponibles'}
+$script:bg=[Drawing.ColorTranslator]::FromHtml('#0a101c')
+$script:card=[Drawing.ColorTranslator]::FromHtml('#101d2d')
+$script:cyan=[Drawing.Color]::Turquoise;$script:muted=[Drawing.Color]::LightSteelBlue
+$form=New-Object Windows.Forms.Form
+$form.Text='Características del equipo - PowerShell';$form.BackColor=$script:bg;$form.ForeColor=[Drawing.Color]::WhiteSmoke
+$form.FormBorderStyle='None';$form.WindowState='Maximized';$form.MinimumSize=New-Object Drawing.Size(800,600)
+$form.KeyPreview=$true;$form.AutoScaleMode='None'
+$form.MaximizedBounds=[Windows.Forms.Screen]::PrimaryScreen.Bounds
+$panel=New-Object AuditPanel;$panel.Dock='Fill';$panel.BackColor=$script:bg;$form.Controls.Add($panel)
+$tip=New-Object Windows.Forms.ToolTip
+function Font($size,$bold=$true) {
+    $style=[Drawing.FontStyle]::Regular;if ($bold) {$style=[Drawing.FontStyle]::Bold}
+    return (New-Object Drawing.Font('Segoe UI',[single][Math]::Max(1,$size),$style,[Drawing.GraphicsUnit]::Pixel))
+}
+function Rect($x,$y,$w,$h) {return (New-Object Drawing.RectangleF([single]$x,[single]$y,[single][Math]::Max(1,$w),[single][Math]::Max(1,$h)))}
+function Text($g,$text,$size,$color,$r,$bold=$true,$center=$false) {
+    $f=Font $size $bold;$brush=New-Object Drawing.SolidBrush($color);$fmt=New-Object Drawing.StringFormat
+    $fmt.FormatFlags=[Drawing.StringFormatFlags]::NoWrap;$fmt.Trimming=[Drawing.StringTrimming]::None
+    $fmt.LineAlignment=[Drawing.StringAlignment]::Center
+    if ($center) {$fmt.Alignment=[Drawing.StringAlignment]::Center}
+    try {$g.DrawString([string]$text,$f,$brush,$r,$fmt)} finally {$f.Dispose();$brush.Dispose();$fmt.Dispose()}
+}
+function Fill($g,$r,$color) {$b=New-Object Drawing.SolidBrush($color);try {$g.FillRectangle($b,$r)} finally {$b.Dispose()}}
+function Border($g,$r,$color,$width=1) {$p=New-Object Drawing.Pen($color,[single]$width);try {$g.DrawRectangle($p,$r.X,$r.Y,$r.Width,$r.Height)} finally {$p.Dispose()}}
+function Hit($kind,$value,$r) {$script:hits+=@{Kind=$kind;Value=$value;Rect=$r}}
+function Button($g,$label,$r,$kind,$value='') {
+    Fill $g $r ([Drawing.ColorTranslator]::FromHtml('#1b344a'));Border $g $r ([Drawing.Color]::SlateGray)
+    Text $g $label 12 ([Drawing.Color]::WhiteSmoke) $r $true $true
+    Hit $kind $value $r
+}
+function Device {
+    if ($script:deviceOverride) {return $script:deviceOverride}
+    if ($script:data.ContainsKey('Equipo') -and $script:data.Equipo.Meta.Device) {return $script:data.Equipo.Meta.Device}
+    return 'Sobremesa'
+}
+function Draw-Device($g,$kind,$r) {
+    $pen=New-Object Drawing.Pen($script:cyan,2);$x=$r.X;$y=$r.Y;$w=$r.Width;$h=$r.Height
+    try {
+        switch ($kind) {
+            'Portátil' {$g.DrawRectangle($pen,$x+7,$y+6,$w-14,$h-18);$g.DrawLine($pen,$x+3,$y+$h-6,$x+$w-3,$y+$h-6)}
+            'Mini PC' {$g.DrawRectangle($pen,$x+4,$y+12,$w-8,$h-20);$g.DrawLine($pen,$x+8,$y+17,$x+$w-8,$y+17)}
+            'Tablet' {$g.DrawRectangle($pen,$x+9,$y+3,$w-18,$h-6);$g.DrawEllipse($pen,$x+$w/2-1,$y+$h-7,2,2)}
+            'Móvil' {$g.DrawRectangle($pen,$x+14,$y+3,$w-28,$h-6);$g.DrawLine($pen,$x+17,$y+7,$x+$w-17,$y+7)}
+            default {$g.DrawRectangle($pen,$x+3,$y+7,$w-20,$h-19);$g.DrawRectangle($pen,$x+$w-13,$y+5,9,$h-10);$g.DrawLine($pen,$x+7,$y+$h-6,$x+23,$y+$h-6)}
+        }
+    } finally {$pen.Dispose()}
+}
+function Port-Icon($kind) {
+    switch -Regex ($kind) {'USB' {return '▱'} 'HDMI|DP|DisplayPort|VGA|DVI' {return '▰'} 'Audio|Auriculares|Micrófono|línea|S/PDIF' {return '♪'} 'RJ|Ethernet' {return '▤'} 'SD|Card' {return '▥'}; default {return '◇'}}
+}
+function Ports {
+    $list=@();$types=@($script:catalog.ports)+@($script:customPorts)
+    foreach ($type in $types) {for ($n=1;$n -le [int]$script:counts[$type];$n++) {$list+=@{Name="$type $n";Key="$type|$n";Kind=$type}}}
+    return ,$list
+}
+function Set-Ports($counts,$manual=$true,$reset=$false) {
+    $previous=$script:portKeys.Clone()
+    $script:counts=$counts;$existing=@{}
+    foreach ($port in (Ports)) {$existing[$port.Key]=$true;if (!$previous.ContainsKey($port.Key)) {$script:checks[$port.Key]=$true}}
+    foreach ($key in @($script:checks.Keys)) {if (!$existing.ContainsKey($key) -or $reset) {$script:checks.Remove($key)}}
+    $script:portKeys=$existing
+    if ($manual) {$script:reviewed=$true}
+}
+function Lines($name) {
+    if ($name -eq 'Pantalla') {
+        $rows=@()
+        if (!$script:data.ContainsKey('Equipo')) {$rows+=Row 'PANTALLA' 'Consultando…'}
+        elseif ($script:data.Equipo.Meta.Portable -and $Demo) {$rows+=Row 'PANTALLA 1' '1920 × 1080 | Principal'}
+        elseif ($script:data.Equipo.Meta.Portable) {
+            $n=0;foreach ($screen in [Windows.Forms.Screen]::AllScreens) {$n++;$primary='';if ($screen.Primary) {$primary=' | Principal'};$rows+=Row "PANTALLA $n" "$($screen.Bounds.Width) × $($screen.Bounds.Height)$primary"}
+        }
+        if ($script:data.ContainsKey('Webcam')) {$rows+=@($script:data.Webcam.Rows)} else {$rows+=Row 'WEBCAM' 'Consultando…'}
+        return ,$rows
+    }
+    if ($script:data.ContainsKey($name)) {return ,@($script:data[$name].Rows)}
+    return ,@((Row '' 'Consultando…'))
+}
+function Display-Text($row) {
+    $label=$row.Label
+    if ($row.Editable -and $row.Value -eq $script:customLabelKey -and $script:customLabel) {$label='CLAVE '+$script:customLabel}
+    if ($label) {return "$label`: $($row.Value)"};return [string]$row.Value
+}
+function Measure-Text($g,$value,$size) {
+    $f=Font $size
+    try {return $g.MeasureString([string]$value,$f,2147483647,[Drawing.StringFormat]::GenericTypographic).Width+4} finally {$f.Dispose()}
+}
+function Port-Lines($g,$size,$width) {
+    $lines=New-Object 'System.Collections.Generic.List[object]';$line=New-Object 'System.Collections.Generic.List[object]';$used=0
+    foreach ($port in (Ports)) {
+        $text="$(Port-Icon $port.Kind) $($port.Name)";$w=(Measure-Text $g $text $size)+$size+22
+        if ($line.Count -and $used+$w+10 -gt $width) {$lines.Add($line.ToArray());$line=New-Object 'System.Collections.Generic.List[object]';$used=0}
+        $line.Add(@{Port=$port;Width=$w});$used+=$w+10
+    }
+    if ($line.Count) {$lines.Add($line.ToArray())}
+    return ,$lines.ToArray()
+}
+function Layout($g,$size,$area,$steps,$separate=$false) {
+    $pad=10;$gap=10;$heading=28
+    $groups=@{};$widths=@{};$heights=@{}
+    foreach ($name in @('Equipo','Licencia','Bateria','Pantalla','RAM','Discos','Puertos')) {
+        $s=$size+[int]$steps[$name];$font=Font $s;$lineH=$font.GetHeight($g)*1.12;$font.Dispose()
+        $rows=Lines $name;if ($name -eq 'Puertos') {$rows=@()}
+        $width=1;foreach ($row in $rows) {$width=[Math]::Max($width,(Measure-Text $g (Display-Text $row) $s))}
+        $n=$rows.Count
+        if ($name -eq 'Puertos') {
+            $portLines=Port-Lines $g $s ($area.Width-2*$pad);$n=[Math]::Max(1,$portLines.Count)
+            foreach ($line in $portLines) {$total=0;foreach ($item in $line) {$total+=$item.Width+10};$width=[Math]::Max($width,$total-10)}
+            if (!(Ports).Count) {$width=Measure-Text $g 'Configura los puertos del equipo' $s}
+        }
+        $groups[$name]=@{Name=$name;Rows=$rows;Size=$s;LineH=$lineH;Height=($heading+$n*$lineH);Heading=$heading}
+        $widths[$name]=$width;$heights[$name]=$groups[$name].Height
+    }
+    $left=@('Equipo');if (!$separate) {$left+='Licencia'}
+    $right=@('Bateria','Pantalla') | Where-Object {$groups[$_].Rows.Count}
+    $leftW=1;foreach ($name in $left) {$leftW=[Math]::Max($leftW,$widths[$name])}
+    $rightW=1;foreach ($name in $right) {$rightW=[Math]::Max($rightW,$widths[$name])}
+    $lw=$area.Width;$rw=0
+    if ($right.Count) {$lw=($area.Width-$gap)*($leftW+2*$pad)/($leftW+$rightW+4*$pad);$rw=$area.Width-$gap-$lw}
+    $lh=2*$pad;foreach ($name in $left) {$lh+=$heights[$name]}
+    $rh=2*$pad;foreach ($name in $right) {$rh+=$heights[$name]}
+    $topH=[Math]::Max($lh,$rh);$blocks=@(@{Rect=(Rect $area.X $area.Y $lw $topH);Names=$left})
+    if ($right.Count) {$blocks+=@{Rect=(Rect ($area.X+$lw+$gap) $area.Y $rw $topH);Names=$right}}
+    $y=$area.Y+$topH+$gap;$bottom=@();if ($separate) {$bottom+='Licencia'};$bottom+=@('RAM','Discos','Puertos')
+    foreach ($name in $bottom) {$h=2*$pad+$heights[$name];$blocks+=@{Rect=(Rect $area.X $y $area.Width $h);Names=@($name)};$y+=$h+$gap}
+    $fits=$y-$gap -le $area.Bottom
+    foreach ($block in $blocks) {foreach ($name in $block.Names) {if ($widths[$name]+2*$pad -gt $block.Rect.Width) {$fits=$false}}}
+    return @{Fits=$fits;Blocks=$blocks;Groups=$groups;Size=$size}
+}
+function Best-Layout($g,$area) {
+    $best=$null
+    foreach ($separate in @($false,$true)) {
+        $low=1;$high=80
+        while ($high-$low -gt 1) {$mid=[int][Math]::Floor(($low+$high)/2);$trial=Layout $g $mid $area @{} $separate;if ($trial.Fits) {$low=$mid} else {$high=$mid}}
+        $trial=Layout $g $low $area @{} $separate
+        if (!$best -or $trial.Size -gt $best.Size) {$best=$trial}
+    }
+    $applied=@{}
+    foreach ($key in @($script:boost.Keys)) {
+        for ($step=[int]$script:boost[$key];$step -gt 0;$step--) {
+            $candidate=@{};foreach ($k in $applied.Keys) {$candidate[$k]=$applied[$k]};$candidate[$key]=$step
+            $found=$false
+            foreach ($separate in @($false,$true)) {$trial=Layout $g $best.Size $area $candidate $separate;if ($trial.Fits) {$best=$trial;$applied=$candidate;$found=$true;break}}
+            if ($found) {break}
+        }
+    };$script:active=$applied;return $best
+}
+function Show-PortDialog {
+    $dialog=New-Object Windows.Forms.Form;$dialog.Text='Puertos disponibles · Configurar';$dialog.Size=New-Object Drawing.Size(700,650)
+    $dialog.StartPosition='CenterParent';$dialog.BackColor=$script:card;$dialog.ForeColor=[Drawing.Color]::WhiteSmoke
+    $table=New-Object Windows.Forms.TableLayoutPanel;$table.Dock='Fill';$table.RowCount=5
+    [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',65)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',32)))
+    [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',36)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',42)))
+    $note=New-Object Windows.Forms.Label;$note.Text='Propuesta inicial editable. 0 elimina; aumenta la cantidad para añadir. Checks activados por defecto: revísalos. No dupliques USB-C/Thunderbolt.';$note.Dock='Fill'
+    $search=New-Object Windows.Forms.TextBox;$search.Dock='Fill'
+    $flow=New-Object Windows.Forms.FlowLayoutPanel;$flow.Dock='Fill';$flow.AutoScroll=$true;$flow.FlowDirection='TopDown';$flow.WrapContents=$false
+    $script:portInputs=@{};$script:portPanels=@{}
+    $types=@($script:catalog.ports)+@($script:customPorts)
+    foreach ($kind in $types) {
+        $rowPanel=New-Object Windows.Forms.Panel;$rowPanel.Width=620;$rowPanel.Height=32
+        $label=New-Object Windows.Forms.Label;$label.Text="$(Port-Icon $kind) $kind";if ($kind -eq 'Audio') {$label.Text='♪ Audio (jack)'};if ($kind -eq 'RJ45') {$label.Text='▤ RJ-45 (LAN)'}
+        $label.Location=New-Object Drawing.Point(4,4);$label.Size=New-Object Drawing.Size(450,28)
+        $spin=New-Object Windows.Forms.NumericUpDown;$spin.Minimum=0;$spin.Maximum=32;$spin.Value=[int]$script:counts[$kind];$spin.Location=New-Object Drawing.Point(480,2)
+        $rowPanel.Controls.AddRange(@($label,$spin));$flow.Controls.Add($rowPanel);$script:portInputs[$kind]=$spin;$script:portPanels[$kind]=$rowPanel
+    }
+    $search.Add_TextChanged({foreach ($name in $script:portPanels.Keys) {$script:portPanels[$name].Visible=($name.IndexOf($search.Text,[StringComparison]::OrdinalIgnoreCase) -ge 0 -or ($name -eq 'RJ45' -and 'RJ-45 LAN'.IndexOf($search.Text,[StringComparison]::OrdinalIgnoreCase) -ge 0))}})
+    $add=New-Object Windows.Forms.Button;$add.Text='Añadir tipo personalizado…';$add.Dock='Fill'
+    $add.Add_Click({
+        $name=([Microsoft.VisualBasic.Interaction]::InputBox('Nombre del puerto (máx. 40 caracteres)','Otro conector','') -replace '\s+',' ').Trim()
+        if ($name.Length -gt 40) {$name=$name.Substring(0,40)}
+        if ($name) {$script:newPortName=$name;$dialog.DialogResult='Retry';$dialog.Close()}
+    })
+    $buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.Dock='Fill'
+    $reset=New-Object Windows.Forms.CheckBox;$reset.Text='Desmarcar todos';$reset.Width=180
+    $ok=New-Object Windows.Forms.Button;$ok.Text='Aplicar';$ok.DialogResult='OK'
+    $cancel=New-Object Windows.Forms.Button;$cancel.Text='Cancelar';$cancel.DialogResult='Cancel'
+    $buttons.Controls.AddRange(@($reset,$ok,$cancel));$table.Controls.Add($note,0,0);$table.Controls.Add($search,0,1);$table.Controls.Add($flow,0,2);$table.Controls.Add($add,0,3);$table.Controls.Add($buttons,0,4)
+    $dialog.Controls.Add($table);$dialog.AcceptButton=$ok;$dialog.CancelButton=$cancel
+    $script:newPortName='';$answer=$dialog.ShowDialog($form)
+    if ($answer -eq 'OK') {$values=@{};foreach ($name in $script:portInputs.Keys) {$values[$name]=[int]$script:portInputs[$name].Value};Set-Ports $values $true $reset.Checked}
+    elseif ($answer -eq 'Retry' -and $script:newPortName) {
+        # A custom addition is staged and only committed if the next dialog is applied.
+        $previousCustom=@($script:customPorts);$oldCounts=$script:counts.Clone()
+        $name=$script:newPortName;if ($types -notcontains $name) {$script:customPorts+=$name};$script:counts[$name]=[Math]::Min(32,1+[int]$script:counts[$name])
+        $dialog.Dispose();$applied=Show-PortDialog
+        if (!$applied) {$script:customPorts=$previousCustom;$script:counts=$oldCounts};return $applied
+    }
+    $dialog.Dispose();$panel.Invalidate();return ($answer -eq 'OK')
+}
+function Set-Photo($enabled) {
+    $script:photo=$enabled;$script:hover='';$script:labelHover=''
+    if ($enabled) {[Windows.Forms.Cursor]::Hide()} else {[Windows.Forms.Cursor]::Show();$panel.Cursor=[Windows.Forms.Cursors]::Default}
+    $panel.Invalidate()
+}
+function Show-LicenseMenu($point,$key) {
+    $menu=New-Object Windows.Forms.ContextMenuStrip
+    foreach ($caption in @($script:catalog.license_labels)+@('Texto libre…')) {
+        $item=$menu.Items.Add($caption);$item.Tag=@{Caption=$caption;Key=$key}
+        $item.Add_Click({
+            $value=$this.Tag.Caption
+            if ($value -eq 'Texto libre…') {$value=[Microsoft.VisualBasic.Interaction]::InputBox('Etiqueta de la clave (máx. 60 caracteres)','Anotación manual','')}
+            $value=($value -replace '\s+',' ').Trim().TrimEnd(':');if ($value.Length -gt 60) {$value=$value.Substring(0,60)}
+            if ($value) {$script:customLabel=$value -replace '^CLAVE\s+','';if ($value -eq 'REGISTRO') {$script:customLabel=''};$script:customLabelKey=$this.Tag.Key;$panel.Invalidate()}
+        })
+    }
+    $menu.Add_Closed({$this.Dispose()});$menu.Show($panel,$point)
+}
+$panel.Add_Paint({
+    param($sender,$eventArgs)
+    $g=$eventArgs.Graphics;$g.SmoothingMode=[Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.TextRenderingHint=[Drawing.Text.TextRenderingHint]::ClearTypeGridFit
+    $script:hits=@();$w=$panel.ClientSize.Width;$h=$panel.ClientSize.Height;$margin=16
+    $snH=[Math]::Max(48,[Math]::Min(90,$h*.085));$top=52+$snH+8;$bottom=$h-40-$snH
+    $area=Rect $margin $top ($w-2*$margin) ($bottom-$top-8)
+    Text $g 'CARACTERÍSTICAS DEL EQUIPO' 23 ([Drawing.Color]::WhiteSmoke) (Rect 16 6 ($w-80) 30)
+    Text $g "DEPARTAMENTO DE AUDITORÍA   |   $script:stamp" 11 $script:muted (Rect 16 34 ($w-80) 18) $false
+    $deviceRect=Rect ($w-64) 6 48 44;Fill $g $deviceRect ([Drawing.ColorTranslator]::FromHtml('#172a37'));Draw-Device $g (Device) $deviceRect
+    if (!$script:photo) {Hit 'device' '' $deviceRect}
+    $notice='';if ($Demo) {$notice='DEMO · DATOS FICTICIOS'} elseif (@($script:jobs | Where-Object {!$_.Done}).Count) {$notice='CONSULTANDO…'} elseif (@($script:data.Values | Where-Object {$_.Error}).Count) {$notice='LECTURA CON INCIDENCIAS'}
+    if ($notice) {Text $g $notice 11 ([Drawing.Color]::Orange) (Rect ($w-325) 14 255 25)}
+    $snSize=[Math]::Min(90,$h*.07);$snText='SN: '+$script:sn
+    while ($snSize -gt 1 -and (Measure-Text $g $snText $snSize) -gt $w-150) {$snSize--}
+    Text $g $snText $snSize ([Drawing.Color]::WhiteSmoke) (Rect 70 52 ($w-140) $snH) $true $true
+    Text $g $snText $snSize ([Drawing.Color]::WhiteSmoke) (Rect 70 $bottom ($w-140) $snH) $true $true
+    $layout=Best-Layout $g $area;$script:lastLayout=$layout
+    foreach ($block in $layout.Blocks) {
+        $r=$block.Rect;Fill $g $r $script:card;Border $g $r ([Drawing.ColorTranslator]::FromHtml('#23364a'))
+        $y=$r.Y+10
+        foreach ($name in $block.Names) {
+            $group=$layout.Groups[$name];$s=$group.Size
+            $reserve=36;if ($name -eq 'Puertos') {$reserve=350}
+            Text $g $script:titles[$name] 12 $script:cyan (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
+            if (!$script:photo) {
+                $x=$r.Right-34;if ($name -eq 'Puertos') {$x-=220}
+                Button $g '+' (Rect $x $y 24 24) 'plus' $name
+            }
+            if ($name -eq 'Puertos') {
+                $netRect=Rect ($r.Right-220) $y 210 25;$color=$script:muted
+                if ($script:net -eq 'ok') {$color=[Drawing.Color]::LightGreen}
+                if ($script:net -eq 'failed') {$color=[Drawing.Color]::Orange}
+                if ($script:net -eq 'running') {$color=$script:cyan}
+                if ($script:hover -eq 'internet') {Fill $g $netRect ([Drawing.Color]::FromArgb(90,35,45));Border $g $netRect ([Drawing.Color]::Crimson) 3;$color=[Drawing.Color]::Salmon}
+                else {Fill $g $netRect ([Drawing.Color]::FromArgb(25,45,55));Border $g $netRect $color}
+                Text $g '▤ Conexión a internet' 12 $color (Rect ($netRect.X+7) $netRect.Y ($netRect.Width-30) $netRect.Height)
+                if ($script:net -eq 'ok') {Text $g '✓' 19 ([Drawing.Color]::LightGreen) (Rect ($netRect.Right-24) $netRect.Y 22 25) $true $true}
+                if (!$script:photo) {Hit 'internet' '' $netRect;Button $g 'Configurar' (Rect ($r.Right-340) $y 85 24) 'configure'}
+                $y+=28;$portLines=Port-Lines $g $s ($r.Width-20)
+                if (!$portLines.Count) {Text $g 'Configura los puertos del equipo' $s $script:muted (Rect ($r.X+10) $y ($r.Width-20) $group.LineH)}
+                foreach ($line in $portLines) {
+                    $x=$r.X+10
+                    foreach ($item in $line) {
+                        $port=$item.Port;$pr=Rect $x $y $item.Width $group.LineH;$checked=$script:checks.ContainsKey($port.Key)
+                        $color=$script:muted;$check='☐';if ($checked) {$color=[Drawing.Color]::LightGreen;$check='☑'}
+                        Fill $g $pr ([Drawing.Color]::FromArgb(20,48,42))
+                        Text $g "$check $(Port-Icon $port.Kind) $($port.Name)" $s $color $pr
+                        if (!$script:photo) {Hit 'port' $port.Key $pr};$x+=$item.Width+10
+                    };$y+=$group.LineH
+                };continue
+            }
+            $y+=28
+            foreach ($row in $group.Rows) {
+                $color=[Drawing.Color]::WhiteSmoke;if ($row.Tone -eq 'warning') {$color=[Drawing.Color]::Orange};if ($row.Tone -eq 'good') {$color=[Drawing.Color]::LightGreen}
+                $rr=Rect ($r.X+10) $y ($r.Width-20) $group.LineH
+                Text $g (Display-Text $row) $s $color $rr
+                if ($row.Editable -and !$script:photo) {Hit 'license' $row.Value $rr}
+                $y+=$group.LineH
+            }
+        }
+    }
+    if (!$script:photo) {
+        $power=Rect ($w-64) ($bottom+($snH-48)/2) 48 48
+        $color1=[Drawing.Color]::FromArgb(80,97,116);$color2=[Drawing.Color]::FromArgb(20,29,42)
+        if ($script:hover -eq 'power') {$color1=[Drawing.Color]::FromArgb(190,55,75);$color2=[Drawing.Color]::FromArgb(65,15,28);Border $g (Rect ($power.X-3) ($power.Y-3) 54 54) ([Drawing.Color]::Crimson) 3}
+        $gradient=New-Object Drawing.Drawing2D.LinearGradientBrush($power,$color1,$color2,90.0)
+        $g.FillRectangle($gradient,$power);$gradient.Dispose();Border $g $power ([Drawing.Color]::SlateGray)
+        $pen=New-Object Drawing.Pen([Drawing.Color]::FromArgb(25,255,255,255),1)
+        for ($dy=3;$dy -lt 46;$dy+=3) {$g.DrawLine($pen,$power.X+2,$power.Y+$dy,$power.Right-2,$power.Y+$dy-2)};$pen.Dispose()
+        $pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,2.7)
+        $g.DrawArc($pen,($power.X+11),($power.Y+11),26,26,-50,280)
+        $g.DrawLine($pen,($power.X+24),($power.Y+7),($power.X+24),($power.Y+24));$pen.Dispose()
+        Hit 'power' '' $power
+        Text $g 'ESC · Salir   F11 · Ventana   F8 · Modo foto' 11 $script:muted (Rect 16 ($h-27) 450 23) $false
+        $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
+        if ($script:blink) {Border $g $photoRect $script:cyan 2}
+    }
+})
+$panel.Add_MouseMove({
+    if ($script:photo) {return}
+    # Event coordinates must be captured before a pipeline rebinds $_.
+    $point=$_.Location;$hit=$script:hits | Where-Object {$_.Rect.Contains([single]$point.X,[single]$point.Y)} | Select-Object -First 1
+    $new='';if ($hit) {$new=$hit.Kind}
+    if ($new -ne $script:hover) {$script:hover=$new;$panel.Invalidate()}
+    if ($hit) {$panel.Cursor=[Windows.Forms.Cursors]::Hand} else {$panel.Cursor=[Windows.Forms.Cursors]::Default}
+    if ($hit -and $hit.Kind -eq 'license') {
+        if ($script:labelHover -ne $hit.Value) {$script:labelHover=$hit.Value;Show-LicenseMenu $point $hit.Value}
+    } else {$script:labelHover=''}
+})
+$panel.Add_MouseLeave({$script:hover='';$script:labelHover='';$panel.Invalidate()})
+$panel.Add_MouseClick({
+    if ($script:photo -or $_.Button -ne 'Left') {return}
+    $point=$_.Location;$hit=$script:hits | Where-Object {$_.Rect.Contains([single]$point.X,[single]$point.Y)} | Select-Object -First 1
+    if (!$hit) {return}
+    switch ($hit.Kind) {
+        'photo' {Set-Photo $true}
+        'configure' {[void](Show-PortDialog)}
+        'port' {if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
+        'plus' {
+            $name=$hit.Value;$current=[int]$script:active[$name];$script:boost[$name]=$current+2
+            $panel.Invalidate();$panel.Update()
+            if ([int]$script:active[$name] -le $current) {$script:boost[$name]=$current}
+        }
+        'device' {
+            $menu=New-Object Windows.Forms.ContextMenuStrip
+            foreach ($name in @('Portátil','Sobremesa','Mini PC','Tablet','Móvil')) {
+                $item=$menu.Items.Add($name);$item.Checked=$name -eq (Device);$item.Add_Click({$script:deviceOverride=$this.Text;$panel.Invalidate()})
+            };$menu.Add_Closed({$this.Dispose()});$menu.Show($panel,$point)
+        }
+        'license' {Show-LicenseMenu $point $hit.Value}
+        'internet' {
+            if ($script:net -ne 'running') {
+                if ($script:ping) {$script:ping.Dispose()}
+                $script:ping=New-Object Net.NetworkInformation.Ping
+                try {$script:pingTask=$script:ping.SendPingAsync('8.8.8.8',1500);$script:net='running'} catch {$script:net='failed'}
+            }
+        }
+        'power' {
+            $answer=[Windows.Forms.MessageBox]::Show($form,'¿Quieres apagar este equipo?','Apagar unidad','YesNo','Question','Button2')
+            if ($answer -eq 'Yes') {try {Start-Process -FilePath "$env:SystemRoot\System32\shutdown.exe" -ArgumentList @('/s','/t','0') -WindowStyle Hidden} catch {[void][Windows.Forms.MessageBox]::Show('No se pudo solicitar el apagado.','Apagar unidad')}}
+        }
+    };$panel.Invalidate()
+})
+$timer=New-Object Windows.Forms.Timer;$timer.Interval=120;$script:ticks=0
+$timer.Add_Tick({
+    if ($script:closing) {return};$changed=$false;$script:ticks++
+    if ($script:ticks % 6 -eq 0 -and !$script:photo) {$script:blink=!$script:blink;$changed=$true}
+    foreach ($job in $script:jobs) {
+        if ($job.Done) {continue}
+        if ($job.Handle.IsCompleted) {
+            try {
+                $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
+                if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
+                if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN}
+                if ($job.Name -eq 'Puertos' -and !$script:reviewed -and $result.Meta.Counts) {Set-Ports $result.Meta.Counts $false}
+            } catch {$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
+            $job.Done=$true;$job.PS.Dispose();$changed=$true
+        } elseif (([DateTime]::UtcNow-$job.Started).TotalSeconds -gt 25) {
+            $script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE · tiempo agotado' 'warning');Meta=@{};Error=$true}
+            if ($job.Name -eq 'Equipo') {$script:sn='N/D'}
+            try {[void]$job.PS.BeginStop($null,$null)} catch {}; $job.Done=$true;$changed=$true
+        }
+    }
+    if ($script:net -eq 'running' -and $script:pingTask.IsCompleted) {
+        $script:net='failed'
+        try {if (!$script:pingTask.IsFaulted -and !$script:pingTask.IsCanceled -and $script:pingTask.Result.Status -eq [Net.NetworkInformation.IPStatus]::Success) {$script:net='ok'}} catch {}
+        $changed=$true
+    }
+    if ($changed) {$panel.Invalidate()}
+})
+$form.Add_KeyDown({
+    if ($_.KeyCode -eq 'F8') {Set-Photo (!$script:photo);$_.Handled=$true}
+    elseif ($_.KeyCode -eq 'Escape') {if ($script:photo) {Set-Photo $false} else {$form.Close()}}
+    elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {$form.MaximizedBounds=[Windows.Forms.Screen]::FromControl($form).Bounds;$form.FormBorderStyle='None';$form.WindowState='Maximized'}}
+})
+$panel.Add_Resize({$panel.Invalidate()})
+$form.Add_FormClosing({$script:closing=$true;$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
+if ($Demo) {
+    $script:sn='DEMO123';$device='Sobremesa';if ($Portatil) {$device='Portátil'}
+    $script:data.Equipo=Result 'Equipo' @((Row 'MARCA' 'Dell Inc.'),(Row 'MODELO' 'MODELO DE DEMOSTRACIÓN')) @{SN='DEMO123';Device=$device;Portable=[bool]$Portatil}
+    $script:data.Licencia=Result 'Licencia' @((Row 'WINDOWS' '11 Pro | OEM_DM | ACTIVADO' 'good'),(Row 'CLAVE OEM' 'ABCDE-12345-FGHIJ-67890-KLMNO'))
+    $script:data.RAM=Result 'RAM' @((Row 'RAM TOTAL' '16 GB'),(Row 'RAM 1' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'),(Row 'RAM 2' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'))
+    $script:data.Discos=Result 'Discos' @((Row 'DISCO 1' 'SSD | DEMO DISK | 512 GB | SN: DEMO-SSD-001'))
+    $script:data.Bateria=Result 'Bateria' @();$script:data.Webcam=Result 'Webcam' @()
+    if ($Portatil) {$script:data.Bateria=Result 'Bateria' @((Row 'BATERÍA 1' 'Carga: 86 % | Salud estimada: 88.9 %'),(Row 'ESTADO' 'Cargando | Con cargador'),(Row 'CAPACIDAD' 'Restante: 40 Wh | Máxima: 48 Wh | Diseño: 54 Wh'),(Row 'DATOS' '12 V | 18 W | 1500 mA aprox. | Ciclos: 124'));$script:data.Webcam=Result 'Webcam' @((Row 'WEBCAM 1' 'Integrated Camera | Detectada'))}
+    Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false
+} else {
+    $worker=@'
+param($kind,$helper,$catalogPath)
+. $helper
+try {
+ $catalog=Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
+ Get-AuditData $kind $catalog
+} catch {
+ [pscustomobject]@{Kind=$kind;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}
+}
+'@
+    foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos')) {
+        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json'))
+        $script:jobs+=[pscustomobject]@{Name=$name;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
+    }
+}
+$form.Add_Shown({$timer.Start();$form.Activate()})
+try {[void]$form.ShowDialog()} finally {
+    if ($script:photo) {[Windows.Forms.Cursor]::Show()};$timer.Dispose();$tip.Dispose();if ($script:ping -and (!$script:pingTask -or $script:pingTask.IsCompleted)) {$script:ping.Dispose()};$form.Dispose()
+}

@@ -1,0 +1,75 @@
+# Características del equipo · PowerShell
+
+Versión independiente para **Windows PowerShell 5.1 y Windows 10/11**, sin Python, Qt, instalación ni permisos de administrador para el uso normal. Actualiza la versión PowerShell anterior; no modifica la aplicación Python ni su compilador.
+
+## Ejecutar desde el USB
+
+Copia **esta carpeta completa** al pendrive y abre **`sn.cmd`**. No basta con copiar `sn.ps1`: también necesita `recopilar.ps1`, `interfaz.ps1` y `catalogos.json` en su carpeta.
+
+- `demo.cmd`: abre la ventana con datos ficticios de portátil y el aviso permanente DEMO. No realiza consultas de hardware. Los botones de ping y apagado siguen siendo acciones reales si se pulsan; el apagado pide confirmación.
+- `probar.cmd`: ejecuta comprobaciones de sintaxis y lógica con datos simulados, sin abrir ventanas, probar red ni apagar.
+
+También puedes iniciar directamente:
+
+```powershell
+powershell.exe -NoLogo -NoProfile -STA -ExecutionPolicy Bypass -File .\Scripts\sn.ps1
+```
+
+La opción de ejecución se aplica sólo a ese proceso. No se modifican las políticas del sistema, el Registro de licencias ni certificados de confianza. Las políticas corporativas pueden impedir ejecutar scripts.
+
+## Interfaz para la foto
+
+- Pantalla completa inicial; **F11** alterna con ventana.
+- Título **CARACTERÍSTICAS DEL EQUIPO** y **DEPARTAMENTO DE AUDITORÍA**, con fecha/hora de la lectura.
+- **SN muy grande y centrado arriba y abajo**.
+- Tarjetas oscuras para equipo/licencia, batería/pantalla/webcam, RAM, discos y puertos. Una línea por módulo o disco, con numeración y separadores `|`.
+- La letra se ajusta al ancho y alto disponibles. **+** aumenta sólo la sección indicada; su tarjeta puede crecer y las demás se recolocan hasta el límite de una pantalla.
+- **F8 / Modo foto** oculta botones, atajos y cursor. El botón parpadea en la vista normal. Esc vuelve de foto a normal; otro Esc cierra.
+- El indicador de conexión y los datos permanecen visibles en modo foto. El aviso DEMO nunca se oculta.
+- Icono superior de portátil, sobremesa, mini PC, tablet o móvil: se propone por el firmware y puedes pulsarlo para elegir otro tipo. Es una corrección visual de sesión, no cambia los datos detectados.
+
+Los símbolos de puertos y controles son una adaptación vectorial/tipográfica práctica; no una copia exacta de los recursos de Windows o Qt. En pantallas con muchos dispositivos o identificadores largos, el tamaño debe reducirse para conservar las líneas completas.
+
+## Datos
+
+Las consultas trabajan en runspaces independientes; una consulta lenta no bloquea la ventana. Hay un límite visual de 25 segundos por grupo y un cierre sin esperar indefinidamente a WMI. Los datos son una instantánea: vuelve a abrir para reflejar cambios de batería/cargador/hardware. Los controles manuales no se guardan ni pasan al siguiente equipo.
+
+- **Equipo:** fabricante, modelo y SN de BIOS. No se inventan números cuando el firmware devuelve marcadores genéricos.
+- **Windows:** edición, canal y estado de la licencia de Windows seleccionada por su familia. Una clave presente o una coincidencia de sufijo **no implica activación**. Si no puede asociarse inequívocamente un producto a la edición instalada, se muestra estado N/D.
+- **Claves:** Registro (`BackupProductKeyDefault`) y OEM del firmware, comparación de los últimos cinco caracteres y tratamiento de coincidencias ambiguas. Si coincide únicamente la OEM, se simplifica la información. Las genéricas conocidas se identifican por su clave **completa**, no sólo por el sufijo, y se evita mostrar completa la del Registro. No se ejecuta `slmgr` ni se instala ninguna clave.
+- **Etiqueta del Registro:** cuando una clave no genérica del Registro coincide con la instalada y difiere de una OEM disponible, al pasar el ratón o pulsar su línea puedes elegir OEM, Retail, CMAR y las demás etiquetas del catálogo, o texto libre. Es una anotación manual, no una nueva detección ni un cambio de licencia.
+- **RAM y discos:** módulos y discos físicos numerados. SSD/HDD se obtiene del proveedor de almacenamiento cuando puede asociarse al disco; no se deduce por SCSI ni por capacidad. Se admite que `MediaType` llegue como `SSD` o como número.
+- **Batería:** sólo si existe. Carga, cargador, estado, salud estimada (máxima/diseño, independiente de la carga), capacidades absolutas en Wh, voltaje, potencia, mA aproximados y ciclos cuando Windows los proporciona. Se relacionan los registros por identidad; no se asigna la telemetría de dos baterías sólo por orden. No se convierten unidades relativas en Wh o mA.
+- **Pantalla:** resolución actual para los equipos detectados como portátiles/tablets. Se intenta usar coordenadas conscientes de DPI.
+- **Webcam:** nombre y estado de dispositivo comunicado por Windows, debajo de la pantalla; también aparece una webcam externa en sobremesa. No abre la cámara ni certifica que capte imagen. Si no se detecta, se oculta.
+
+## Puertos Disponibles
+
+Hay un esquema inicial, **si el firmware/controladores publican datos suficientes**, y un catálogo con búsqueda, cantidades 0–32, tipos personalizados e iconos. Primero aparecen **USB-A, USB-C, HDMI, Audio (jack), RJ-45 (LAN)**. Los USB sin tipo informado se proponen como USB-A. Se conservan las formas explícitas USB-C, USB-B, miniUSB y microUSB.
+
+Se leen conectores externos de `Win32_PortConnector`, adaptadores Ethernet físicos PCI/ACPI, tecnologías de vídeo y puertos serie. Se descartan conectores internos y referencias duplicadas. **Esta versión no replica la consulta nativa avanzada de hubs raíz USB de Python:** un controlador no permite conocer por sí solo cuántas tomas físicas hay. Si faltan datos, usa Configurar. Las conexiones de vídeo pueden atravesar USB-C/dock; revisa posibles duplicados y cantidades.
+
+Los checks están **activados por defecto**, también al añadir conectores. Pulsarlos cambia su estado; Configurar permite desmarcarlos todos. Se conservan los checks editados mientras el puerto permanece. Cancelar no aplica los cambios. Una consulta tardía no sustituye un esquema revisado. **Un check inicial no acredita que el puerto se haya probado.**
+
+## Conexión y apagado
+
+**Conexión a internet**, a la derecha de puertos, brilla en rojo al pasar el ratón. Pulsarlo hace un ping asíncrono a **8.8.8.8**; sólo una respuesta ICMP correcta enciende el indicador y el **check verde junto al texto**. Un fallo queda naranja. El indicador refleja el último intento, no una monitorización continua. Un ping no verifica DNS/navegación; un filtro ICMP puede impedir la respuesta aunque exista Internet.
+
+El botón de **apagado** está a la derecha del SN inferior, con volumen, textura y rojo al pasar el ratón. Solicita confirmación antes de ejecutar el apagado normal de Windows, sin forzar cierre de documentos. Se oculta en modo foto. Ni el ping ni el apagado se ejecutan sin pulsar sus controles.
+
+## Archivos
+
+| Archivo | Función |
+| --- | --- |
+| `sn.cmd` / `sn.ps1` | Lanzador Windows y entrada |
+| `recopilar.ps1` | Consultas y reglas de presentación de los datos |
+| `interfaz.ps1` | Ventana, distribución y controles |
+| `catalogos.json` | Catálogo local de claves genéricas públicas, puertos y etiquetas |
+| `demo.cmd` | Demostración visual |
+| `probar.cmd` / `probar.ps1` | Comprobaciones sin hardware |
+
+## Validación
+
+**30 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+
+**Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.
