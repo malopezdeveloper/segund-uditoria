@@ -113,9 +113,9 @@ class ProposalTests(unittest.TestCase):
 
 
 class EditableProposalTests(unittest.TestCase):
-    def test_initial_proposal_populates_unchecked_connectors(self):
+    def test_initial_proposal_populates_checked_connectors(self):
         state=PortChecklist();state.apply_proposal({'counts':{'USB-C':2,'HDMI':1}})
-        self.assertEqual(len(state.ports),3);self.assertFalse(state.confirmed)
+        self.assertEqual(len(state.ports),3);self.assertEqual(state.confirmed,set(state.ports))
         self.assertIn('PROPUESTA',state.title)
 
     def test_late_proposal_never_overwrites_technician(self):
@@ -127,10 +127,21 @@ class EditableProposalTests(unittest.TestCase):
         state=PortChecklist();state.apply_proposal({'counts':{'USB-C':1}})
         state.toggle(Port('USB-C',1));state.apply_proposal({'counts':{'USB-A':2}})
         self.assertEqual(state.ports,[Port('USB-C',1)])
-        self.assertTrue(state.checked(Port('USB-C',1)))
+        self.assertFalse(state.checked(Port('USB-C',1)))
 
     def test_custom_connector_with_count_and_icon_family(self):
         from auditoria.ports import port_family
         state=PortChecklist();state.configure({'Puerto especial':2},custom_types=['Puerto especial'])
         self.assertEqual(len(state.ports),2);self.assertEqual(port_family('Puerto especial'),'plug')
         state.toggle(Port('Puerto especial',1));self.assertEqual(len(state.confirmed),1)
+
+    def test_default_checks_do_not_block_updated_proposal(self):
+        state=PortChecklist();state.apply_proposal({'counts':{'USB-C':1}})
+        self.assertTrue(state.apply_proposal({'counts':{'USB-C':2}}))
+        self.assertEqual(len(state.confirmed),2)
+
+    def test_removed_connector_readded_is_checked_by_default(self):
+        state=PortChecklist();state.configure({'HDMI':1})
+        state.toggle(Port('HDMI',1));state.configure({})
+        state.configure({'HDMI':1})
+        self.assertTrue(state.checked(Port('HDMI',1)))

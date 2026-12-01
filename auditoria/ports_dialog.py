@@ -2,7 +2,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel, QSpinBox, QDialogButtonBox,
     QPushButton, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView, QInputDialog)
-from .ports import PORT_TYPES, MAX_PER_TYPE, clean_port_name
+from .ports import PORT_TYPES, PORT_LABELS, MAX_PER_TYPE, clean_port_name
 from .port_icons import port_icon
 
 
@@ -20,7 +20,7 @@ class PortsDialog(QDialog):
           QPushButton {font-size:14px;padding:6px;}''')
         layout = QVBoxLayout(self)
         note = 'Revisa la propuesta de controladores. 0 elimina el puerto; aumenta la cantidad para añadirlo.\n'
-        note += 'Los checks sólo se marcan tras probar el conector. No dupliques USB-C/Thunderbolt.'
+        note += 'Los checks empiezan activados; revísalos y desmarca los que corresponda. No dupliques USB-C/Thunderbolt.'
         if checklist.proposal:
             sources = checklist.proposal.get('sources', [])
             note += '\nFuentes: ' + ('; '.join(sources) if sources else 'sin datos suficientes; configura manualmente')
@@ -35,7 +35,7 @@ class PortsDialog(QDialog):
             self.add_row(kind,checklist.counts.get(kind,0))
         custom = QPushButton('Añadir otro tipo de conector…',self)
         custom.clicked.connect(self.add_custom);layout.addWidget(custom)
-        reset = QPushButton('Desmarcar todas las pruebas al aplicar',self);reset.setCheckable(True)
+        reset = QPushButton('Desmarcar todos los checks al aplicar',self);reset.setCheckable(True)
         reset.toggled.connect(self._set_reset);layout.addWidget(reset)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel,self)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Aplicar')
@@ -44,7 +44,7 @@ class PortsDialog(QDialog):
 
     def add_row(self,kind,count=0):
         row=self.table.rowCount();self.table.insertRow(row)
-        item=QTableWidgetItem(port_icon(kind),kind)
+        item=QTableWidgetItem(port_icon(kind),PORT_LABELS.get(kind,kind))
         item.setFlags(Qt.ItemFlag.ItemIsEnabled|Qt.ItemFlag.ItemIsSelectable)
         self.table.setItem(row,0,item)
         spin=QSpinBox(self.table);spin.setRange(0,MAX_PER_TYPE);spin.setValue(count)

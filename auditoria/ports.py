@@ -13,7 +13,9 @@ PORT_GROUPS = (
     ('Otros conectores', ('Serie RS232', 'Paralelo LPT', 'PS/2', 'FireWire', 'eSATA',
                          'Dock propietario', 'Alimentación DC', 'MagSafe')),
 )
-PORT_TYPES = tuple(kind for _, kinds in PORT_GROUPS for kind in kinds)
+PRIORITY_PORTS = ('USB-A', 'USB-C', 'HDMI', 'Audio', 'RJ45')
+PORT_TYPES = PRIORITY_PORTS + tuple(kind for _, kinds in PORT_GROUPS for kind in kinds if kind not in PRIORITY_PORTS)
+PORT_LABELS = {'Audio': 'Audio (jack)', 'RJ45': 'RJ-45 (LAN)'}
 MAX_PER_TYPE = 32
 
 
@@ -58,6 +60,7 @@ class PortChecklist:
         self.confirmed: set[Port] = set()
         self.custom_types = []
         self.reviewed = False
+        self.checks_edited = False
         self.proposal = None
         self.detection_state = 'idle'
 
@@ -80,10 +83,13 @@ class PortChecklist:
         updated = {kind: counts.get(kind, 0) for kind in available}
         if any(type(n) is not int or not 0 <= n <= MAX_PER_TYPE for n in updated.values()):
             raise ValueError(f'La cantidad debe estar entre 0 y {MAX_PER_TYPE}')
+        previous = set(self.ports)
         self.custom_types = list(custom)
         self.counts = updated
         existing = set(self.ports)
-        self.confirmed = set() if reset else self.confirmed & existing
+        self.confirmed = set() if reset else (self.confirmed & existing) | (existing - previous)
+        if reset:
+            self.checks_edited = True
         if manual:
             self.reviewed = True
 
@@ -91,7 +97,7 @@ class PortChecklist:
         self.proposal = proposal
         self.detection_state = 'done'
         # A late driver response must never undo a technician's edit or completed test.
-        if self.reviewed or self.confirmed:
+        if self.reviewed or self.checks_edited:
             return False
         self.configure(proposal.get('counts', {}), manual=False)
         return True
@@ -99,12 +105,13 @@ class PortChecklist:
     @property
     def title(self):
         if self.proposal is not None and not self.reviewed:
-            return 'PUERTOS · PROPUESTA INICIAL · CHECK MANUAL'
-        return 'PUERTOS · PRUEBA MANUAL'
+            return 'PUERTOS · PROPUESTA INICIAL · REVISAR CHECKS'
+        return 'PUERTOS · CHECKS EDITABLES'
 
     def toggle(self, port: Port):
         if port not in self.ports:
             raise ValueError('El puerto no pertenece al equipo configurado')
+        self.checks_edited = True
         if port in self.confirmed:
             self.confirmed.remove(port)
         else:

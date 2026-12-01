@@ -26,10 +26,10 @@ class ProposalInterfaceTests(unittest.TestCase):
             def poll(self):return [Section('puertos','PUERTOS',metadata={'counts':counts,'sources':['Prueba']})]
         self.window.collector=Fake();self.window.poll();self.app.processEvents()
 
-    def test_collector_proposal_populates_screen_without_green_checks(self):
+    def test_collector_proposal_populates_screen_with_default_checks(self):
         self.deliver({'USB-C':2,'HDMI':1})
         self.assertEqual(len(self.window.port_hit_rects),3)
-        self.assertFalse(self.window.ports.confirmed)
+        self.assertEqual(self.window.ports.confirmed,set(self.window.ports.ports))
         self.assertIn('PROPUESTA',self.window.ports.title)
 
     def test_late_collector_update_preserves_manual_edits_and_tests(self):
@@ -37,7 +37,7 @@ class ProposalInterfaceTests(unittest.TestCase):
         self.window.ports.toggle(Port('USB-A',1))
         self.deliver({'USB-C':4})
         self.assertEqual(self.window.ports.ports,[Port('USB-A',1)])
-        self.assertTrue(self.window.ports.checked(Port('USB-A',1)))
+        self.assertFalse(self.window.ports.checked(Port('USB-A',1)))
 
     def test_search_filters_catalogue_without_removing_counts(self):
         dialog=PortsDialog(self.window.ports,self.window)
@@ -74,3 +74,10 @@ class ProposalInterfaceTests(unittest.TestCase):
         self.window.collector=Fake();self.window.poll();self.app.processEvents()
         self.assertIn('Configurar',self.window.empty_ports_text())
         self.assertFalse(self.window.port_config_rect.isEmpty())
+
+    def test_priority_ports_are_first_in_catalogue_with_clear_names(self):
+        dialog=PortsDialog(self.window.ports,self.window)
+        self.assertEqual([dialog.table.item(i,0).text() for i in range(5)],
+                         ['USB-A','USB-C','HDMI','Audio (jack)','RJ-45 (LAN)'])
+        self.assertEqual(len(dialog.inputs),len(PORT_TYPES))
+        dialog.close()

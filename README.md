@@ -91,7 +91,7 @@ Referencias del catálogo: [canales y activación por volumen](https://learn.mic
 
 ### Puertos · propuesta automática y prueba manual
 
-Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, sin marcar ningún check. La tarjeta aparece como **PUERTOS · PROPUESTA INICIAL · CHECK MANUAL** hasta que el técnico revise las cantidades en **Configurar → Aplicar**.
+Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, con los checks activados por defecto. La tarjeta aparece como **PUERTOS · PROPUESTA INICIAL · REVISAR CHECKS** hasta que el técnico revise las cantidades en **Configurar → Aplicar**.
 
 | Fuente | Uso en la propuesta |
 | --- | --- |
@@ -104,11 +104,11 @@ Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, si
 
 Se combinan las fuentes sin sumar dos veces los mismos grupos: por ejemplo, SMBIOS y hubs raíz pueden describir los mismos USB. La detección USB raíz omite hubs externos y conexiones internas no accesibles; puede no incluir conectores detrás de hubs internos. Las salidas de vídeo pueden pasar por USB-C o una base, por lo que también necesitan revisión. No se convierte un controlador de audio en un número supuesto de jacks. Si una fuente falta o no hay permisos, se usan las disponibles; si no hay datos suficientes, se mantiene **Configurar**.
 
-**Configurar** abre un catálogo con búsqueda e iconos: más de 50 tipos USB/Thunderbolt, vídeo, red, audio, tarjetas, conectores antiguos, docks y alimentación. Cambia las cantidades para añadir o eliminar puertos; **0 elimina**. Si falta un tipo, usa **Añadir otro tipo de conector…** y escribe su nombre. Cada tipo admite hasta 32 conectores. Un conector USB-C que también soporte vídeo/carga/Thunderbolt se cuenta una sola vez, no por cada función.
+**Configurar** abre un catálogo con búsqueda e iconos. Primero aparecen **USB-A, USB-C, HDMI, Audio (jack) y RJ-45 (LAN)**, seguidos del resto: más de 50 tipos USB/Thunderbolt, vídeo, red, audio, tarjetas, conectores antiguos, docks y alimentación. Cambia las cantidades para añadir o eliminar puertos; **0 elimina**. Si falta un tipo, usa **Añadir otro tipo de conector…** y escribe su nombre. Cada tipo admite hasta 32 conectores. Un conector USB-C que también soporte vídeo/carga/Thunderbolt se cuenta una sola vez, no por cada función.
 
-Cada conector se muestra con **icono propio de su familia**, nombre y número (`USB-A 1`, `USB-A 2`…). **Tras probarlo**, pulsa su casilla o nombre: aparece un **check verde**. Otra pulsación lo desmarca. Sin marcar significa pendiente de confirmación, no un fallo detectado automáticamente.
+Cada conector se muestra con **icono propio de su familia**, nombre y número (`USB-A 1`, `USB-A 2`…). **Los checks están activados por defecto**, tanto en la propuesta como al añadir conectores. Pulsa una casilla o nombre para desmarcarlo o volver a marcarlo. El check verde es una selección editable y no acredita una prueba automática; el técnico debe revisar el estado.
 
-Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus pruebas marcadas. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todas las pruebas al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro PC.
+Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus checks editados. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todos los checks al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro PC.
 
 La lista envuelve conectores completos en varias líneas y forma parte del ajuste de tamaño de letra para la foto. **La propuesta no es un inventario físico garantizado ni una prueba automática:** el técnico confirma el esquema y el funcionamiento. La consulta nativa USB necesita validación en Windows real; los parsers, deduplicación, mezcla de fuentes e interfaz se comprueban con fixtures y pruebas gráficas sin hardware Windows.
 
