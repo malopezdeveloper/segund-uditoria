@@ -77,6 +77,10 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 
 ## Validación
 
-**35 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**39 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.
+
+### Almacenamiento USB excluido
+
+Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIENTO, incluido el USB de auditoría. Se comprueba InterfaceType, identificador PNP USB y BusType de los proveedores de almacenamiento, también para unidades UASP que Windows presenta como SCSI. No se filtra por el nombre comercial ni por capacidad; las conexiones desconocidas se conservan. Los discos restantes se renumeran desde DISCO 1. Esto no elimina los conectores USB de la lista de puertos y no cambia la ubicación de las capturas.

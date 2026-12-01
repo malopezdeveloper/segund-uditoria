@@ -175,3 +175,7 @@ Engine\.venv\Scripts\python.exe main.py --demo --portatil
 ```
 
 PySide6-Essentials usa módulos de Qt distribuidos bajo LGPL/GPL/comercial: conserva las bibliotecas y avisos de licencia incluidos al distribuir el paquete.
+
+### Almacenamiento USB excluido
+
+Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIENTO, incluido el USB de auditoría. Se comprueba InterfaceType, identificador PNP USB y BusType de los proveedores de almacenamiento, también para unidades UASP que Windows presenta como SCSI. No se filtra por el nombre comercial ni por capacidad; las conexiones desconocidas se conservan. Los discos restantes se renumeran desde DISCO 1. Esto no elimina los conectores USB de la lista de puertos y no cambia la ubicación de las capturas.

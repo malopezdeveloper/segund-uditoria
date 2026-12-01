@@ -71,6 +71,14 @@ function Get-LicenseRows($os,$products,$service,$registry,$catalog,$edition) {
     if ($hasOem -and $service.OA3xOriginalProductKeyDescription) {$rows.Add((Row 'OEM' $service.OA3xOriginalProductKeyDescription))}
     return $rows.ToArray()
 }
+function Is-UsbDisk($disk,$buses,$physical) {
+    if ([string]$disk.InterfaceType -eq 'USB' -or [string]$disk.PNPDeviceID -match '^(USBSTOR|USB)\\') {return $true}
+    if ($null -ne $disk.Index) {
+        $mapped=@($buses | Where-Object {$null -ne $_.Number -and [string]$_.Number -eq [string]$disk.Index})
+        if ($mapped.Count -eq 1 -and [string]$mapped[0].BusType -in '7','USB') {return $true}
+    }
+    return $physical.Count -eq 1 -and [string]$physical[0].BusType -in '7','USB'
+}
 function Get-AuditData($kind,$catalog) {
     switch ($kind) {
         'Equipo' {
@@ -104,10 +112,11 @@ function Get-AuditData($kind,$catalog) {
             };return (Result $kind $rows)
         }
         'Discos' {
-            $disks=@(Query 'Win32_DiskDrive' | Sort-Object Index);$media=@(Optional 'MSFT_PhysicalDisk' 'root/Microsoft/Windows/Storage');$rows=@();$n=0
+            $disks=@(Query 'Win32_DiskDrive' | Sort-Object Index);$media=@(Optional 'MSFT_PhysicalDisk' 'root/Microsoft/Windows/Storage');$buses=@(Optional 'MSFT_Disk' 'root/Microsoft/Windows/Storage');$rows=@();$n=0
             foreach ($disk in $disks) {
-                $n++;$matched=@($media | Where-Object { $_.SerialNumber -and $disk.SerialNumber -and $_.SerialNumber.Trim() -eq $disk.SerialNumber.Trim() })
+                $matched=@($media | Where-Object { $_.SerialNumber -and $disk.SerialNumber -and $_.SerialNumber.Trim() -eq $disk.SerialNumber.Trim() })
                 if ($matched.Count -ne 1) {$matched=@($media | Where-Object {[string]$_.DeviceId -eq [string]$disk.Index -and $_.FriendlyName -eq $disk.Model})}
+                if (Is-UsbDisk $disk $buses $matched) {continue};$n++
                 $type='Tipo N/D';if ($matched.Count -eq 1) {switch (([string]$matched[0].MediaType).ToUpperInvariant()) {'3' {$type='HDD'} 'HDD' {$type='HDD'} '4' {$type='SSD'} 'SSD' {$type='SSD'} '5' {$type='SCM'}}}
                 $capacity='N/D';if (NumberOK $disk.Size) {$capacity='{0:0} GB' -f ($disk.Size/1e9)}
                 # Size can legitimately exceed Int32; do not use the battery sentinel range.

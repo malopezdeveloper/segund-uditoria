@@ -199,6 +199,20 @@ def match_disk(disk: dict, physical: list[dict]) -> dict:
     return matches[0] if len(matches) == 1 else {}
 
 
+def is_usb_disk(disk: dict, physical: list[dict] = (), buses: list[dict] = ()) -> bool:
+    if str(disk.get('InterfaceType','')).strip().upper() == 'USB':
+        return True
+    pnp=str(disk.get('PNPDeviceID','')).strip().upper()
+    if pnp.startswith(('USBSTOR\\','USB\\')):
+        return True
+    if disk.get('Index') is not None:
+        matched=[item for item in buses if item.get('Number') is not None
+                 and str(item['Number'])==str(disk['Index'])]
+        if len(matched)==1 and str(matched[0].get('BusType','')).strip().upper() in {'7','USB'}:
+            return True
+    return str(match_disk(disk,physical).get('BusType','')).strip().upper() in {'7','USB'}
+
+
 def disk_rows(disks: list[dict], physical: list[dict]) -> list[Row]:
     rows = []
     for i, d in enumerate(sorted(disks, key=lambda x: int(x.get('Index') or 0)), 1):

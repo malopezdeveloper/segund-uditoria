@@ -127,4 +127,10 @@ $date=[DateTime]::new(2026,12,1,23,20,45,123)
 Check ((Get-SnapshotName 'ABC123' $date) -eq 'ABC123_2026-12-01_23-20-45_123.png') 'Captura usa SN y fecha/hora de la foto'
 Check ((Get-SnapshotName 'A/B:C*?' $date) -eq 'A_B_C___2026-12-01_23-20-45_123.png') 'Limpiar caracteres no válidos del SN para Windows'
 Check ((Get-SnapshotName 'N/D' $date) -match '^SN_NO_DISPONIBLE_') 'Captura sin SN usa nombre explícito'
+Check (Is-UsbDisk ([pscustomobject]@{InterfaceType='USB'}) @() @()) 'Excluir pendrive por interfaz USB'
+Check (Is-UsbDisk ([pscustomobject]@{Index=2;InterfaceType='SCSI'}) @([pscustomobject]@{Number=2;BusType=7}) @()) 'Excluir SSD USB/UASP por BusType'
+Check (!(Is-UsbDisk ([pscustomobject]@{Index=0;Model='Disco USB de nombre comercial';InterfaceType='SCSI'}) @() @())) 'No excluir disco por nombre o conexión desconocida'
+$script:fixtures=@{'Win32_DiskDrive'=@([pscustomobject]@{Index=0;InterfaceType='USB';Model='Flash';Size=64000000000},[pscustomobject]@{Index=1;InterfaceType='SCSI';Model='Internal';Size=512000000000})}
+$result=Get-AuditData 'Discos' $catalog
+Check ($result.Rows.Count -eq 1 -and $result.Rows[0].Label -eq 'DISCO 1' -and $result.Rows[0].Value -match 'Internal') 'Renumerar discos tras excluir almacenamiento USB'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

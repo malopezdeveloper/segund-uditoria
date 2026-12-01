@@ -100,3 +100,15 @@ class HardwareTests(unittest.TestCase):
                                   {'DesignedCapacity': 60000, 'Capabilities': 0},
                                   {'FullChargedCapacity': 48000}, {}, 1)
             self.assertIn('Salud estimada: 80 %', rows[0].value)
+
+
+class UsbDiskTests(unittest.TestCase):
+    def test_explicit_bus_or_pnp_excludes_usb_but_unknown_is_retained(self):
+        from auditoria.model import is_usb_disk
+        self.assertTrue(is_usb_disk({'InterfaceType':'USB'}))
+        self.assertTrue(is_usb_disk({'PNPDeviceID':r'USBSTOR\DISK'}))
+        self.assertTrue(is_usb_disk({'Index':4},buses=[{'Number':4,'BusType':7}]))
+        self.assertTrue(is_usb_disk({'SerialNumber':'ABC'},physical=[{'SerialNumber':'ABC','BusType':'USB'}]))
+        self.assertFalse(is_usb_disk({'Model':'USB brand SATA disk','InterfaceType':'SCSI'}))
+        self.assertFalse(is_usb_disk({'Index':1},buses=[{'Number':2,'BusType':7}]))
+        self.assertFalse(is_usb_disk({'Index':1},buses=[{'Number':1,'BusType':17}]))

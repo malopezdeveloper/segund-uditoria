@@ -19,14 +19,16 @@ class CollectorTests(unittest.TestCase):
         class Provider:
             def query(self,q):return [{'Index':0,'Model':'Disk','SerialNumber':'123','Size':512e9}]
             def optional(self,*args):
+                if 'FROM MSFT_Disk' in args[0]:
+                    events.append('bus');return []
                 events.append('media')
                 return [{'SerialNumber':'123','MediaType':4}]
         generator=disks(Provider())
         basic=next(generator)
-        self.assertEqual(events,[])
+        self.assertEqual(events,['bus'])
         self.assertIn('512 GB',basic.rows[0].value)
         detailed=next(generator)
-        self.assertEqual(events,['media'])
+        self.assertEqual(events,['bus','media'])
         self.assertIn('SSD',detailed.rows[0].value)
 
     def test_timeout_and_late_results(self):
@@ -99,3 +101,17 @@ class CollectorTests(unittest.TestCase):
                 return []
         rows = batteries(Provider())[0].rows
         self.assertEqual(next(r.value for r in rows if r.label == 'BAT 1 SALUD ESTIMADA'), 'N/D')
+
+    def test_usb_is_absent_in_initial_and_final_disk_lists(self):
+        class Provider:
+            def query(self,q):return [
+                {'Index':0,'Model':'Internal','InterfaceType':'SCSI','SerialNumber':'A','Size':512e9},
+                {'Index':1,'Model':'Flash','InterfaceType':'USB','SerialNumber':'B','Size':64e9},
+                {'Index':2,'Model':'UASP SSD','InterfaceType':'SCSI','SerialNumber':'C','Size':1e12}]
+            def optional(self,q,*args):
+                if 'FROM MSFT_Disk' in q:return [{'Number':2,'BusType':7}]
+                return []
+        for section in disks(Provider()):
+            self.assertEqual(len(section.rows),1)
+            self.assertEqual(section.rows[0].label,'DISCO 1')
+            self.assertIn('Internal',section.rows[0].value)

@@ -9,7 +9,7 @@ import logging
 import re
 import sys
 from .model import (ND, Row, Section, clean, ram_rows, disk_rows, license_rows,
-                    is_portable, battery_detail, battery_health)
+                    is_portable, battery_detail, battery_health, is_usb_disk)
 
 log = logging.getLogger(__name__)
 
@@ -140,10 +140,13 @@ def memory(wmi: Wmi) -> list[Section]:
 
 def disks(wmi: Wmi):
     # First publish disk identities. Optional media classification must not delay the basic list.
-    raw = wmi.query('SELECT Index, Model, Size, SerialNumber FROM Win32_DiskDrive')
+    raw = wmi.query('SELECT Index, Model, Size, SerialNumber, InterfaceType, PNPDeviceID FROM Win32_DiskDrive')
+    buses = wmi.optional('SELECT Number, BusType FROM MSFT_Disk',r'root\Microsoft\Windows\Storage')
+    raw = [disk for disk in raw if not is_usb_disk(disk,buses=buses)]
     yield Section('discos', 'ALMACENAMIENTO', disk_rows(raw, []), 'loading')
-    physical = wmi.optional('SELECT DeviceId, FriendlyName, SerialNumber, MediaType FROM MSFT_PhysicalDisk',
+    physical = wmi.optional('SELECT DeviceId, FriendlyName, SerialNumber, MediaType, BusType FROM MSFT_PhysicalDisk',
                             r'root\Microsoft\Windows\Storage')
+    raw = [disk for disk in raw if not is_usb_disk(disk,physical,buses)]
     yield Section('discos', 'ALMACENAMIENTO', disk_rows(raw, physical))
 
 
