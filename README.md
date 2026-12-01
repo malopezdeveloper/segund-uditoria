@@ -15,7 +15,7 @@ La primera vez se crea un entorno en `Engine/.venv` y se descargan las dependenc
 Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La ventana se marca permanentemente como **DEMO · DATOS FICTICIOS**.
 
 - **Esc**: salir (en modo foto, primero vuelve a la vista normal).
-- **+** en cada sección (equipo, licencia, batería, pantalla, RAM, discos y puertos): aumenta su letra de forma independiente, hasta el límite que permite conservar toda la información en una pantalla. Si se reduce la ventana y los aumentos ya no caben, se usa el ajuste automático. Los cambios duran esta sesión.
+- **+** en cada sección (equipo, licencia, batería, pantalla, RAM, discos y puertos): aumenta su letra de forma independiente dentro del espacio libre de su recuadro, sin cambiar el tamaño de las tarjetas ni mover las otras secciones. El límite se calcula por anchura y altura del texto dentro de esa sección. Si se reduce la ventana, los aumentos se limitan al espacio disponible. Los cambios duran esta sesión.
 - El botón **Modo foto** parpadea suavemente para localizarlo.
 - **F8** o **Modo foto**: ocultar controles, botones + y cursor para fotografiar; F8 vuelve a mostrarlos.
 - **F11**: alternar entre pantalla completa y ventana.

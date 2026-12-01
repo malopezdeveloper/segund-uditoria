@@ -54,3 +54,30 @@ class FontControlTests(unittest.TestCase):
     def test_configure_and_plus_do_not_overlap(self):
         plus=next(r for r,k in self.w.font_buttons if k=='puertos')
         self.assertFalse(plus.intersects(self.w.port_config_rect))
+
+    def test_increase_keeps_every_card_and_section_region_fixed(self):
+        rectangles=[block.rect for block in self.w.last_blocks]
+        regions=dict(self.w.section_regions)
+        base=self.w.last_font_size
+        self.w.increase_section_font('equipo');self.app.processEvents()
+        self.assertGreater(self.w.active_font_steps.get('equipo',0),0)
+        self.assertEqual(self.w.last_font_size,base)
+        self.assertEqual([block.rect for block in self.w.last_blocks],rectangles)
+        self.assertEqual(self.w.section_regions,regions)
+
+    def test_repeated_clicks_use_local_space_without_overflow_or_moving_cards(self):
+        self.w.ports.configure({'USB-A':2,'HDMI':1})
+        self.w.update();self.app.processEvents()
+        before=[block.rect for block in self.w.last_blocks]
+        for key in ('equipo','ram','discos','puertos'):
+            for _ in range(12):self.w.increase_section_font(key)
+        self.app.processEvents()
+        self.assertEqual([block.rect for block in self.w.last_blocks],before)
+        size=self.w.last_font_size
+        measures=self.w.best_layout(self.w.frame_geometry()[0])[2]
+        for block in self.w.last_blocks:
+            for section,region in self.w.fixed_regions(block,measures):
+                current=size+self.w.active_font_steps.get(section.key,0)
+                self.assertTrue(self.w.section_fits(section,region,current,measures))
+        for rect,row in self.w.last_text_rects:
+            self.assertTrue(any(region.contains(rect) for region in self.w.section_regions.values()))

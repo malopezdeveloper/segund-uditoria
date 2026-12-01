@@ -439,13 +439,45 @@ class AuditWindow(QWidget):
             _, blocks, measures = self.layout_for(size, area, separate_license, {})
             candidates.append((size, blocks, measures))
         base = max(candidates, key=lambda candidate: candidate[0])
-        for separate in (False,True):
-            fits, blocks, measures = self.layout_for(base[0],area,separate)
-            if fits:
-                self.active_font_steps = dict(self.font_steps)
-                return base[0],blocks,measures
+        size, blocks, measures = base
         self.active_font_steps = {}
+        self.section_regions = {}
+        for block in blocks:
+            for section, region in self.fixed_regions(block, measures):
+                self.section_regions[section.key] = region
+                requested = self.font_steps.get(section.key, 0)
+                for step in range(requested, 0, -1):
+                    if self.section_fits(section, region, size+step, measures):
+                        self.active_font_steps[section.key] = step
+                        break
         return base
+
+    @staticmethod
+    def fixed_regions(block, measures):
+        pad, _, _, line_h, heading_h = measures
+        used = sum(heading_h+len(section.rows)*line_h for section in block.sections)
+        spare = max(0, block.rect.height()-2*pad-used)/max(1,len(block.sections))
+        y = block.rect.y()+pad
+        regions = []
+        for section in block.sections:
+            height = heading_h+len(section.rows)*line_h+spare
+            regions.append((section,QRectF(block.rect.x()+pad,y,block.rect.width()-2*pad,height)))
+            y += height
+        return regions
+
+    def section_fits(self, section, region, size, measures):
+        heading_h = measures[4]
+        if section.key == 'puertos' and self.ports.ports:
+            lines, _ = self.port_lines(size,region.width())
+            spacing=max(16,size*.7)
+            if any(sum(w for _,w in line)+max(0,len(line)-1)*spacing>region.width()+.1 for line in lines):
+                return False
+            count=len(lines)
+        else:
+            if self.section_width(section,size)>region.width()+.1:
+                return False
+            count=len(section.rows)
+        return heading_h+count*QFontMetricsF(font(size)).height() <= region.height()+.1
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -464,11 +496,16 @@ class AuditWindow(QWidget):
         for block in blocks:
             p.setPen(QPen(BORDER,1));p.setBrush(CARD)
             p.drawRoundedRect(block.rect,10,10)
-            y=block.rect.y()+pad
-            for section in block.sections:
+            for section, region in self.fixed_regions(block, measures):
+                y=region.y()
                 section_size=size+self.active_font_steps.get(section.key,0)
-                section_metrics=self.section_measures(section_size,pad)
-                line_h,heading_h=section_metrics[3:]
+                heading_h=measures[4]
+                count=len(section.rows)
+                if section.key=='puertos' and self.ports.ports:
+                    count=len(self.port_lines(section_size,region.width())[0])
+                line_h=min(self.section_measures(section_size,pad)[3],
+                           (region.height()-heading_h)/max(1,count))
+                section_metrics=(pad,icon,icon_gap,line_h,heading_h)
                 if not self.photo_mode:
                     button=QRectF(block.rect.right()-pad-24,y-1,24,24)
                     self.font_buttons.append((button,section.key))
@@ -479,7 +516,7 @@ class AuditWindow(QWidget):
                     self.paint_ports(p,block,y,section_size,section_metrics)
                     y+=heading_h+len(section.rows)*line_h
                     continue
-                header_font=font(max(11,min(section_size*.55,18)))
+                header_font=font(max(11,min(size*.55,18)))
                 p.setFont(header_font);p.setPen(CYAN)
                 first_icon=section.rows[0].icon if section.rows else 'info'
                 draw_icon(p,first_icon,QRectF(block.rect.x()+pad,y+1,heading_h-3,heading_h-3),CYAN)
