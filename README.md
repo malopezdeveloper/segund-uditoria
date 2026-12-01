@@ -72,6 +72,22 @@ Si la clave genérica completa del Registro coincide en sus últimos cinco carac
 En los demás casos, las claves genéricas conocidas del Registro se sustituyen por `GENÉRICA · INSTALACIÓN` o `GENÉRICA · KMS`: no se imprimen sus caracteres. Su detección exige comparar la **clave completa** con `auditoria/generic_keys.py`; compartir los últimos cinco caracteres no basta. El catálogo inicial incluye las predeterminadas Home/Pro y GVLK de clientes Windows 10/11 y LTSC/LTSB. Una clave ausente del catálogo no se declara individual, válida ni no genérica. [Catálogo de GVLK de Microsoft](https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys).
 
 
+### Etiqueta manual de la clave del Registro
+
+Cuando **la clave instalada coincide parcialmente con Registro, Registro y OEM son distintas y no hay ambigüedad**, pasa el ratón sobre la línea **CLAVE REGISTRO**. Se mostrará un selector editable:
+
+1. Elige un tipo de la lista, o escribe una designación libre y pulsa **Enter**.
+2. La línea cambia, por ejemplo, a `CLAVE CMAR: XXXXX…`.
+3. El selector desaparece al confirmar, dejando la pantalla lista para la foto.
+4. Para volver al texto original, pasa el ratón de nuevo y elige **REGISTRO (restablecer)**.
+5. **Esc** cancela la edición; fuera del selector, Esc sigue cerrando la aplicación.
+
+La lista incluye OEM y variantes, Retail/FPP/ESD, MAR/CMAR/Citizenship, MAK, KMS cliente/GVLK, KMS host/CSVLK, ADBA, licencia digital, suscripciones Enterprise y Education, evaluación, Visual Studio/MSDN y Azure Dev Tools for Teaching. Están agrupadas porque algunas son canales y otras programas de adquisición o métodos de activación. Puedes escribir otro texto de hasta 60 caracteres.
+
+**La etiqueta es una anotación manual del auditor:** no modifica la clave, la activación, el canal detectado ni los datos originales. Sólo dura durante esa ejecución; no se guarda para otro PC. No se ofrece para claves genéricas, para la OEM, para claves iguales, sin OEM disponible ni cuando la comparación es ambigua. El texto sigue ajustándose al espacio para la foto.
+
+Referencias del catálogo: [canales y activación por volumen](https://learn.microsoft.com/windows/deployment/volume-activation/plan-for-volume-activation-client), [Microsoft MAR](https://devicepartner.microsoft.com/en-us/communications/comm-resource-center-microsoft-authorized-refurbisher), [CMAR, denominación del proveedor Infotheek](https://infotheek.com/en/microsoft-cmar-licences/), [suscripciones Windows](https://learn.microsoft.com/windows/deployment/windows-subscription-activation) y [claves de suscripciones Visual Studio](https://learn.microsoft.com/visualstudio/subscriptions/find-keys).
+
 Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes, **sin lanzar PowerShell**. Una consulta lenta no bloquea la interfaz. Hay un límite visual de 25 segundos; un proveedor bloqueado no impide cerrar la aplicación. La lectura corresponde a una instantánea: vuelve a abrir la app para reflejar cambios de hardware o cargador.
 
 La distribución de tarjetas cambia automáticamente para obtener el mayor tamaño de letra que permita mostrar todas las líneas sin partirlas. RAM y discos aprovechan el ancho completo. La batería y pantalla se colocan junto al equipo cuando hay espacio, y la licencia puede ocupar una tarjeta de ancho completo. Con más dispositivos o números de serie largos, la letra se reduce.

@@ -1,12 +1,14 @@
 """Vista fotográfica: texto vectorial en negrita sin cortes ni ajuste de línea."""
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from PySide6.QtCore import Qt, QRectF, QTimer, QSize
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent
 from PySide6.QtWidgets import QWidget
 from .model import Row, Section
 from .collector import Collector, TITLES
+from .label_editor import LicenseLabelEditor
+from .license_labels import label_caption, normalize_label
 
 BG = QColor('#0a101c')
 CARD = QColor('#111e30')
@@ -46,6 +48,21 @@ class AuditWindow(QWidget):
                              for key, title in TITLES.items()}
         self.last_font_size = 0
         self.last_blocks = []
+        self.registry_row_rect = QRectF()
+        self.registry_row = None
+        self.registry_label = ''
+        self.registry_label_key = None
+        self.editor_key = None
+        self.editor_suppressed = False
+        self.setMouseTracking(True)
+        self.label_editor = LicenseLabelEditor(self)
+        self.label_editor.applied.connect(self.apply_registry_label)
+        self.label_editor.cancelled.connect(self._editor_cancelled)
+        self.label_editor.pointer_left.connect(self.schedule_editor_hide)
+        self.editor_hide_timer = QTimer(self)
+        self.editor_hide_timer.setSingleShot(True)
+        self.editor_hide_timer.setInterval(220)
+        self.editor_hide_timer.timeout.connect(self.dismiss_editor_if_idle)
         self.collector = None if self.demo else Collector()
         self.timer = QTimer(self)
         self.timer.setInterval(100)
@@ -66,8 +83,12 @@ class AuditWindow(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent):
         if event.key() == Qt.Key.Key_Escape:
-            self.close()
+            if self.label_editor.isVisible():
+                self.label_editor.cancel()
+            else:
+                self.close()
         elif event.key() == Qt.Key.Key_F11:
+            self.label_editor.cancel()
             if self.isFullScreen():
                 self.setWindowFlag(Qt.WindowType.FramelessWindowHint, False)
                 self.resize(1200, 750)
@@ -80,12 +101,82 @@ class AuditWindow(QWidget):
 
     def closeEvent(self, event):
         self.timer.stop()
+        self.editor_hide_timer.stop()
+        self.label_editor.hide()
         # Collector threads are daemons: don't wait for an unresponsive WMI service.
         super().closeEvent(event)
 
+    def _editor_cancelled(self):
+        self.editor_suppressed = True
+        self.editor_key = None
+        self.setFocus()
+
+    def schedule_editor_hide(self):
+        if self.label_editor.isVisible():
+            self.editor_hide_timer.start()
+
+    def dismiss_editor_if_idle(self):
+        editor = self.label_editor
+        if not editor.isVisible():
+            return
+        combo = editor.combo
+        if editor.underMouse() or combo.view().isVisible() or combo.hasFocus() or combo.lineEdit().hasFocus():
+            return
+        editor.cancel()
+
+    def mouseMoveEvent(self, event):
+        if self.registry_row is not None and self.registry_row_rect.contains(event.position()):
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.editor_hide_timer.stop()
+            if not self.label_editor.isVisible() and not self.editor_suppressed:
+                self.editor_key = self.registry_row.value
+                current = self.registry_label if self.registry_label_key == self.editor_key else ''
+                self.label_editor.open_for(self.registry_row_rect, current)
+        else:
+            self.editor_suppressed = False
+            self.unsetCursor()
+            self.schedule_editor_hide()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self.schedule_editor_hide()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        if self.label_editor.isVisible():
+            self.label_editor.cancel()
+        super().mousePressEvent(event)
+
+    def resizeEvent(self, event):
+        if hasattr(self, 'label_editor'):
+            self.label_editor.cancel()
+        super().resizeEvent(event)
+
+    def apply_registry_label(self, value):
+        # A late collector update must not apply an old label to a new key or ineligible row.
+        eligible = [r for s in self.data.values() for r in s.rows
+                    if r.editable_label and r.value == self.editor_key]
+        if eligible:
+            self.registry_label_key = self.editor_key
+            self.registry_label = normalize_label(value)
+        self.editor_key = None
+        self.editor_suppressed = True
+        self.editor_hide_timer.stop()
+        self.label_editor.hide()
+        self.setFocus()
+        self.update()
+
     def visible(self, names):
-        return [self.data[n] for n in names if n in self.data and self.data[n].rows and
-                self.data[n].status != 'hidden']
+        sections = []
+        for name in names:
+            section = self.data.get(name)
+            if section is None or not section.rows or section.status == 'hidden':
+                continue
+            rows = [replace(row, label=label_caption(self.registry_label))
+                    if row.editable_label and row.value == self.registry_label_key and self.registry_label
+                    else row for row in section.rows]
+            sections.append(replace(section, rows=rows))
+        return sections
 
     def layout_for(self, size: float, area: QRectF, separate_license=False):
         fm = QFontMetricsF(font(size))
@@ -161,7 +252,8 @@ class AuditWindow(QWidget):
         self.paint_header(p, margin, header_h)
         pad, icon, icon_gap, line_h, heading_h = measures
         main_font = font(size)
-        fm = QFontMetricsF(main_font)
+        self.registry_row_rect = QRectF()
+        self.registry_row = None
         for block in blocks:
             p.setPen(QPen(BORDER, 1))
             p.setBrush(CARD)
@@ -176,6 +268,9 @@ class AuditWindow(QWidget):
                 for row in section.rows:
                     color = TONES.get(row.tone, INK)
                     x = block.rect.x() + pad
+                    if row.editable_label:
+                        self.registry_row_rect = QRectF(x, y, block.rect.width() - 2 * pad, line_h)
+                        self.registry_row = row
                     draw_icon(p, row.icon, QRectF(x, y + (line_h - icon) / 2, icon, icon), color)
                     p.setFont(main_font)
                     p.setPen(color)

@@ -31,6 +31,7 @@ class Row:
     value: str
     icon: str = 'info'
     tone: str = 'normal'
+    editable_label: bool = False
 
     @property
     def text(self) -> str:
@@ -73,9 +74,9 @@ def key_rows(registry: Any, firmware: Any, oem_description: Any = None,
     match_oem = bool(partial and oem and oem[-5:] == partial)
     different = bool(reg and oem and reg != oem)
 
-    def stored(label, key, tone='normal'):
+    def stored(label, key, tone='normal', editable=False):
         kind = generic_kind(key)
-        return Row(label, f'GENÉRICA · {kind}' if kind else key or ND, 'key', tone)
+        return Row(label, f'GENÉRICA · {kind}' if kind else key or ND, 'key', tone, editable)
 
     def with_oem(rows):
         if oem and oem_description:
@@ -114,7 +115,8 @@ def key_rows(registry: Any, firmware: Any, oem_description: Any = None,
     if different and not prefix:
         prefix.append(Row('CLAVES', 'DISTINTAS', 'warning', 'warning'))
     tone = 'warning' if different else 'normal'
-    return with_oem(prefix + [stored('CLAVE REGISTRO', reg, tone), stored('CLAVE OEM', oem, tone)])
+    editable = bool(different and match_reg and not match_oem and not ambiguous and not generic_kind(reg))
+    return with_oem(prefix + [stored('CLAVE REGISTRO', reg, tone, editable), stored('CLAVE OEM', oem, tone)])
 
 
 STATES = {0: 'SIN LICENCIA', 1: 'ACTIVADO', 2: 'EN GRACIA', 3: 'EN GRACIA',
