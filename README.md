@@ -1,25 +1,91 @@
-# Información del equipo — segunda auditoría
+# Segunda Auditoría · Python
 
-Vista de consulta para fotografiar la pantalla en la auditoría de salida, antes de la evaluación en calidad. Compatible con Windows 10/11 y Windows PowerShell 5.1. No instala programas ni cambia la configuración del equipo.
+Aplicación Windows para fotografiar la información del equipo durante la auditoría de salida, antes de calidad. Pantalla completa, iconos vectoriales, texto grande en negrita y una línea por concepto o dispositivo. No cambia la configuración ni instala licencias.
 
-## Uso
+## Probar la aplicación Python
 
-Descarga desde **Code → Download ZIP**, extrae los archivos y ejecuta `sn.cmd`. Mantén `sn.cmd` y `sn.ps1` juntos.
+En el **PC de desarrollo**, instala Python **3.12 de 64 bits**. Descarga el repositorio completo desde **Code → Download ZIP**, extráelo y ejecuta:
 
-- Pantalla completa, letra en negrita y tamaño automático para que todo quepa.
-- Datos generales en columnas cuando hay batería o pantalla; RAM y discos a todo el ancho para facilitar su lectura.
-- Una línea por concepto, módulo de RAM y disco, con numeración y separadores `|`.
-- **Esc**: salir. **F11**: alternar entre pantalla completa y ventana.
-- Consultas independientes en segundo plano. Espera a que desaparezcan los avisos de consulta antes de fotografiar.
+```text
+iniciar.cmd
+```
 
-## Datos
+La primera vez se crea un entorno en `Engine/.venv` y se descargan las dependencias (necesita Internet). En siguientes ejecuciones se reutiliza el entorno. No modifica la instalación global de Python. También admite Python x64 de 3.10 a 3.14, según la disponibilidad de las dependencias.
 
-Marca, modelo y SN; Windows, canal y activación; claves del Registro y OEM; RAM instalada; discos con modelo, capacidad y SN; resolución en portátiles; batería si se detecta, con carga, salud, capacidad y datos eléctricos disponibles.
+Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La ventana se marca permanentemente como **DEMO · DATOS FICTICIOS**.
 
-Las claves iguales se muestran una vez. Si difieren, las dos aparecen resaltadas. La ausencia de una clave se indica como NO DISPONIBLE. Windows sin activar también se resalta.
+- **Esc**: salir.
+- **F11**: alternar entre pantalla completa y ventana.
+- Espera a **LECTURA FINALIZADA** antes de fotografiar; si alguna consulta falla se muestra **LECTURA CON INCIDENCIAS**. Estos avisos se refieren a la lectura, no certifican que el equipo haya superado calidad.
 
-## Límites
+## Generar el EXE
 
-La clave del Registro (`BackupProductKeyDefault`) puede ser genérica o anterior. El canal y la activación pertenecen a la licencia instalada en Windows, no validan por separado las claves almacenadas. Los datos dependen de lo que suministren Windows y el firmware. Los mA son estimaciones derivadas de potencia y voltaje.
+En un equipo **Windows x64**, haz doble clic en:
 
-Con muchos dispositivos o líneas largas, el tamaño de letra se reduce. La sintaxis de la interfaz y las seis consultas se ha comprobado con un analizador de PowerShell; el funcionamiento visual y las consultas de hardware necesitan validación en Windows real.
+```text
+Engine/compilar.cmd
+```
+
+Crea el entorno si falta, instala PyInstaller, compila y genera:
+
+```text
+Engine/dist/portable/SegundaAuditoria/SegundaAuditoria.exe
+Engine/dist/portable/SegundaAuditoria_USB.zip
+```
+
+Copia la **carpeta completa `SegundaAuditoria`**, incluido `_internal`, al USB. Los PCs auditados **no necesitan Python ni instalación**. Esta modalidad prioriza el arranque rápido.
+
+Si prefieres un único archivo, ejecuta desde CMD:
+
+```bat
+Engine\compilar.cmd --onefile
+```
+
+El resultado estará en `Engine/dist/archivo_unico/SegundaAuditoria.exe`. Este formato se descomprime al arrancar y puede iniciar más despacio. Cada modalidad tiene su propio ZIP. El registro de compilación queda en `Engine/compilacion.log`; `build-info.json` registra las versiones de Python y dependencias usadas. El EXE se genera en Windows: este repositorio contiene el código y el generador, no un binario precompilado.
+
+## Pantalla y datos
+
+- **Equipo**: marca, modelo y SN suministrados por la BIOS.
+- **Windows**: edición, canal y activación instalada en una línea. Clave del Registro y clave OEM: una sola línea si son iguales; ambas resaltadas cuando difieren. Claves ausentes: `NO DISPONIBLE`.
+- **RAM**: total y módulos numerados, tipo, velocidad y fabricante/modelo, una línea por módulo.
+- **Discos**: numerados con tipo, modelo, capacidad y SN. Aparecen primero los datos básicos y después se completa la clasificación SSD/HDD cuando está disponible.
+- **Pantalla**: sólo si Windows identifica el equipo como portátil; resolución actual de cada monitor conectado.
+- **Batería**: sólo cuando se detecta; carga, cargador, salud, capacidades, voltaje, potencia, mA estimados y ciclos cuando el firmware informa de ellos.
+
+Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes, **sin lanzar PowerShell**. Una consulta lenta no bloquea la interfaz. Hay un límite visual de 25 segundos; un proveedor bloqueado no impide cerrar la aplicación. La lectura corresponde a una instantánea: vuelve a abrir la app para reflejar cambios de hardware o cargador.
+
+La distribución de tarjetas cambia automáticamente para obtener el mayor tamaño de letra que permita mostrar todas las líneas sin partirlas. RAM y discos aprovechan el ancho completo. La batería y pantalla se colocan junto al equipo cuando hay espacio, y la licencia puede ocupar una tarjeta de ancho completo. Con más dispositivos o números de serie largos, la letra se reduce.
+
+## Estructura
+
+| Ruta | Contenido |
+| --- | --- |
+| `main.py` | Entrada de la aplicación |
+| `auditoria/` | Interfaz PySide6, reglas y detección Windows |
+| `Engine/` | Preparación del entorno y compilación del EXE |
+| `Scripts/sn.cmd`, `Scripts/sn.ps1` | Versión PowerShell anterior, conservada sin cambios |
+| `tests/` | Pruebas de comparación de licencias, formatos, errores y ajuste visual |
+
+La versión PowerShell se sigue ejecutando desde `Scripts/sn.cmd`, con `sn.ps1` en esa misma carpeta.
+
+## Validación y límites
+
+Las claves del Registro (`BackupProductKeyDefault`) pueden ser genéricas o anteriores. El canal y la activación pertenecen a la **licencia instalada** y no validan por separado la clave OEM o la del Registro. No se instala ni se modifica ninguna clave. Un valor desconocido no se sustituye por un PASS.
+
+Los datos dependen de Windows y del firmware. No se deduce SSD/HDD sólo a partir de SCSI o de un tamaño. Las capacidades de batería se muestran en mWh sólo cuando no son unidades relativas. Los mA se estiman a partir de potencia y voltaje. En equipos con varias baterías, los detalles de telemetría se mantienen separados si no existe una identidad inequívoca.
+
+Los errores de aplicación se registran en `SegundaAuditoria.log`, junto al EXE (o en la carpeta temporal si no se puede escribir allí). No se vuelcan claves ni inventarios en los registros. La UI y los formatos se prueban con datos ficticios; la detección real, velocidad y compilación deben validarse en Windows. No se ha generado ni probado un EXE Windows desde Linux.
+
+### Pruebas de desarrollo
+
+```bat
+Engine\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Prueba visual sin hardware real:
+
+```bat
+Engine\.venv\Scripts\python.exe main.py --demo --portatil
+```
+
+PySide6-Essentials usa módulos de Qt distribuidos bajo LGPL/GPL/comercial: conserva las bibliotecas y avisos de licencia incluidos al distribuir el paquete.

@@ -1,0 +1,173 @@
+"""Datos y reglas de presentación. No importa Windows ni la interfaz."""
+from dataclasses import dataclass, field
+import re
+from typing import Any
+
+ND = 'NO DISPONIBLE'
+
+
+def clean(value: Any, default: str = ND) -> str:
+    if value is None:
+        return default
+    return ' '.join(str(value).replace('\x00', '').split()) or default
+
+
+def number(value: Any) -> float | None:
+    try:
+        result = float(value)
+        return result if 0 <= result < 2**31 - 1 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def fmt(value: float, decimals: int = 1) -> str:
+    return f'{value:.{decimals}f}'.rstrip('0').rstrip('.') if decimals else f'{value:.0f}'
+
+
+@dataclass(frozen=True)
+class Row:
+    label: str
+    value: str
+    icon: str = 'info'
+    tone: str = 'normal'
+
+    @property
+    def text(self) -> str:
+        return f'{self.label}: {self.value}' if self.label else self.value
+
+
+@dataclass
+class Section:
+    key: str
+    title: str
+    rows: list[Row] = field(default_factory=list)
+    status: str = 'ready'  # ready, loading, error, hidden
+
+
+def normalize_key(value: Any) -> str | None:
+    key = re.sub(r'\s', '', str(value or '')).upper()
+    return key if re.fullmatch(r'[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}', key) else None
+
+
+def key_rows(registry: Any, firmware: Any, oem_description: Any = None) -> list[Row]:
+    reg, oem = normalize_key(registry), normalize_key(firmware)
+    if reg and oem and reg == oem:
+        return [Row('CLAVE REGISTRO = OEM', reg, 'key', 'good')]
+    different = bool(reg and oem)
+    rows = [Row('CLAVES', 'DISTINTAS', 'warning', 'warning')] if different else []
+    tone = 'warning' if different else 'normal'
+    rows += [Row('CLAVE REGISTRO', reg or ND, 'key', tone),
+             Row('CLAVE OEM', oem or ND, 'key', tone)]
+    if oem and oem_description:
+        rows.append(Row('OEM', clean(oem_description), 'key'))
+    return rows
+
+
+STATES = {0: 'SIN LICENCIA', 1: 'ACTIVADO', 2: 'EN GRACIA', 3: 'EN GRACIA',
+          4: 'NO ORIGINAL', 5: 'SIN ACTIVAR', 6: 'EN GRACIA'}
+
+
+def license_rows(edition: Any, products: list[dict], registry: Any,
+                 firmware: Any, description: Any = None) -> list[Row]:
+    edition = re.sub(r'^Microsoft\s+', '', clean(edition))
+    edition = re.sub(r'^Windows\s+', '', edition)
+    products = sorted(products, key=lambda p: (p.get('LicenseStatus') != 1, str(p.get('Name'))))
+    rows = []
+    for i, product in enumerate(products, 1):
+        channel = clean(product.get('ProductKeyChannel'), '')
+        if not channel:
+            match = re.search(r',\s*(.*?)\s+channel', clean(product.get('Description'), ''), re.I)
+            channel = match[1] if match else 'TIPO N/D'
+        state = STATES.get(product.get('LicenseStatus'), 'ESTADO N/D')
+        # Multiple installed licensing records stay separate; never claim their state is the OEM state.
+        label = 'WINDOWS' if len(products) == 1 else f'WINDOWS {i}'
+        product_name = edition if len(products) == 1 else clean(product.get('Name'), edition)
+        rows.append(Row(label, f'{product_name} | {channel} | {state}', 'windows',
+                        'good' if state == 'ACTIVADO' else 'warning'))
+    if not rows:
+        rows.append(Row('WINDOWS', f'{edition} | LICENCIA N/D', 'windows', 'warning'))
+    rows.extend(key_rows(registry, firmware, description))
+    return rows
+
+
+RAM_TYPES = {20: 'DDR', 21: 'DDR2', 24: 'DDR3', 26: 'DDR4', 27: 'LPDDR',
+             28: 'LPDDR2', 29: 'LPDDR3', 30: 'LPDDR4', 34: 'DDR5', 35: 'LPDDR5'}
+
+
+def ram_rows(modules: list[dict], fallback_total: Any = None) -> list[Row]:
+    total = sum(int(m.get('Capacity') or 0) for m in modules)
+    if not total:
+        total = int(fallback_total or 0)
+    rows = [Row('RAM TOTAL', f'{fmt(total / 2**30)} GB' if total else ND, 'ram')]
+    for i, m in enumerate(modules, 1):
+        capacity = int(m.get('Capacity') or 0)
+        speed = m.get('ConfiguredClockSpeed') or m.get('Speed')
+        fields = [f'{fmt(capacity / 2**30)} GB' if capacity else ND,
+                  RAM_TYPES.get(m.get('SMBIOSMemoryType'), 'TIPO N/D'),
+                  f'{speed} MHz' if speed else 'VELOCIDAD N/D']
+        identity = ' '.join(clean(m.get(k), '') for k in ('Manufacturer', 'PartNumber')).strip()
+        if identity:
+            fields.append(identity)
+        rows.append(Row(f'RAM {i}', ' | '.join(fields), 'ram'))
+    return rows
+
+
+def match_disk(disk: dict, physical: list[dict]) -> dict:
+    serial = clean(disk.get('SerialNumber'), '').casefold()
+    matches = [p for p in physical if serial and clean(p.get('SerialNumber'), '').casefold() == serial]
+    if len(matches) == 1:
+        return matches[0]
+    matches = [p for p in physical if str(p.get('DeviceId')) == str(disk.get('Index'))
+               and clean(p.get('FriendlyName'), '').casefold() == clean(disk.get('Model'), '').casefold()]
+    return matches[0] if len(matches) == 1 else {}
+
+
+def disk_rows(disks: list[dict], physical: list[dict]) -> list[Row]:
+    rows = []
+    for i, d in enumerate(sorted(disks, key=lambda x: int(x.get('Index') or 0)), 1):
+        media = str(match_disk(d, physical).get('MediaType', '')).upper()
+        kind = {'3': 'HDD', 'HDD': 'HDD', '4': 'SSD', 'SSD': 'SSD', '5': 'SCM', 'SCM': 'SCM'}.get(media)
+        # Only trust an explicit SSD/NVMe model string as fallback; don't guess all SCSI devices are SSD.
+        if not kind:
+            name = clean(d.get('Model'), '').upper()
+            kind = 'SSD' if re.search(r'\b(SSD|NVME)\b', name) else 'TIPO N/D'
+        capacity = int(d.get('Size') or 0)
+        size = f'{capacity / 1e9:.0f} GB' if capacity else ND
+        rows.append(Row(f'DISCO {i}', f'{kind} | {clean(d.get("Model"))} | {size} | SN: {clean(d.get("SerialNumber"))}', 'disk'))
+    return rows or [Row('DISCOS', ND, 'disk', 'warning')]
+
+
+def is_portable(pc: dict, chassis: list[dict]) -> bool:
+    return pc.get('PCSystemType') == 2 or any(
+        kind in {8, 9, 10, 11, 14, 30, 31, 32}
+        for c in chassis for kind in (c.get('ChassisTypes') or []))
+
+
+def battery_detail(status: dict, static: dict, full: dict, cycles: dict, index: int) -> list[Row]:
+    prefix = f'BAT {index}'
+    state = 'Cargando' if status.get('Charging') else 'Descargando' if status.get('Discharging') else 'En reposo'
+    power = 'Con cargador' if status.get('PowerOnline') else 'Sin cargador'
+    design, maximum = number(static.get('DesignedCapacity')), number(full.get('FullChargedCapacity'))
+    health = f'Salud: {fmt(100 * maximum / design)} %' if design and maximum else 'Salud: N/D'
+    rows = [Row(f'{prefix} ESTADO', f'{state} | {power} | {health}', 'battery')]
+    absolute = static.get('Capabilities') is not None and not (int(static.get('Capabilities') or 0) & 0x40000000)
+    remaining, voltage = number(status.get('RemainingCapacity')), number(status.get('Voltage'))
+    if absolute:
+        parts = [f'{label}: {fmt(value, 0) if value is not None else "N/D"}' for label, value in
+                 [('Actual', remaining), ('Máx', maximum), ('Diseño', design)]]
+        rows.append(Row(f'{prefix} CAPACIDAD', ' | '.join(parts) + ' mWh', 'battery'))
+    parts = []
+    if voltage:
+        parts.append(f'{fmt(voltage / 1000, 2)} V')
+    rate = number(status.get('ChargeRate') if status.get('Charging') else
+                  status.get('DischargeRate') if status.get('Discharging') else None)
+    if absolute and rate:
+        parts.append(f'{fmt(rate / 1000, 2)} W')
+        if voltage:
+            parts.append(f'{fmt(1000 * rate / voltage, 0)} mA aprox.')
+    cycle_count = cycles.get('CycleCount')
+    if cycle_count is not None:
+        parts.append(f'Ciclos: {cycle_count}')
+    if parts:
+        rows.append(Row(f'{prefix} DATOS', ' | '.join(parts), 'battery'))
+    return rows

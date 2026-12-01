@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+*.log
+Engine/.venv/
+Engine/build/
+Engine/dist/
+*.spec
+.pytest_cache/
+.vscode/

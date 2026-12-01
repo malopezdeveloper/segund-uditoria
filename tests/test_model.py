@@ -1,0 +1,95 @@
+import unittest
+from auditoria.model import (key_rows, license_rows, ram_rows, disk_rows, match_disk,
+                             is_portable, battery_detail, normalize_key)
+
+A = 'ABCDE-12345-FGHIJ-67890-KLMNO'
+B = 'PQRST-12345-UVWXY-67890-ZABCD'
+
+class LicenseTests(unittest.TestCase):
+    def test_equal_keys_one_complete_line(self):
+        rows = key_rows('  '+A.lower()+' ', A)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].value, A)
+        self.assertIn('REGISTRO = OEM', rows[0].label)
+
+    def test_different_keys_both_highlighted(self):
+        rows = key_rows(A, B)
+        self.assertEqual([r.value for r in rows], ['DISTINTAS', A, B])
+        self.assertTrue(all(r.tone == 'warning' for r in rows))
+
+    def test_missing_keys_not_reported_equal_or_different(self):
+        for reg, oem in [(None,None), (A,None), (None,B)]:
+            rows = key_rows(reg,oem)
+            self.assertEqual(len(rows),2)
+            self.assertFalse(any(r.tone == 'warning' for r in rows))
+            self.assertIn('NO DISPONIBLE', [r.value for r in rows])
+
+    def test_invalid_key_not_present(self):
+        self.assertIsNone(normalize_key('not a key'))
+        self.assertEqual(len(key_rows('not a key',B)),2)
+
+    def test_activation_belongs_only_to_installed_windows(self):
+        rows = license_rows('Microsoft Windows 11 Pro', [{'LicenseStatus':5,
+            'Description':'Windows(R) Operating System, RETAIL channel'}], A,B)
+        self.assertEqual(rows[0].value,'11 Pro | RETAIL | SIN ACTIVAR')
+        self.assertEqual(rows[0].tone,'warning')
+        self.assertNotIn('SIN ACTIVAR',rows[-1].value)
+
+    def test_multiple_records_preserved(self):
+        products=[{'LicenseStatus':0,'Name':'Pro','Description':'OS, RETAIL channel'},
+                  {'LicenseStatus':1,'Name':'Home','Description':'OS, OEM_DM channel'}]
+        rows=license_rows('Windows 11 Home',products,None,None)
+        self.assertIn('Home | OEM_DM | ACTIVADO',rows[0].value)
+        self.assertIn('Pro | RETAIL | SIN LICENCIA',rows[1].value)
+
+class HardwareTests(unittest.TestCase):
+    def test_ram_null_part_number_safe(self):
+        rows=ram_rows([{'Capacity':8*2**30,'SMBIOSMemoryType':26,
+                        'ConfiguredClockSpeed':2400,'PartNumber':None}])
+        self.assertEqual(rows[0].value,'8 GB')
+        self.assertEqual(rows[1].label,'RAM 1')
+        self.assertEqual(rows[1].value,'8 GB | DDR4 | 2400 MHz')
+
+    def test_media_numeric_and_string(self):
+        disk={'Model':'Disk','SerialNumber':'ABC','Size':256e9,'Index':0}
+        for media in (4,'4','SSD'):
+            row=disk_rows([disk],[{'SerialNumber':'ABC','MediaType':media}])[0]
+            self.assertEqual(row.value,'SSD | Disk | 256 GB | SN: ABC')
+
+    def test_duplicate_serial_does_not_assign_ambiguous_type(self):
+        disk={'SerialNumber':'same','Model':'Generic disk','Index':0}
+        physical=[{'SerialNumber':'same','MediaType':3},{'SerialNumber':'same','MediaType':4}]
+        self.assertEqual(match_disk(disk,physical),{})
+        self.assertTrue(disk_rows([disk],physical)[0].value.startswith('TIPO N/D'))
+
+    def test_disk_order(self):
+        rows=disk_rows([{'Index':5,'Model':'B'},{'Index':1,'Model':'A'}],[])
+        self.assertEqual(rows[0].label,'DISCO 1')
+        self.assertIn(' | A | ',rows[0].value)
+
+    def test_portable_by_chassis_or_system(self):
+        self.assertFalse(is_portable({'PCSystemType':1},[{'ChassisTypes':(3,)}]))
+        self.assertTrue(is_portable({'PCSystemType':2},[]))
+        self.assertTrue(is_portable({},[{'ChassisTypes':(10,)}]))
+
+    def test_current_from_power_voltage(self):
+        rows=battery_detail({'Charging':True,'PowerOnline':True,'Voltage':12000,
+                             'ChargeRate':18000,'RemainingCapacity':10000},
+                            {'DesignedCapacity':54000,'Capabilities':0},
+                            {'FullChargedCapacity':48000},{'CycleCount':0},1)
+        self.assertIn('Salud: 88.9 %',rows[0].value)
+        self.assertIn('1500 mA aprox.',rows[-1].value)
+        self.assertIn('Ciclos: 0',rows[-1].value)
+
+    def test_relative_units_not_mwh_or_ma(self):
+        rows=battery_detail({'Charging':True,'ChargeRate':18000,'Voltage':12000},
+                            {'Capabilities':0x40000000,'DesignedCapacity':100},
+                            {'FullChargedCapacity':90},{},1)
+        text=' '.join(r.text for r in rows)
+        self.assertNotIn('mWh',text)
+        self.assertNotIn('mA',text)
+        self.assertIn('90 %',text)
+
+    def test_unknown_battery_sentinels_not_converted(self):
+        rows=battery_detail({'Charging':True,'ChargeRate':0xFFFFFFFF,'Voltage':0xFFFFFFFF},{},{},{},1)
+        self.assertEqual(len(rows),1)

@@ -1,0 +1,69 @@
+"""Genera el EXE Windows y deja un registro de la compilación en Engine."""
+from pathlib import Path
+import argparse
+from datetime import datetime
+import importlib.metadata
+import json
+import os
+import platform
+import subprocess
+import sys
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / 'Engine'
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Generar SegundaAuditoria.exe en Windows.')
+    parser.add_argument('--onefile', action='store_true', help='Un solo EXE; puede tardar más al iniciar.')
+    args = parser.parse_args()
+    if os.name != 'nt':
+        parser.error('El EXE debe generarse en Windows. Ejecuta Engine/compilar.cmd allí.')
+    if platform.machine().lower() not in {'amd64', 'x86_64'}:
+        parser.error('La compilación preparada requiere Windows x64 y Python x64.')
+    destination = ENGINE / 'dist' / ('archivo_unico' if args.onefile else 'portable')
+    work = ENGINE / 'build' / ('onefile' if args.onefile else 'onedir')
+    work.mkdir(parents=True, exist_ok=True)
+    command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--noupx',
+               '--onefile' if args.onefile else '--onedir', '--windowed', '--name', 'SegundaAuditoria',
+               '--distpath', str(destination), '--workpath', str(work), '--specpath', str(work),
+               '--paths', str(ROOT), '--hidden-import', 'win32timezone',
+               '--hidden-import', 'win32com.client', '--hidden-import', 'pythoncom',
+               '--hidden-import', 'pywintypes', str(ROOT / 'main.py')]
+    log_path = ENGINE / 'compilacion.log'
+    with log_path.open('w', encoding='utf-8') as log:
+        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   text=True, encoding='utf-8', errors='replace')
+        for line in process.stdout:
+            print(line, end='')
+            log.write(line)
+        code = process.wait()
+    if code:
+        print(f'Falló la compilación. Consulta {log_path}', file=sys.stderr)
+        return code
+    exe = destination / ('SegundaAuditoria.exe' if args.onefile else 'SegundaAuditoria/SegundaAuditoria.exe')
+    if not exe.is_file():
+        print('PyInstaller terminó sin generar el EXE esperado.', file=sys.stderr)
+        return 1
+    versions = {name: importlib.metadata.version(name) for name in
+                ('PyInstaller', 'PySide6-Essentials', 'pywin32')}
+    info = {'fecha': datetime.now().isoformat(timespec='seconds'), 'python': sys.version,
+            'platform': platform.platform(), 'dependencias': versions, 'onefile': args.onefile}
+    info_path = destination / 'build-info.json'
+    info_path.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
+    archive = destination / 'SegundaAuditoria_USB.zip'
+    with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as output:
+        if args.onefile:
+            output.write(exe, exe.name)
+        else:
+            for path in sorted(exe.parent.rglob('*')):
+                if path.is_file():
+                    output.write(path, path.relative_to(destination))
+        output.write(info_path, 'build-info.json')
+    print(f'\nEXE generado: {exe}\nPaquete para USB: {archive}')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
