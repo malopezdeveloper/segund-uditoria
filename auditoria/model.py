@@ -213,12 +213,18 @@ def is_portable(pc: dict, chassis: list[dict]) -> bool:
         for c in chassis for kind in (c.get('ChassisTypes') or []))
 
 
+def battery_health(design_capacity: Any, full_capacity: Any) -> str:
+    """Ratio entre capacidades de la misma batería, independiente de su carga actual."""
+    design, maximum = number(design_capacity), number(full_capacity)
+    return f'{fmt(100 * maximum / design)} %' if design and maximum else 'N/D'
+
+
 def battery_detail(status: dict, static: dict, full: dict, cycles: dict, index: int) -> list[Row]:
     prefix = f'BAT {index}'
     state = 'Cargando' if status.get('Charging') else 'Descargando' if status.get('Discharging') else 'En reposo'
     power = 'Con cargador' if status.get('PowerOnline') else 'Sin cargador'
     design, maximum = number(static.get('DesignedCapacity')), number(full.get('FullChargedCapacity'))
-    health = f'Salud: {fmt(100 * maximum / design)} %' if design and maximum else 'Salud: N/D'
+    health = 'Salud estimada: ' + battery_health(design, maximum)
     rows = [Row(f'{prefix} ESTADO', f'{state} | {power} | {health}', 'battery')]
     absolute = static.get('Capabilities') is not None and not (int(static.get('Capabilities') or 0) & 0x40000000)
     remaining, voltage = number(status.get('RemainingCapacity')), number(status.get('Voltage'))

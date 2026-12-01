@@ -37,7 +37,7 @@ class Block:
 class AuditWindow(QWidget):
     def __init__(self, demo=None):
         super().__init__()
-        self.setWindowTitle('Segunda Auditoría')
+        self.setWindowTitle('Características del equipo')
         self.setMinimumSize(640, 480)
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.snapshot_time = datetime.now().strftime('%d/%m/%Y · %H:%M:%S')
@@ -195,7 +195,7 @@ class AuditWindow(QWidget):
         p.setFont(font(title_size))
         p.setPen(INK)
         p.drawText(QRectF(margin, 8, self.width() * 0.65, 36),
-                   Qt.AlignmentFlag.AlignVCenter, 'SEGUNDA AUDITORÍA')
+                   Qt.AlignmentFlag.AlignVCenter, 'CARACTERÍSTICAS DEL EQUIPO')
         p.setFont(font(12, False))
         p.setPen(MUTED)
         p.drawText(QRectF(margin, 39, self.width() * 0.65, 22),

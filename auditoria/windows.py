@@ -9,7 +9,7 @@ import logging
 import re
 import sys
 from .model import (ND, Row, Section, clean, ram_rows, disk_rows, license_rows,
-                    is_portable, battery_detail)
+                    is_portable, battery_detail, battery_health)
 
 log = logging.getLogger(__name__)
 
@@ -178,6 +178,17 @@ def batteries(wmi: Wmi) -> list[Section]:
             name = status.get('InstanceName')
             rows += battery_detail(status, match_instance(statics, name), match_instance(fulls, name),
                                    match_instance(cycles, name), i)
+        else:
+            # Health doesn't require the current charge/discharge telemetry.
+            designs = [r for r in statics if identity(r.get('InstanceName')) in ids]
+            maxima = [r for r in fulls if identity(r.get('InstanceName')) in ids]
+            if not designs and not maxima and len(raw) == len(statics) == len(fulls) == 1:
+                if statics[0].get('InstanceName') and statics[0].get('InstanceName') == fulls[0].get('InstanceName'):
+                    designs, maxima = statics, fulls
+            health = 'N/D'
+            if len(designs) == len(maxima) == 1 and designs[0].get('InstanceName') == maxima[0].get('InstanceName'):
+                health = battery_health(designs[0].get('DesignedCapacity'), maxima[0].get('FullChargedCapacity'))
+            rows.append(Row(f'BAT {i} SALUD ESTIMADA', health, 'battery'))
     # Never join charge percentages to the wrong physical battery just by list order.
     unmatched = [(j, st) for j, st in enumerate(statuses) if j not in used]
     if unmatched:

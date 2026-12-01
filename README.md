@@ -1,4 +1,4 @@
-# Segunda Auditoría · Python
+# Características del equipo · Python
 
 Aplicación Windows para fotografiar la información del equipo durante la auditoría de salida, antes de calidad. Pantalla completa, iconos vectoriales, texto grande en negrita y una línea por concepto o dispositivo. No cambia la configuración ni instala licencias.
 
@@ -51,7 +51,7 @@ El resultado estará en `Engine/dist/archivo_unico/SegundaAuditoria.exe`. Este f
 - **RAM**: total y módulos numerados, tipo, velocidad y fabricante/modelo, una línea por módulo.
 - **Discos**: numerados con tipo, modelo, capacidad y SN. Aparecen primero los datos básicos y después se completa la clasificación SSD/HDD cuando está disponible.
 - **Pantalla**: sólo si Windows identifica el equipo como portátil; resolución actual de cada monitor conectado.
-- **Batería**: sólo cuando se detecta; carga, cargador, salud, capacidades, voltaje, potencia, mA estimados y ciclos cuando el firmware informa de ellos.
+- **Batería**: sólo cuando se detecta; carga, cargador, salud estimada, capacidades, voltaje, potencia, mA estimados y ciclos cuando el firmware informa de ellos.
 
 ### Selección de claves para la foto
 
@@ -91,6 +91,8 @@ La versión PowerShell se sigue ejecutando desde `Scripts/sn.cmd`, con `sn.ps1` 
 Las claves del Registro (`BackupProductKeyDefault`) pueden ser genéricas o anteriores. El canal y la activación pertenecen a la **licencia instalada** y no validan por separado la clave OEM o la del Registro. No se instala ni se modifica ninguna clave. Un valor desconocido no se sustituye por un PASS.
 
 Una coincidencia de cinco caracteres no prueba que la clave almacenada haya originado la activación. Windows puede mostrar una clave genérica aunque la activación use una licencia digital o la OEM.
+
+**Salud estimada** = capacidad máxima de carga actual ÷ capacidad de diseño × 100. No usa el porcentaje de carga ni la capacidad restante. Sólo aparece si se detecta batería; si faltan capacidades fiables se muestra `N/D`. Se intenta obtener incluso si no está disponible la telemetría de carga/descarga.
 
 Los datos dependen de Windows y del firmware. No se deduce SSD/HDD sólo a partir de SCSI o de un tamaño. Las capacidades de batería se muestran en mWh sólo cuando no son unidades relativas. Los mA se estiman a partir de potencia y voltaje. En equipos con varias baterías, los detalles de telemetría se mantienen separados si no existe una identidad inequívoca.
 

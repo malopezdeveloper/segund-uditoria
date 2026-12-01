@@ -76,3 +76,26 @@ class CollectorTests(unittest.TestCase):
         rows = batteries(Provider())[0].rows
         self.assertFalse(any(r.label == 'BAT 1 ESTADO' for r in rows))
         self.assertTrue(any(r.label == 'TELEMETRÍA 1 ESTADO' for r in rows))
+
+    def test_health_available_without_current_status(self):
+        class Provider:
+            def query(self, q):
+                return [{'EstimatedChargeRemaining': 20}]
+            def optional(self, q, namespace):
+                if 'FROM BatteryStaticData' in q:
+                    return [{'InstanceName': 'BAT', 'DesignedCapacity': 60000}]
+                if 'FROM BatteryFullChargedCapacity' in q:
+                    return [{'InstanceName': 'BAT', 'FullChargedCapacity': 48000}]
+                return []
+        rows = batteries(Provider())[0].rows
+        self.assertIn('80 %', next(r.value for r in rows if r.label == 'BAT 1 SALUD ESTIMADA'))
+        self.assertIn('Carga: 20 %', rows[0].value)
+
+    def test_missing_capacities_do_not_invent_health(self):
+        class Provider:
+            def query(self, q):
+                return [{'EstimatedChargeRemaining': 100}]
+            def optional(self, *args):
+                return []
+        rows = batteries(Provider())[0].rows
+        self.assertEqual(next(r.value for r in rows if r.label == 'BAT 1 SALUD ESTIMADA'), 'N/D')

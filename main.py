@@ -23,7 +23,7 @@ def configure_logging():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description='Segunda Auditoría: consulta local para foto de salida.')
+    parser = argparse.ArgumentParser(description='Características del equipo: consulta local para foto de salida.')
     parser.add_argument('--demo', action='store_true', help='Vista con datos ficticios; no audita el equipo.')
     parser.add_argument('--portatil', action='store_true', help='Añadir batería y pantalla en la demostración.')
     parser.add_argument('--screenshot', type=Path, help='Guardar previsualización (sólo junto con --demo).')
@@ -38,10 +38,10 @@ def main(argv=None):
     from PySide6.QtWidgets import QApplication, QMessageBox
     from auditoria.ui import AuditWindow
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    app.setApplicationName('Segunda Auditoría')
+    app.setApplicationName('Características del equipo')
     app.setOrganizationName('Pulsia')
     if sys.platform != 'win32' and not args.demo:
-        QMessageBox.information(None, 'Segunda Auditoría',
+        QMessageBox.information(None, 'Características del equipo',
                                 'La lectura de hardware requiere Windows. Usa --demo para previsualizar.')
         return 1
     from auditoria.demo import sections
@@ -61,7 +61,7 @@ def main(argv=None):
         window.showFullScreen()
     def exception_hook(exc_type, exc_value, traceback):
         logging.getLogger(__name__).error('Error de aplicación', exc_info=(exc_type, exc_value, traceback))
-        QMessageBox.critical(window, 'Segunda Auditoría', 'Se ha producido un error. Consulta SegundaAuditoria.log.')
+        QMessageBox.critical(window, 'Características del equipo', 'Se ha producido un error. Consulta SegundaAuditoria.log.')
     sys.excepthook = exception_hook
     return app.exec()
 

@@ -55,6 +55,7 @@ class LayoutTests(unittest.TestCase):
         w=AuditWindow(sections(True))
         w.resize(1366,768);w.show();self.app.processEvents()
         image=w.grab().toImage()
+        self.assertEqual(w.windowTitle(), 'Características del equipo')
         self.assertEqual(image.width(),1366)
         self.assertGreater(w.last_font_size,20)
         self.assertNotEqual(image.pixelColor(5,5),image.pixelColor(25,100))

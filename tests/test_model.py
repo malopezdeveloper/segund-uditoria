@@ -77,7 +77,7 @@ class HardwareTests(unittest.TestCase):
                              'ChargeRate':18000,'RemainingCapacity':10000},
                             {'DesignedCapacity':54000,'Capabilities':0},
                             {'FullChargedCapacity':48000},{'CycleCount':0},1)
-        self.assertIn('Salud: 88.9 %',rows[0].value)
+        self.assertIn('Salud estimada: 88.9 %',rows[0].value)
         self.assertIn('1500 mA aprox.',rows[-1].value)
         self.assertIn('Ciclos: 0',rows[-1].value)
 
@@ -93,3 +93,10 @@ class HardwareTests(unittest.TestCase):
     def test_unknown_battery_sentinels_not_converted(self):
         rows=battery_detail({'Charging':True,'ChargeRate':0xFFFFFFFF,'Voltage':0xFFFFFFFF},{},{},{},1)
         self.assertEqual(len(rows),1)
+
+    def test_health_independent_of_current_charge(self):
+        for remaining in (0, 10000, 48000):
+            rows = battery_detail({'RemainingCapacity': remaining},
+                                  {'DesignedCapacity': 60000, 'Capabilities': 0},
+                                  {'FullChargedCapacity': 48000}, {}, 1)
+            self.assertIn('Salud estimada: 80 %', rows[0].value)
