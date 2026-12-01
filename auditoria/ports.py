@@ -19,6 +19,15 @@ PORT_LABELS = {'Audio': 'Audio (jack)', 'RJ45': 'RJ-45 (LAN)'}
 MAX_PER_TYPE = 32
 
 
+def default_usb_counts(counts):
+    """Los USB sin formato conocido se proponen como USB-A, editables."""
+    result=dict(counts)
+    unknown=result.pop('USB (tipo N/D)',0)
+    if unknown:
+        result['USB-A']=min(MAX_PER_TYPE,result.get('USB-A',0)+unknown)
+    return result
+
+
 def clean_port_name(value):
     return ' '.join(str(value).replace('\x00', '').split())[:40].strip()
 
@@ -99,7 +108,7 @@ class PortChecklist:
         # A late driver response must never undo a technician's edit or completed test.
         if self.reviewed or self.checks_edited:
             return False
-        self.configure(proposal.get('counts', {}), manual=False)
+        self.configure(default_usb_counts(proposal.get('counts', {})), manual=False)
         return True
 
     @property

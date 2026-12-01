@@ -57,6 +57,11 @@ class ProposalTests(unittest.TestCase):
         self.assertEqual(connector_kind(connector('Rear USB 1',16)),'USB (tipo N/D)')
         self.assertEqual(connector_kind(connector('USB Type C',16)),'USB-C')
 
+    def test_unknown_usb_defaults_to_type_a_after_deduplication(self):
+        records=[connector('USB-A rear',16),connector('USB rear 2',16)]
+        counts=self.propose(records,[usb('ROOT',1),usb('ROOT',2)])['counts']
+        self.assertEqual(counts,{'USB-A':2})
+
     def test_two_usb_sources_do_not_double_total(self):
         records=[connector('USB-A 1',16),connector('USB-A 2',16),connector('USB-C 1',16)]
         ports=[usb('R',1),usb('R',2),usb('R',3,type_c=True)]
@@ -145,3 +150,11 @@ class EditableProposalTests(unittest.TestCase):
         state.toggle(Port('HDMI',1));state.configure({})
         state.configure({'HDMI':1})
         self.assertTrue(state.checked(Port('HDMI',1)))
+
+    def test_proposal_unknown_usb_merges_with_a_but_not_c(self):
+        state=PortChecklist()
+        state.apply_proposal({'counts':{'USB (tipo N/D)':2,'USB-A':1,'USB-C':1}})
+        self.assertEqual(state.counts['USB-A'],3)
+        self.assertEqual(state.counts['USB-C'],1)
+        self.assertEqual(state.counts['USB (tipo N/D)'],0)
+        self.assertEqual(len(state.confirmed),4)

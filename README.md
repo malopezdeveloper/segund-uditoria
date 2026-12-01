@@ -99,7 +99,7 @@ Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, co
 | --- | --- |
 | `Win32_PortConnector` | Conectores externos publicados por el firmware/SMBIOS, identificados por su referencia externa y tipo |
 | SetupAPI + IOCTL de hubs raíz USB | Puertos accesibles al usuario; relaciona puertos compañeros USB 2/3 y las conexiones que comparten un conector |
-| Propiedades USB Type-C | Se propone USB-C sólo cuando se informa de Type-C; los demás USB quedan como `USB (tipo N/D)` si no hay forma documentada |
+| Propiedades USB Type-C | Se propone USB-C sólo cuando se informa de Type-C; los USB sin formato identificado se proponen como `USB-A` por defecto y pueden corregirse en Configurar |
 | `MSFT_NetAdapter` | Interfaces Ethernet físicas PCI/ACPI; excluye virtuales, Wi-Fi y adaptadores USB externos; no supone RJ45 si sólo se conoce Ethernet |
 | `WmiMonitorConnectionParams` | Conexiones de vídeo comunicadas; no cuenta paneles internos ni un puerto distinto por cada monitor de una cadena MST |
 | `Win32_SerialPort` | Propone conectores serie para controladores PCI/ACPI; hay que comprobar que el conector está expuesto |
@@ -114,7 +114,7 @@ Una detección tardía **no sobrescribe** las cantidades que el técnico haya ap
 
 **Conexión a internet**, a la derecha del recuadro de puertos, lanza un ping a **8.8.8.8** al pulsarlo. El icono de red cableada se ilumina en verde sólo al recibir respuesta; queda en naranja si no responde o falla la consulta. La operación es asíncrona y puede repetirse. El indicador se conserva en modo foto. Comprueba conectividad ICMP con esa dirección; no comprueba DNS ni navegación web y un bloqueo de ICMP puede impedir la respuesta aunque exista acceso a Internet.
 
-El botón con el símbolo de apagado está a la derecha del SN inferior. Pide confirmación antes de solicitar el apagado de Windows y no fuerza el cierre de aplicaciones. Se oculta en modo foto.
+El botón con el símbolo de apagado está a la derecha del SN inferior. Tiene relieve, textura y un halo rojo al pasar el ratón. Pide confirmación antes de solicitar el apagado de Windows y no fuerza el cierre de aplicaciones. Se oculta en modo foto.
 
 La lista envuelve conectores completos en varias líneas y forma parte del ajuste de tamaño de letra para la foto. **La propuesta no es un inventario físico garantizado ni una prueba automática:** el técnico confirma el esquema y el funcionamiento. La consulta nativa USB necesita validación en Windows real; los parsers, deduplicación, mezcla de fuentes e interfaz se comprueban con fixtures y pruebas gráficas sin hardware Windows.
 

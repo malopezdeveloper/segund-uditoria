@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent, QLinearGradient, QPainterPath
 from PySide6.QtWidgets import QWidget, QDialog, QMessageBox
 from .model import Row, Section
 from .collector import Collector, TITLES
@@ -67,6 +67,7 @@ class AuditWindow(QWidget):
         self.internet.changed.connect(lambda state:self.update())
         self.internet_rect = QRectF()
         self.shutdown_rect = QRectF()
+        self.shutdown_hover = False
         self.ports = PortChecklist()
         self.port_hit_rects = []
         self.port_config_rect = QRectF()
@@ -138,6 +139,8 @@ class AuditWindow(QWidget):
 
     def closeEvent(self, event):
         self.timer.stop()
+        self.blink_timer.stop()
+        self.internet.stop()
         self.editor_hide_timer.stop()
         self.label_editor.hide()
         # Collector threads are daemons: don't wait for an unresponsive WMI service.
@@ -166,8 +169,12 @@ class AuditWindow(QWidget):
             self.setCursor(Qt.CursorShape.BlankCursor)
             return
         point = event.position()
+        hover = self.shutdown_rect.contains(point)
+        if hover != self.shutdown_hover:
+            self.shutdown_hover = hover
+            self.update(self.shutdown_rect.adjusted(-9,-9,9,9).toAlignedRect())
         port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
-        if port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point):
+        if port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.schedule_editor_hide()
             self.editor_suppressed = False
@@ -186,6 +193,8 @@ class AuditWindow(QWidget):
         super().mouseMoveEvent(event)
 
     def leaveEvent(self, event):
+        self.shutdown_hover = False
+        self.update()
         self.schedule_editor_hide()
         super().leaveEvent(event)
 
@@ -231,10 +240,6 @@ class AuditWindow(QWidget):
         if answer==QMessageBox.StandardButton.Yes:
             try:shutdown_windows()
             except OSError as exc:QMessageBox.warning(self,'No se pudo apagar',str(exc))
-
-    def closeEvent(self,event):
-        self.internet.stop()
-        super().closeEvent(event)
 
     def resizeEvent(self, event):
         if hasattr(self, 'label_editor'):
@@ -299,6 +304,7 @@ class AuditWindow(QWidget):
         self.label_editor.cancel()
         self.photo_mode = bool(enabled)
         if self.photo_mode:
+            self.shutdown_hover = False
             self.blink_timer.stop()
         else:
             self.blink_timer.start()
@@ -618,9 +624,32 @@ class AuditWindow(QWidget):
         side=min(48,bottom.height()-6)
         self.shutdown_rect=QRectF(bottom.right()-side,bottom.center().y()-side/2,side,side)
         r=self.shutdown_rect
-        p.save();p.setBrush(QColor('#302230'));p.setPen(QPen(QColor('#74505b'),1))
+        p.save()
+        hover=self.shutdown_hover
+        # Sombra exterior y halo rojo por capas, sin imágenes ni recursos externos.
+        p.setPen(Qt.PenStyle.NoPen);p.setBrush(QColor(0,0,0,130))
+        p.drawRoundedRect(r.translated(0,3),9,9)
+        if hover:
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            for spread,alpha in ((7,20),(5,35),(3,65)):
+                p.setPen(QPen(QColor(255,45,65,alpha),3))
+                p.drawRoundedRect(r.adjusted(-spread,-spread,spread,spread),10,10)
+        gradient=QLinearGradient(r.topLeft(),r.bottomLeft())
+        gradient.setColorAt(0,QColor('#b33b4b') if hover else QColor('#526174'))
+        gradient.setColorAt(.48,QColor('#672332') if hover else QColor('#2b3545'))
+        gradient.setColorAt(1,QColor('#36121c') if hover else QColor('#141d2a'))
+        p.setBrush(gradient);p.setPen(QPen(QColor('#ff6174') if hover else QColor('#748499'),1))
         p.drawRoundedRect(r,8,8)
-        p.setPen(QPen(INK,2.6));p.setBrush(Qt.BrushStyle.NoBrush)
+        # Texture brossée discrète, découpée dans la surface du bouton.
+        p.save();clip=QPainterPath();clip.addRoundedRect(r.adjusted(1,1,-1,-1),7,7)
+        p.setClipPath(clip)
+        for offset in range(3,int(side)-2,3):
+            p.setPen(QPen(QColor(255,255,255,16 if offset%2 else 8),1))
+            p.drawLine(QPointF(r.left()+2,r.top()+offset),QPointF(r.right()-2,r.top()+offset-2))
+        p.restore()
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(QPen(QColor(255,255,255,60),1));p.drawRoundedRect(r.adjusted(2,2,-2,-2),6,6)
+        p.setPen(QPen(QColor('#fff2f3') if hover else INK,2.6))
         circle=r.adjusted(side*.24,side*.24,-side*.24,-side*.24)
         p.drawArc(circle,130*16,280*16)
         p.drawLine(QPointF(r.center().x(),r.top()+side*.18),QPointF(r.center().x(),r.center().y()))

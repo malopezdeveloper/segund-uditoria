@@ -2,7 +2,7 @@
 from collections import Counter
 import re
 from .usb_ports import usb_counts
-from .ports import MAX_PER_TYPE
+from .ports import MAX_PER_TYPE, default_usb_counts
 
 USB_FAMILY = {'USB (tipo N/D)', 'USB-A', 'USB-C', 'USB-C/Thunderbolt', 'USB-B', 'miniUSB', 'microUSB'}
 
@@ -95,7 +95,7 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports):
     if ethernet: sources.append('Controladores Ethernet físicos')
     if monitors: sources.append('Conexiones de vídeo comunicadas por el controlador')
     if serial: sources.append('Controladores serie físicos; revisar si el conector está expuesto')
-    return {'counts': {k: min(n, MAX_PER_TYPE) for k, n in counts.items() if n},
+    return {'counts': default_usb_counts({k: min(n, MAX_PER_TYPE) for k, n in counts.items() if n}),
             'sources': sources, 'notes': ['Revisar el recuento: los datos pueden ser incompletos.',
                 'Vídeo puede usar USB-C o una base; eliminar duplicados físicos.',
                 'No se cuenta un controlador de audio como si fuera un jack.']}

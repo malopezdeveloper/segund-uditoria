@@ -2,7 +2,7 @@ import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import unittest
 from unittest.mock import patch
-from PySide6.QtCore import QProcess,Qt
+from PySide6.QtCore import QProcess,Qt,QPoint
 from PySide6.QtWidgets import QApplication,QMessageBox
 from PySide6.QtTest import QTest
 from auditoria.system_actions import echo_received,InternetProbe
@@ -52,4 +52,23 @@ class SystemActionTests(unittest.TestCase):
         w=AuditWindow(sections(False))
         with patch('auditoria.ui.QMessageBox.question',return_value=QMessageBox.StandardButton.Yes),patch('auditoria.ui.shutdown_windows') as shutdown:
             w.request_shutdown();shutdown.assert_called_once()
+        w.close()
+
+    def test_shutdown_hover_turns_red_without_requesting_shutdown(self):
+        w=AuditWindow(sections(False));w.resize(1024,768);w.show();self.app.processEvents()
+        rect=w.shutdown_rect
+        before=w.grab().toImage()
+        with patch.object(w,'request_shutdown') as shutdown:
+            QTest.mouseMove(w,rect.center().toPoint());self.app.processEvents()
+            self.assertTrue(w.shutdown_hover)
+            self.assertEqual(w.cursor().shape(),Qt.CursorShape.PointingHandCursor)
+            after=w.grab().toImage()
+            def red(image):
+                return sum(image.pixelColor(x,y).red()-image.pixelColor(x,y).green()
+                           for x in range(int(rect.left()),int(rect.right()))
+                           for y in range(int(rect.top()),int(rect.bottom())))
+            self.assertGreater(red(after),red(before))
+            shutdown.assert_not_called()
+            QTest.mouseMove(w,rect.topLeft().toPoint()-QPoint(20,20))
+            self.app.processEvents();self.assertFalse(w.shutdown_hover)
         w.close()
