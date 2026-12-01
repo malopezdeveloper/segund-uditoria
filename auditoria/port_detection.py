@@ -1,0 +1,116 @@
+"""Esquema inicial conservador: propuesta editable, nunca confirmación de funcionamiento."""
+from collections import Counter
+import re
+from .usb_ports import usb_counts
+from .ports import MAX_PER_TYPE
+
+USB_FAMILY = {'USB (tipo N/D)', 'USB-A', 'USB-C', 'USB-C/Thunderbolt', 'USB-B', 'miniUSB', 'microUSB'}
+
+
+def connector_kind(record):
+    name = str(record.get('ExternalReferenceDesignator') or '').strip().upper()
+    if not name or name in {'NONE', 'N/A', 'NOT SPECIFIED', 'INTERNAL', 'UNKNOWN'}:
+        return None
+    if re.search(r'INTERNAL|HEADER|ONBOARD', name):
+        return None
+    if 'THUNDERBOLT' in name:
+        return 'USB-C/Thunderbolt' if re.search(r'TYPE.?C|USB.?C', name) else 'Thunderbolt (tipo N/D)'
+    for pattern, kind in [(r'MICRO.?HDMI', 'microHDMI'),
+                          (r'MINI.?HDMI', 'miniHDMI'), (r'HDMI', 'HDMI'),
+                          (r'MINI.?DISPLAYPORT|MINI.?DP', 'miniDP'), (r'DISPLAYPORT|\bDP\b', 'DisplayPort'),
+                          (r'VGA', 'VGA'), (r'DVI', 'DVI'), (r'MICRO.?SD', 'microSD'),
+                          (r'\bSD\b|SD CARD', 'SD'), (r'RJ.?45|ETHERNET|LAN', 'RJ45'),
+                          (r'RJ.?11|MODEM', 'RJ11'), (r'PS.?2', 'PS/2'),
+                          (r'SPDIF|S/PDIF', 'S/PDIF'), (r'AUDIO|HEADPHONE|MICROPHONE', 'Audio')]:
+        if re.search(pattern, name):
+            return kind
+    types = record.get('ConnectorType') or []
+    port_type = record.get('PortType')
+    if 'USB' in name or port_type == 16 or 53 in types:
+        if re.search(r'TYPE.?C|USB.?C', name): return 'USB-C'
+        if re.search(r'TYPE.?A|USB.?A', name): return 'USB-A'
+        if re.search(r'TYPE.?B|USB.?B', name): return 'USB-B'
+        if 'MICRO' in name: return 'microUSB'
+        if 'MINI' in name: return 'miniUSB'
+        return 'USB (tipo N/D)'
+    if 39 in types: return 'RJ45'
+    if 38 in types: return 'RJ11'
+    if 61 in types: return 'PS/2'
+    if 88 in types or port_type == 29: return 'Audio'
+    if port_type in (6, 7, 8, 9) or re.fullmatch(r'COM\d+', name): return 'Serie RS232'
+    if port_type in (1, 2, 3, 4, 5): return 'Paralelo LPT'
+    if port_type == 17: return 'FireWire'
+    if port_type == 28: return 'Vídeo (tipo N/D)'
+    return None
+
+
+def propose_ports(connectors, usb_records, adapters, monitors, serial_ports):
+    inventory = Counter()
+    seen = set()
+    for record in connectors:
+        kind = connector_kind(record)
+        identity = str(record.get('Tag') or record.get('ExternalReferenceDesignator') or '').casefold()
+        if kind and identity and (kind, identity) not in seen:
+            inventory[kind] += 1
+            seen.add((kind, identity))
+    counts = dict(inventory)
+    native = usb_counts(usb_records)
+    # Sources describe the same connectors: don't add SMBIOS + USB root-hub counts.
+    total = max(sum(inventory[k] for k in USB_FAMILY), sum(native.values()))
+    if total:
+        for kind in USB_FAMILY:
+            counts.pop(kind, None)
+        c_count = min(total, max(native.get('USB-C', 0), inventory['USB-C'] + inventory['USB-C/Thunderbolt']))
+        tb_count = min(inventory['USB-C/Thunderbolt'], c_count)
+        if tb_count: counts['USB-C/Thunderbolt'] = tb_count
+        if c_count > tb_count: counts['USB-C'] = c_count - tb_count
+        remaining = total - c_count
+        for kind in ('USB-A', 'USB-B', 'miniUSB', 'microUSB'):
+            n = min(inventory[kind], remaining)
+            if n: counts[kind] = n
+            remaining -= n
+        if remaining: counts['USB (tipo N/D)'] = remaining
+    ethernet = {str(a.get('InterfaceGuid') or a.get('PnPDeviceID') or a.get('InterfaceIndex')) for a in adapters
+                if a.get('HardwareInterface') and not a.get('Virtual') and a.get('ConnectorPresent')
+                and a.get('NdisPhysicalMedium') == 14
+                and str(a.get('PnPDeviceID') or '').upper().startswith(('PCI\\', 'ACPI\\'))}
+    if ethernet:
+        unknown = max(0, len(ethernet) - inventory['RJ45'])
+        if unknown:
+            counts['Ethernet (tipo N/D)'] = unknown
+    video = {5: 'HDMI', 10: 'DisplayPort', 4: 'DVI', 0: 'VGA'}
+    # A connection may traverse MST/dock/USB-C. Suggest at least one per reported technology,
+    # not one physical socket per monitor, and never count internal LVDS/eDP panels.
+    for technology in {m.get('VideoOutputTechnology') for m in monitors}:
+        kind = video.get(technology)
+        if kind:
+            counts[kind] = max(counts.get(kind, 0), 1)
+    serial = {str(p.get('DeviceID')) for p in serial_ports
+              if p.get('DeviceID') and str(p.get('PNPDeviceID') or '').upper().startswith(('ACPI\\', 'PCI\\'))}
+    if serial:
+        counts['Serie RS232'] = max(counts.get('Serie RS232', 0), len(serial))
+    sources = []
+    if inventory: sources.append('Conectores publicados por el equipo (SMBIOS)')
+    if usb_records: sources.append('Hubs raíz USB y propiedades de conectores')
+    if ethernet: sources.append('Controladores Ethernet físicos')
+    if monitors: sources.append('Conexiones de vídeo comunicadas por el controlador')
+    if serial: sources.append('Controladores serie físicos; revisar si el conector está expuesto')
+    return {'counts': {k: min(n, MAX_PER_TYPE) for k, n in counts.items() if n},
+            'sources': sources, 'notes': ['Revisar el recuento: los datos pueden ser incompletos.',
+                'Vídeo puede usar USB-C o una base; eliminar duplicados físicos.',
+                'No se cuenta un controlador de audio como si fuera un jack.']}
+
+
+def collect_port_proposal(wmi):
+    from .usb_ports import root_usb_ports
+    connectors = wmi.optional('SELECT Tag, ExternalReferenceDesignator, ConnectorType, PortType FROM Win32_PortConnector')
+    # Native USB failure leaves the other sources available.
+    try:
+        usb = root_usb_ports()
+    except (OSError, ValueError):
+        usb = []
+    adapters = wmi.optional('SELECT InterfaceGuid, InterfaceIndex, PnPDeviceID, HardwareInterface, Virtual, '
+                           'ConnectorPresent, NdisPhysicalMedium FROM MSFT_NetAdapter', r'root\StandardCimv2')
+    monitors = wmi.optional('SELECT InstanceName, VideoOutputTechnology FROM WmiMonitorConnectionParams', r'root\wmi')
+    serial = wmi.optional('SELECT DeviceID, PNPDeviceID FROM Win32_SerialPort')
+    return propose_ports(connectors, usb, adapters, monitors, serial)

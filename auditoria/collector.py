@@ -8,7 +8,7 @@ from .windows import COLLECTORS, session
 
 TIMEOUT = 25.0
 TITLES = {'equipo': 'EQUIPO', 'licencia': 'WINDOWS Y LICENCIA', 'ram': 'MEMORIA RAM',
-          'discos': 'ALMACENAMIENTO', 'bateria': 'BATERÍA', 'pantalla': 'PANTALLA'}
+          'discos': 'ALMACENAMIENTO', 'bateria': 'BATERÍA', 'pantalla': 'PANTALLA', 'puertos': 'PUERTOS'}
 
 
 class Collector:

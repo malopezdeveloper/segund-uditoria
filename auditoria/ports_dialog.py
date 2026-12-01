@@ -1,57 +1,79 @@
-"""Configuración manual de cantidades; Cancelar no altera las pruebas existentes."""
-from PySide6.QtWidgets import (QDialog, QVBoxLayout, QGridLayout, QLabel, QSpinBox,
-                               QDialogButtonBox, QPushButton)
-from .ports import PORT_TYPES, MAX_PER_TYPE
+"""Catálogo filtrable con iconos y cantidades. Cancelar no altera el estado."""
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel, QSpinBox, QDialogButtonBox,
+    QPushButton, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView, QInputDialog)
+from .ports import PORT_TYPES, MAX_PER_TYPE, clean_port_name
+from .port_icons import port_icon
 
 
 class PortsDialog(QDialog):
     def __init__(self, checklist, parent=None):
         super().__init__(parent)
-        self.setWindowTitle('Puertos del equipo')
-        self.setMinimumWidth(520)
+        self.setWindowTitle('Puertos del equipo');self.resize(700,600)
+        self.setMinimumSize(520,440)
         self.reset_requested = False
-        self.setStyleSheet('''
-            QDialog {background:#111e30;color:#f6f9fc;}
-            QLabel {color:#f6f9fc;font-size:15px;}
-            QSpinBox {font-size:16px;min-height:28px;min-width:65px;}
-            QPushButton {font-size:15px;padding:7px;}
-        ''')
-        layout = QVBoxLayout(self)
-        note = QLabel('Indica la cantidad física de cada conector. 0 = no incluir.\n'
-                      'Después prueba cada puerto y marca su casilla.\n'
-                      'USB-C y USB-C/Thunderbolt son alternativas: no cuentes dos veces el mismo conector.', self)
-        note.setWordWrap(True)
-        layout.addWidget(note)
-        grid = QGridLayout()
+        self.custom_types = list(checklist.custom_types)
         self.inputs = {}
-        split = (len(PORT_TYPES) + 1) // 2
-        for i, kind in enumerate(PORT_TYPES):
-            column = 0 if i < split else 2
-            row = i if i < split else i - split
-            spin = QSpinBox(self)
-            spin.setRange(0, MAX_PER_TYPE)
-            spin.setValue(checklist.counts[kind])
-            spin.setAccessibleName(f'Cantidad de {kind}')
-            grid.addWidget(QLabel(kind, self), row, column)
-            grid.addWidget(spin, row, column + 1)
-            self.inputs[kind] = spin
-        grid.setHorizontalSpacing(18)
-        layout.addLayout(grid)
-        reset = QPushButton('Desmarcar todas las pruebas al aplicar', self)
-        reset.setCheckable(True)
-        reset.toggled.connect(self._set_reset)
-        layout.addWidget(reset)
-        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok |
-                                       QDialogButtonBox.StandardButton.Cancel, self)
+        self.setStyleSheet('''QDialog {background:#111e30;color:#f6f9fc;}
+          QLabel {color:#f6f9fc;font-size:14px;} QLineEdit,QSpinBox {font-size:15px;min-height:26px;}
+          QTableWidget {background:#132438;color:#f6f9fc;font-size:15px;}
+          QPushButton {font-size:14px;padding:6px;}''')
+        layout = QVBoxLayout(self)
+        note = 'Revisa la propuesta de controladores. 0 elimina el puerto; aumenta la cantidad para añadirlo.\n'
+        note += 'Los checks sólo se marcan tras probar el conector. No dupliques USB-C/Thunderbolt.'
+        if checklist.proposal:
+            sources = checklist.proposal.get('sources', [])
+            note += '\nFuentes: ' + ('; '.join(sources) if sources else 'sin datos suficientes; configura manualmente')
+        self.note = QLabel(note,self);self.note.setWordWrap(True);layout.addWidget(self.note)
+        self.search = QLineEdit(self);self.search.setPlaceholderText('Buscar puerto: USB, HDMI, red, audio…')
+        self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
+        self.table = QTableWidget(0,2,self);self.table.setHorizontalHeaderLabels(['Tipo de conector','Cantidad'])
+        self.table.horizontalHeader().setSectionResizeMode(0,QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(1,QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().hide();layout.addWidget(self.table)
+        for kind in checklist.available_types:
+            self.add_row(kind,checklist.counts.get(kind,0))
+        custom = QPushButton('Añadir otro tipo de conector…',self)
+        custom.clicked.connect(self.add_custom);layout.addWidget(custom)
+        reset = QPushButton('Desmarcar todas las pruebas al aplicar',self);reset.setCheckable(True)
+        reset.toggled.connect(self._set_reset);layout.addWidget(reset)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel,self)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Aplicar')
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText('Cancelar')
-        self.buttons.accepted.connect(self.accept)
-        self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
+        self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject);layout.addWidget(self.buttons)
 
-    def _set_reset(self, checked):
-        self.reset_requested = checked
+    def add_row(self,kind,count=0):
+        row=self.table.rowCount();self.table.insertRow(row)
+        item=QTableWidgetItem(port_icon(kind),kind)
+        item.setFlags(Qt.ItemFlag.ItemIsEnabled|Qt.ItemFlag.ItemIsSelectable)
+        self.table.setItem(row,0,item)
+        spin=QSpinBox(self.table);spin.setRange(0,MAX_PER_TYPE);spin.setValue(count)
+        spin.setAccessibleName('Cantidad de '+kind)
+        self.table.setCellWidget(row,1,spin);self.inputs[kind]=spin
+        self.table.setRowHeight(row,34)
+
+    def filter_rows(self,text):
+        needle=text.casefold().strip()
+        for row in range(self.table.rowCount()):
+            self.table.setRowHidden(row,needle not in self.table.item(row,0).text().casefold())
+
+    def add_custom(self):
+        name,ok=QInputDialog.getText(self,'Otro conector','Nombre del puerto:')
+        if not ok: return
+        self.add_custom_name(name)
+
+    def add_custom_name(self,name):
+        name=clean_port_name(name)
+        if not name: return
+        existing=next((k for k in self.inputs if k.casefold()==name.casefold()),None)
+        if existing:
+            self.inputs[existing].setValue(min(MAX_PER_TYPE,self.inputs[existing].value()+1))
+        else:
+            self.custom_types.append(name);self.add_row(name,1)
+        self.search.clear()
+        self.table.scrollToBottom()
+
+    def _set_reset(self,checked): self.reset_requested=checked
 
     @property
-    def counts(self):
-        return {kind: widget.value() for kind, widget in self.inputs.items()}
+    def counts(self): return {kind:widget.value() for kind,widget in self.inputs.items()}

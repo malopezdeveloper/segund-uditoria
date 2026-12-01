@@ -44,6 +44,7 @@ class Section:
     title: str
     rows: list[Row] = field(default_factory=list)
     status: str = 'ready'  # ready, loading, error, hidden
+    metadata: dict = field(default_factory=dict)
 
 
 def normalize_key(value: Any) -> str | None:

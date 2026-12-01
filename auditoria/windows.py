@@ -203,5 +203,11 @@ def batteries(wmi: Wmi) -> list[Section]:
     return [Section('bateria', 'BATERÍA', rows)]
 
 
+def port_inventory(wmi):
+    from .port_detection import collect_port_proposal
+    proposal = collect_port_proposal(wmi)
+    return [Section('puertos', 'PUERTOS', metadata=proposal)]
+
+
 COLLECTORS = {'equipo': equipment, 'licencia': licensing, 'ram': memory,
-              'discos': disks, 'bateria': batteries}
+              'discos': disks, 'bateria': batteries, 'puertos': port_inventory}

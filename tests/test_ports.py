@@ -49,7 +49,7 @@ class PortStateTests(unittest.TestCase):
     def test_invalid_configuration_does_not_change_previous_state(self):
         checklist = PortChecklist()
         checklist.configure({'HDMI': 1})
-        for invalid in ({'HDMI': -1}, {'HDMI': 9}, {'HDMI': True}, {'unknown': 1}):
+        for invalid in ({'HDMI': -1}, {'HDMI': 33}, {'HDMI': True}, {'unknown': 1}):
             with self.assertRaises(ValueError):
                 checklist.configure(invalid)
             self.assertEqual(checklist.ports, [Port('HDMI', 1)])

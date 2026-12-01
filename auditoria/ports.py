@@ -1,9 +1,44 @@
 """Lista de conectores declarada y comprobada por el auditor, sólo en esta sesión."""
 from dataclasses import dataclass
 
-PORT_TYPES = ('USB-A', 'USB-C', 'USB-C/Thunderbolt', 'HDMI', 'DisplayPort', 'miniDP',
-              'VGA', 'DVI', 'RJ45', 'Audio', 'SD', 'microSD', 'Serie RS232')
-MAX_PER_TYPE = 8
+PORT_GROUPS = (
+    ('USB y Thunderbolt', ('USB-A', 'USB-C', 'USB-C/Thunderbolt', 'USB (tipo N/D)',
+                          'USB-B', 'miniUSB', 'microUSB', 'Thunderbolt miniDP', 'Thunderbolt (tipo N/D)')),
+    ('Vídeo', ('HDMI', 'miniHDMI', 'microHDMI', 'DisplayPort', 'miniDP', 'VGA', 'DVI',
+               'Vídeo (tipo N/D)', 'S-Video', 'Vídeo compuesto RCA')),
+    ('Red y comunicaciones', ('RJ45', 'Ethernet (tipo N/D)', 'RJ11', 'RJ12', 'SFP', 'SFP+', 'QSFP', 'Fibra LC', 'Fibra SC', 'BNC')),
+    ('Audio', ('Audio', 'Audio combo', 'Auriculares', 'Micrófono', 'Entrada de línea',
+               'Salida de línea', 'S/PDIF', 'Audio RCA', 'XLR', 'MIDI')),
+    ('Tarjetas', ('SD', 'microSD', 'CompactFlash', 'SmartCard', 'ExpressCard', 'PCMCIA')),
+    ('Otros conectores', ('Serie RS232', 'Paralelo LPT', 'PS/2', 'FireWire', 'eSATA',
+                         'Dock propietario', 'Alimentación DC', 'MagSafe')),
+)
+PORT_TYPES = tuple(kind for _, kinds in PORT_GROUPS for kind in kinds)
+MAX_PER_TYPE = 32
+
+
+def clean_port_name(value):
+    return ' '.join(str(value).replace('\x00', '').split())[:40].strip()
+
+
+def port_family(kind):
+    key = kind.casefold()
+    if key == 'thunderbolt minidp': return 'displayport'
+    if key.startswith('usb-c'): return 'usb_c'
+    if 'usb' in key: return 'usb_a'
+    if 'hdmi' in key: return 'hdmi'
+    if key in {'displayport', 'minidp'}: return 'displayport'
+    if key == 'vga': return 'vga'
+    if key == 'dvi': return 'dvi'
+    if key.startswith(('rj', 'ethernet')): return 'network'
+    if key in {'sfp', 'sfp+', 'qsfp', 'fibra lc', 'fibra sc'}: return 'fiber'
+    if kind in dict(PORT_GROUPS)['Audio']: return 'audio'
+    if kind in dict(PORT_GROUPS)['Tarjetas']: return 'card'
+    if key.startswith(('serie', 'paralelo')): return 'serial'
+    if key in {'alimentación dc', 'magsafe'}: return 'power'
+    if key == 'ps/2': return 'round'
+    return 'plug'
+
 
 
 @dataclass(frozen=True)
@@ -21,21 +56,51 @@ class PortChecklist:
         # Never invent a physical connector from WMI or a template for an unknown model.
         self.counts = {kind: 0 for kind in PORT_TYPES}
         self.confirmed: set[Port] = set()
+        self.custom_types = []
+        self.reviewed = False
+        self.proposal = None
+        self.detection_state = 'idle'
 
     @property
     def ports(self) -> list[Port]:
-        return [Port(kind, number) for kind in PORT_TYPES
+        return [Port(kind, number) for kind in self.available_types
                 for number in range(1, self.counts[kind] + 1)]
 
-    def configure(self, counts: dict[str, int], reset=False):
-        if set(counts) - set(PORT_TYPES):
+    @property
+    def available_types(self):
+        return PORT_TYPES + tuple(self.custom_types)
+
+    def configure(self, counts: dict[str, int], reset=False, custom_types=None, manual=True):
+        custom = self.custom_types if custom_types is None else list(dict.fromkeys(clean_port_name(v) for v in custom_types))
+        if any(not kind or kind in PORT_TYPES for kind in custom):
+            raise ValueError('Nombre personalizado no válido o repetido en el catálogo')
+        available = PORT_TYPES + tuple(custom)
+        if set(counts) - set(available):
             raise ValueError('Tipo de puerto no admitido')
-        updated = {kind: counts.get(kind, 0) for kind in PORT_TYPES}
+        updated = {kind: counts.get(kind, 0) for kind in available}
         if any(type(n) is not int or not 0 <= n <= MAX_PER_TYPE for n in updated.values()):
             raise ValueError(f'La cantidad debe estar entre 0 y {MAX_PER_TYPE}')
+        self.custom_types = list(custom)
         self.counts = updated
         existing = set(self.ports)
         self.confirmed = set() if reset else self.confirmed & existing
+        if manual:
+            self.reviewed = True
+
+    def apply_proposal(self, proposal):
+        self.proposal = proposal
+        self.detection_state = 'done'
+        # A late driver response must never undo a technician's edit or completed test.
+        if self.reviewed or self.confirmed:
+            return False
+        self.configure(proposal.get('counts', {}), manual=False)
+        return True
+
+    @property
+    def title(self):
+        if self.proposal is not None and not self.reviewed:
+            return 'PUERTOS · PROPUESTA INICIAL · CHECK MANUAL'
+        return 'PUERTOS · PRUEBA MANUAL'
 
     def toggle(self, port: Port):
         if port not in self.ports:

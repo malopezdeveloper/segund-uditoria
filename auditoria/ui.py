@@ -11,6 +11,7 @@ from .label_editor import LicenseLabelEditor
 from .license_labels import label_caption, normalize_label
 from .ports import PortChecklist
 from .ports_dialog import PortsDialog
+from .port_icons import paint_port_icon
 
 BG = QColor('#0a101c')
 CARD = QColor('#111e30')
@@ -69,6 +70,8 @@ class AuditWindow(QWidget):
         self.editor_hide_timer.setInterval(220)
         self.editor_hide_timer.timeout.connect(self.dismiss_editor_if_idle)
         self.collector = None if self.demo else Collector()
+        if self.collector:
+            self.ports.detection_state = 'pending'
         self.timer = QTimer(self)
         self.timer.setInterval(100)
         self.timer.timeout.connect(self.poll)
@@ -79,6 +82,11 @@ class AuditWindow(QWidget):
     def poll(self):
         for section in self.collector.poll():
             self.data[section.key] = section
+            if section.key == 'puertos':
+                if section.metadata:
+                    self.ports.apply_proposal(section.metadata)
+                elif section.status == 'error':
+                    self.ports.detection_state = 'error'
         self.update()
         if not self.collector.pending:
             self.timer.stop()
@@ -206,7 +214,7 @@ class AuditWindow(QWidget):
     def configure_ports(self):
         dialog = PortsDialog(self.ports, self)
         if dialog.exec() == QDialog.DialogCode.Accepted:
-            self.ports.configure(dialog.counts, reset=dialog.reset_requested)
+            self.ports.configure(dialog.counts, reset=dialog.reset_requested, custom_types=dialog.custom_types)
             self.update()
         dialog.deleteLater()
 
@@ -216,10 +224,11 @@ class AuditWindow(QWidget):
         checkbox = max(10, size * 0.78)
         inner_gap = max(6, size * 0.25)
         spacing = max(16, size * 0.7)
+        icon = max(12, size * 0.90)
         lines = []
         line, used = [], 0.0
         for port in self.ports.ports:
-            item_width = checkbox + inner_gap + metrics.horizontalAdvance(port.label)
+            item_width = checkbox + inner_gap + icon + inner_gap + metrics.horizontalAdvance(port.label)
             extra = spacing if line else 0
             if line and used + extra + item_width > width:
                 lines.append(line)
@@ -228,7 +237,7 @@ class AuditWindow(QWidget):
             used += extra + item_width
         if line:
             lines.append(line)
-        return lines, (checkbox, inner_gap, spacing)
+        return lines, (checkbox, inner_gap, spacing, icon)
 
     def layout_for(self, size: float, area: QRectF, separate_license=False):
         fm = QFontMetricsF(font(size))
@@ -245,8 +254,8 @@ class AuditWindow(QWidget):
         port_lines, _ = self.port_lines(size, port_width)
         port_rows = [Row('', '  '.join(port.label for port, _ in line)) for line in port_lines]
         if not port_rows:
-            port_rows = [Row('', 'Configura los puertos del equipo')]
-        bottom.append([Section('puertos', 'PUERTOS · PRUEBA MANUAL', port_rows)])
+            port_rows = [Row('', self.empty_ports_text())]
+        bottom.append([Section('puertos', self.ports.title, port_rows)])
 
         def count(sections):
             return sum(len(s.rows) for s in sections)
@@ -352,6 +361,13 @@ class AuditWindow(QWidget):
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, footer)
         p.end()
 
+    def empty_ports_text(self):
+        if self.ports.detection_state == 'pending' and not self.ports.reviewed:
+            return 'Detectando puertos… Puedes configurarlos manualmente'
+        if self.ports.detection_state in {'done', 'error'} and not self.ports.reviewed:
+            return 'Recuento no disponible · Pulsa Configurar'
+        return 'Configura los puertos del equipo'
+
     def paint_ports(self, p, block, y, size, measures):
         pad, _, _, line_h, heading_h = measures
         x = block.rect.x() + pad
@@ -362,19 +378,19 @@ class AuditWindow(QWidget):
         button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
         self.port_config_rect = QRectF(x + width - button_width, y - 2, button_width, heading_h + 3)
         p.drawText(QRectF(x, y, width - button_width - 12, heading_h),
-                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, 'PUERTOS · PRUEBA MANUAL')
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.ports.title)
         p.setPen(QPen(BORDER, 1))
         p.setBrush(QColor('#1b344a'))
         p.drawRoundedRect(self.port_config_rect, 5, 5)
         p.setPen(INK)
         p.drawText(self.port_config_rect, Qt.AlignmentFlag.AlignCenter, 'Configurar')
         y += heading_h
-        lines, (checkbox, inner_gap, spacing) = self.port_lines(size, width)
+        lines, (checkbox, inner_gap, spacing, port_icon_size) = self.port_lines(size, width)
         p.setFont(font(size))
         if not lines:
             p.setPen(MUTED)
             p.drawText(QRectF(x, y, width, line_h),
-                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, 'Configura los puertos del equipo')
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.empty_ports_text())
         for line in lines:
             current_x = x
             for port, item_width in line:
@@ -391,9 +407,12 @@ class AuditWindow(QWidget):
                                QPointF(box.x() + checkbox * .43, box.y() + checkbox * .75))
                     p.drawLine(QPointF(box.x() + checkbox * .43, box.y() + checkbox * .75),
                                QPointF(box.x() + checkbox * .83, box.y() + checkbox * .25))
+                icon_x = current_x + checkbox + inner_gap
+                paint_port_icon(p, port.kind, QRectF(icon_x, y + (line_h-port_icon_size)/2,
+                                                     port_icon_size, port_icon_size), color)
                 p.setPen(color)
-                p.drawText(QRectF(current_x + checkbox + inner_gap, y,
-                                 item_width - checkbox - inner_gap, line_h),
+                text_x = icon_x + port_icon_size + inner_gap
+                p.drawText(QRectF(text_x, y, item_width - (text_x-current_x), line_h),
                            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, port.label)
                 current_x += item_width + spacing
             y += line_h

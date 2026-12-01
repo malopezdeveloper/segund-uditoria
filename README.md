@@ -88,15 +88,30 @@ La lista incluye OEM y variantes, Retail/FPP/ESD, MAR/CMAR/Citizenship, MAK, KMS
 
 Referencias del catálogo: [canales y activación por volumen](https://learn.microsoft.com/windows/deployment/volume-activation/plan-for-volume-activation-client), [Microsoft MAR](https://devicepartner.microsoft.com/en-us/communications/comm-resource-center-microsoft-authorized-refurbisher), [CMAR, denominación del proveedor Infotheek](https://infotheek.com/en/microsoft-cmar-licences/), [suscripciones Windows](https://learn.microsoft.com/windows/deployment/windows-subscription-activation) y [claves de suscripciones Visual Studio](https://learn.microsoft.com/visualstudio/subscriptions/find-keys).
 
-### Puertos · prueba manual
+### Puertos · propuesta automática y prueba manual
 
-La tarjeta **PUERTOS · PRUEBA MANUAL** aparece al final. No presupone conectores ni cantidades: pulsa **Configurar** e indica los puertos físicos del equipo; usa **0** para los que no tiene. Hay USB-A, USB-C, USB-C/Thunderbolt, HDMI, DisplayPort, miniDP, VGA, DVI, RJ45, Audio, SD, microSD y Serie RS232. USB-C/Thunderbolt es una alternativa a USB-C para ese mismo conector, no otro puerto adicional.
+Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, sin marcar ningún check. La tarjeta aparece como **PUERTOS · PROPUESTA INICIAL · CHECK MANUAL** hasta que el técnico revise las cantidades en **Configurar → Aplicar**.
 
-Cada conector se numera por separado (`USB-A 1`, `USB-A 2`…) y empieza sin marcar. **Tras probarlo**, pulsa sobre la casilla o su nombre: se muestra un **check verde**. Otra pulsación lo desmarca. Sin marcar significa pendiente de confirmación, no un fallo detectado automáticamente.
+| Fuente | Uso en la propuesta |
+| --- | --- |
+| `Win32_PortConnector` | Conectores externos publicados por el firmware/SMBIOS, identificados por su referencia externa y tipo |
+| SetupAPI + IOCTL de hubs raíz USB | Puertos accesibles al usuario; relaciona puertos compañeros USB 2/3 y las conexiones que comparten un conector |
+| Propiedades USB Type-C | Se propone USB-C sólo cuando se informa de Type-C; los demás USB quedan como `USB (tipo N/D)` si no hay forma documentada |
+| `MSFT_NetAdapter` | Interfaces Ethernet físicas PCI/ACPI; excluye virtuales, Wi-Fi y adaptadores USB externos; no supone RJ45 si sólo se conoce Ethernet |
+| `WmiMonitorConnectionParams` | Conexiones de vídeo comunicadas; no cuenta paneles internos ni un puerto distinto por cada monitor de una cadena MST |
+| `Win32_SerialPort` | Propone conectores serie para controladores PCI/ACPI; hay que comprobar que el conector está expuesto |
 
-Las cantidades se pueden ajustar; los checks de puertos que permanecen se conservan y los de puertos eliminados se descartan. El botón **Desmarcar todas las pruebas al aplicar** permite empezar de nuevo; **Cancelar** no cambia cantidades ni checks. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro equipo.
+Se combinan las fuentes sin sumar dos veces los mismos grupos: por ejemplo, SMBIOS y hubs raíz pueden describir los mismos USB. La detección USB raíz omite hubs externos y conexiones internas no accesibles; puede no incluir conectores detrás de hubs internos. Las salidas de vídeo pueden pasar por USB-C o una base, por lo que también necesitan revisión. No se convierte un controlador de audio en un número supuesto de jacks. Si una fuente falta o no hay permisos, se usan las disponibles; si no hay datos suficientes, se mantiene **Configurar**.
 
-La lista envuelve conectores completos en varias líneas cuando hace falta. Forma parte del ajuste de tamaño de letra para mantener la foto en una pantalla. Los checks son confirmaciones del auditor, no pruebas automáticas de Windows ni una certificación global de calidad.
+**Configurar** abre un catálogo con búsqueda e iconos: más de 50 tipos USB/Thunderbolt, vídeo, red, audio, tarjetas, conectores antiguos, docks y alimentación. Cambia las cantidades para añadir o eliminar puertos; **0 elimina**. Si falta un tipo, usa **Añadir otro tipo de conector…** y escribe su nombre. Cada tipo admite hasta 32 conectores. Un conector USB-C que también soporte vídeo/carga/Thunderbolt se cuenta una sola vez, no por cada función.
+
+Cada conector se muestra con **icono propio de su familia**, nombre y número (`USB-A 1`, `USB-A 2`…). **Tras probarlo**, pulsa su casilla o nombre: aparece un **check verde**. Otra pulsación lo desmarca. Sin marcar significa pendiente de confirmación, no un fallo detectado automáticamente.
+
+Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus pruebas marcadas. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todas las pruebas al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro PC.
+
+La lista envuelve conectores completos en varias líneas y forma parte del ajuste de tamaño de letra para la foto. **La propuesta no es un inventario físico garantizado ni una prueba automática:** el técnico confirma el esquema y el funcionamiento. La consulta nativa USB necesita validación en Windows real; los parsers, deduplicación, mezcla de fuentes e interfaz se comprueban con fixtures y pruebas gráficas sin hardware Windows.
+
+Referencias: [conectores WMI](https://learn.microsoft.com/windows/win32/cimwin32prov/win32-portconnector), [propiedades de conectores USB](https://learn.microsoft.com/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_port_connector_properties), [capacidades del puerto USB](https://learn.microsoft.com/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_port_properties) y [NetAdapter](https://learn.microsoft.com/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapter).
 
 Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes, **sin lanzar PowerShell**. Una consulta lenta no bloquea la interfaz. Hay un límite visual de 25 segundos; un proveedor bloqueado no impide cerrar la aplicación. La lectura corresponde a una instantánea: vuelve a abrir la app para reflejar cambios de hardware o cargador.
 
