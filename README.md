@@ -130,6 +130,14 @@ Debajo de la pantalla se muestra una línea por webcam detectada: nombre y estad
 
 Sin aportar certificados ni cuentas, el compilador genera y añade una **firma Authenticode local autofirmada** al EXE principal antes de empaquetarlo. Reutiliza el certificado del usuario de Windows que compila, sin publicar la clave privada ni añadir confianza en los PCs auditados. Esta firma genérica no equivale a una firma comercial reconocida ni garantiza evitar SmartScreen. Consulta [Engine/README.md](Engine/README.md) para identidad, caducidad y verificación.
 
+## Capturas al activar modo foto
+
+Al entrar en **Modo foto** (botón o F8) se ocultan los controles y después se guarda automáticamente una imagen PNG de la ventana de auditoría. En pantalla completa corresponde a la pantalla de la aplicación; no captura otras ventanas ni monitores.
+
+La carpeta **`snapshoot`** se crea sólo si no existe, **junto al EXE real**, no en el temporal de PyInstaller. Ejecutando el código Python, queda junto a `main.py`. Ejemplo: `E:\SegundaAuditoria.exe` guarda en `E:\snapshoot\SN_2026-12-01_23-20-45_123.png`. La fecha y hora son las de la foto, con milisegundos; si ya existe un nombre, añade un sufijo sin sobrescribir. Los caracteres del SN incompatibles con Windows se sustituyen por `_`.
+
+Cada nueva entrada en modo foto guarda otra imagen. Salir del modo no guarda, y cancelar inmediatamente la entrada evita la captura pendiente. Un fallo de escritura se avisa; no se guarda en una ubicación alternativa. La carpeta queda excluida de Git. PowerShell aplica el mismo comportamiento junto a `Scripts/sn.ps1`; hay que copiar su carpeta completa, incluido `capturas.ps1`.
+
 ## Estructura
 
 | Ruta | Contenido |

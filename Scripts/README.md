@@ -4,7 +4,7 @@ Versión independiente para **Windows PowerShell 5.1 y Windows 10/11**, sin Pyth
 
 ## Ejecutar desde el USB
 
-Copia **esta carpeta completa** al pendrive y abre **`sn.cmd`**. No basta con copiar `sn.ps1`: también necesita `recopilar.ps1`, `interfaz.ps1` y `catalogos.json` en su carpeta.
+Copia **esta carpeta completa** al pendrive y abre **`sn.cmd`**. No basta con copiar `sn.ps1`: también necesita `recopilar.ps1`, `interfaz.ps1`, `capturas.ps1` y `catalogos.json` en su carpeta.
 
 - `demo.cmd`: abre la ventana con datos ficticios de portátil y el aviso permanente DEMO. No realiza consultas de hardware. Los botones de ping y apagado siguen siendo acciones reales si se pulsan; el apagado pide confirmación.
 - `probar.cmd`: ejecuta comprobaciones de sintaxis y lógica con datos simulados, sin abrir ventanas, probar red ni apagar.
@@ -24,11 +24,17 @@ La opción de ejecución se aplica sólo a ese proceso. No se modifican las pol�
 - **SN muy grande y centrado arriba y abajo**.
 - Tarjetas oscuras para equipo/licencia, batería/pantalla/webcam, RAM, discos y puertos. Una línea por módulo o disco, con numeración y separadores `|`.
 - La letra se ajusta al ancho y alto disponibles. **+** aumenta sólo la sección indicada; su tarjeta puede crecer y las demás se recolocan hasta el límite de una pantalla.
-- **F8 / Modo foto** oculta botones, atajos y cursor. El botón parpadea en la vista normal. Esc vuelve de foto a normal; otro Esc cierra.
+- **F8 / Modo foto** oculta botones, atajos y cursor y guarda una captura PNG de la ventana, sin otras ventanas o monitores. El botón parpadea en la vista normal. Esc vuelve de foto a normal; otro Esc cierra.
 - El indicador de conexión y los datos permanecen visibles en modo foto. El aviso DEMO nunca se oculta.
 - Icono superior de portátil, sobremesa, mini PC, tablet o móvil: se propone por el firmware y puedes pulsarlo para elegir otro tipo. Es una corrección visual de sesión, no cambia los datos detectados.
 
 Los símbolos de puertos y controles son una adaptación vectorial/tipográfica práctica; no una copia exacta de los recursos de Windows o Qt. En pantallas con muchos dispositivos o identificadores largos, el tamaño debe reducirse para conservar las líneas completas.
+
+## Capturas automáticas
+
+Al entrar en modo foto, tras ocultar los controles y repintar la ventana, se guarda una foto en **`snapshoot` junto a `sn.ps1`**. La carpeta se crea sólo si no existe; no se borran fotos previas. Si el script está en `E:\Scripts`, la foto queda en `E:\Scripts\snapshoot\SN_2026-12-01_23-20-45_123.png`. Si está en la raíz del USB, queda en `E:\snapshoot`.
+
+El nombre usa el SN y la fecha/hora de **esa foto**, con milisegundos. Los caracteres no válidos se limpian y una colisión recibe sufijo sin sobrescribir. Cada nueva entrada en modo foto genera una imagen; salir no captura. Si se cancela antes de repintar, no guarda. Un USB lleno o sin permisos produce un aviso y no se cambia a otra carpeta. La captura conserva las claves y los datos visibles, incluido DEMO cuando corresponde, y queda excluida del repositorio.
 
 ## Datos
 
@@ -64,12 +70,13 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 | `sn.cmd` / `sn.ps1` | Lanzador Windows y entrada |
 | `recopilar.ps1` | Consultas y reglas de presentación de los datos |
 | `interfaz.ps1` | Ventana, distribución y controles |
+| `capturas.ps1` | Nombre seguro y guardado PNG sin sobrescribir |
 | `catalogos.json` | Catálogo local de claves genéricas públicas, puertos y etiquetas |
 | `demo.cmd` | Demostración visual |
 | `probar.cmd` / `probar.ps1` | Comprobaciones sin hardware |
 
 ## Validación
 
-**31 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**35 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.

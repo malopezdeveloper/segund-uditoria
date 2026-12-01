@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -122,4 +122,9 @@ $window=[pscustomobject]@{WindowState='Maximized';FormBorderStyle='Sizable';Star
 $bounds=Rect 1920 0 1920 1080
 Apply-FullScreen $window $bounds
 Check ($window.Bounds -eq $bounds -and $window.WindowState -eq 'Normal' -and $window.FormBorderStyle -eq 'None') 'Pantalla completa mediante Bounds público, sin propiedad protegida'
+. (Join-Path $PSScriptRoot 'capturas.ps1')
+$date=[DateTime]::new(2026,12,1,23,20,45,123)
+Check ((Get-SnapshotName 'ABC123' $date) -eq 'ABC123_2026-12-01_23-20-45_123.png') 'Captura usa SN y fecha/hora de la foto'
+Check ((Get-SnapshotName 'A/B:C*?' $date) -eq 'A_B_C___2026-12-01_23-20-45_123.png') 'Limpiar caracteres no válidos del SN para Windows'
+Check ((Get-SnapshotName 'N/D' $date) -match '^SN_NO_DISPONIBLE_') 'Captura sin SN usa nombre explícito'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

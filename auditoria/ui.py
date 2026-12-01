@@ -14,6 +14,7 @@ from .ports_dialog import PortsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
+from .snapshots import save_snapshot
 from .device_types import DEVICE_TYPES, paint_device, device_icon
 import re
 
@@ -44,7 +45,7 @@ class Block:
 
 
 class AuditWindow(QWidget):
-    def __init__(self, demo=None):
+    def __init__(self, demo=None, snapshot_directory=None):
         super().__init__()
         self.setWindowTitle('Características del equipo')
         self.setMinimumSize(640, 480)
@@ -56,6 +57,12 @@ class AuditWindow(QWidget):
         self.last_font_size = 0
         self.last_blocks = []
         self.photo_mode = False
+        self.snapshot_directory = snapshot_directory
+        self.last_snapshot = None
+        self.snapshot_timer = QTimer(self)
+        self.snapshot_timer.setSingleShot(True)
+        self.snapshot_timer.setInterval(180)
+        self.snapshot_timer.timeout.connect(self.capture_photo)
         self.font_steps = {}
         self.active_font_steps = {}
         self.font_buttons = []
@@ -144,6 +151,7 @@ class AuditWindow(QWidget):
     def closeEvent(self, event):
         self.timer.stop()
         self.blink_timer.stop()
+        self.snapshot_timer.stop()
         self.internet.stop()
         self.editor_hide_timer.stop()
         self.label_editor.hide()
@@ -340,7 +348,12 @@ class AuditWindow(QWidget):
 
     def set_photo_mode(self, enabled):
         self.label_editor.cancel()
+        entering = bool(enabled) and not self.photo_mode
         self.photo_mode = bool(enabled)
+        if not self.photo_mode:
+            self.snapshot_timer.stop()
+        if entering:
+            self.snapshot_timer.start()
         if self.photo_mode:
             self.shutdown_hover = False
             self.internet_hover = False
@@ -350,6 +363,15 @@ class AuditWindow(QWidget):
         self.editor_hide_timer.stop()
         self.setCursor(Qt.CursorShape.BlankCursor if self.photo_mode else Qt.CursorShape.ArrowCursor)
         self.update()
+
+    def capture_photo(self):
+        if not self.photo_mode or not self.isVisible():return
+        self.repaint()
+        try:
+            self.last_snapshot = save_snapshot(self.grab(),self.serial_number(),self.snapshot_directory)
+        except (OSError,ValueError) as exc:
+            QMessageBox.warning(self,'No se pudo guardar la captura',
+                                'No se ha guardado la foto en snapshoot. Comprueba el espacio y los permisos del USB.\n'+str(exc))
 
     def blink_photo_button(self):
         self.photo_blink = not self.photo_blink

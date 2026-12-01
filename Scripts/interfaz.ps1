@@ -210,7 +210,22 @@ function Show-PortDialog {
     }
     $dialog.Dispose();$panel.Invalidate();return ($answer -eq 'OK')
 }
+$snapshotTimer=New-Object Windows.Forms.Timer
+$snapshotTimer.Interval=180
+$snapshotTimer.Add_Tick({
+    $snapshotTimer.Stop()
+    if (!$script:photo -or $script:closing) {return}
+    try {$script:lastSnapshot=Save-AuditSnapshot $panel $script:sn (Join-Path $PSScriptRoot 'snapshoot')}
+    catch {
+        [Windows.Forms.Cursor]::Show()
+        try {[void][Windows.Forms.MessageBox]::Show($form,'No se ha guardado la foto en snapshoot. Comprueba el espacio y los permisos del USB.','Error al guardar captura','OK','Warning')}
+        finally {if ($script:photo) {[Windows.Forms.Cursor]::Hide()}}
+    }
+})
 function Set-Photo($enabled) {
+    $entering=$enabled -and !$script:photo
+    if (!$enabled) {$snapshotTimer.Stop()}
+    if ($entering) {$snapshotTimer.Start()}
     $script:photo=$enabled;$script:hover='';$script:labelHover=''
     if ($enabled) {[Windows.Forms.Cursor]::Hide()} else {[Windows.Forms.Cursor]::Show();$panel.Cursor=[Windows.Forms.Cursors]::Default}
     $panel.Invalidate()
@@ -385,7 +400,7 @@ $form.Add_KeyDown({
     elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {Apply-FullScreen $form ([Windows.Forms.Screen]::FromControl($form).Bounds)}}
 })
 $panel.Add_Resize({$panel.Invalidate()})
-$form.Add_FormClosing({$script:closing=$true;$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
+$form.Add_FormClosing({$script:closing=$true;$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
 if ($Demo) {
     $script:sn='DEMO123';$device='Sobremesa';if ($Portatil) {$device='Portátil'}
     $script:data.Equipo=Result 'Equipo' @((Row 'MARCA' 'Dell Inc.'),(Row 'MODELO' 'MODELO DE DEMOSTRACIÓN')) @{SN='DEMO123';Device=$device;Portable=[bool]$Portatil}
@@ -413,5 +428,5 @@ try {
 }
 $form.Add_Shown({$timer.Start();$form.Activate()})
 try {[void]$form.ShowDialog()} finally {
-    if ($script:photo) {[Windows.Forms.Cursor]::Show()};$timer.Dispose();$tip.Dispose();if ($script:ping -and (!$script:pingTask -or $script:pingTask.IsCompleted)) {$script:ping.Dispose()};$form.Dispose()
+    if ($script:photo) {[Windows.Forms.Cursor]::Show()};$snapshotTimer.Dispose();$timer.Dispose();$tip.Dispose();if ($script:ping -and (!$script:pingTask -or $script:pingTask.IsCompleted)) {$script:ping.Dispose()};$form.Dispose()
 }

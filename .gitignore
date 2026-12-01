@@ -13,3 +13,6 @@ Engine/signing/
 *.pfx
 *.p12
 *.key
+
+# Capturas de auditoría locales (pueden incluir licencias).
+snapshoot/
