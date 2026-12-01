@@ -128,7 +128,7 @@ El **SN aparece centrado arriba y abajo**, en negrita y con tamaño independient
 
 Debajo de la pantalla se muestra una línea por webcam detectada: nombre y estado de dispositivo comunicado por Windows (detectada, deshabilitada o error). No abre la cámara ni certifica que capte imagen. Si no se detecta ninguna, se oculta; si falla la consulta, se indica que no está disponible. Las webcams externas también pueden aparecer en sobremesas.
 
-El compilador añade una **firma Authenticode local autofirmada** al EXE principal antes de empaquetarlo. Reutiliza el certificado del usuario de Windows que compila, sin publicar la clave privada ni añadir confianza en los PCs auditados. Esta firma genérica no equivale a una firma comercial reconocida ni garantiza evitar SmartScreen. Consulta [Engine/README.md](Engine/README.md) para identidad, caducidad y verificación.
+Sin aportar certificados ni cuentas, el compilador genera y añade una **firma Authenticode local autofirmada** al EXE principal antes de empaquetarlo. Reutiliza el certificado del usuario de Windows que compila, sin publicar la clave privada ni añadir confianza en los PCs auditados. Esta firma genérica no equivale a una firma comercial reconocida ni garantiza evitar SmartScreen. Consulta [Engine/README.md](Engine/README.md) para identidad, caducidad y verificación.
 
 ## Estructura
 

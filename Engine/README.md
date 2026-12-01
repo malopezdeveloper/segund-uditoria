@@ -10,7 +10,10 @@ Se necesita Windows x64, Python x64 (se recomienda 3.12) e Internet para instala
 
 El entorno `.venv`, `build`, `dist` y los registros quedan excluidos de Git. El ZIP de la modalidad portable incluye el EXE y sus bibliotecas; no copies únicamente el EXE fuera de su carpeta.
 
-## Firma local de aplicación
+## Firma que genera el compilador
+
+La única modalidad incluida es **autofirmada local**, generada automáticamente. No necesitas aportar certificados, archivos PFX, claves, cuentas ni servicios. No hay un selector de firmas comerciales.
+
 
 `compilar.cmd` y `compilar.cmd --onefile` firman el EXE principal automáticamente **después de compilar y antes de crear el ZIP**. Se usa Authenticode con SHA-256 y un certificado RSA de 3072 bits, autofirmado, válido durante tres años, con el nombre genérico **Caracteristicas del equipo - Firma local**. No requiere instalar el SDK ni modificar el almacén de confianza.
 

@@ -51,7 +51,8 @@ def main():
     if not exe.is_file():
         print('PyInstaller terminó sin generar el EXE esperado.', file=sys.stderr)
         return 1
-    print('Firmando el EXE con la identidad local autofirmada...')
+    print('Firma automática local: se crea en la primera compilación y se reutiliza después.')
+    print('No requiere certificados comprados, cuenta externa ni configuración de firma.')
     try:
         signature = sign_executable(exe, ENGINE)
     except (OSError, RuntimeError, ValueError) as exc:
