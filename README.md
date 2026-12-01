@@ -57,13 +57,15 @@ El resultado estará en `Engine/dist/archivo_unico/SegundaAuditoria.exe`. Este f
 
 | Resultado | Claves que aparecen |
 | --- | --- |
-| La instalada coincide parcialmente sólo con OEM | Sólo OEM |
+| La instalada coincide parcialmente sólo con OEM | Sólo OEM, sin la línea de clave instalada |
 | Coincide parcialmente sólo con Registro | Registro y OEM disponibles |
 | Registro y OEM son exactamente iguales | Una sola clave con ambos orígenes |
 | Registro y OEM son distintas pero comparten el sufijo instalado | Ambas; coincidencia ambigua |
 | No hay coincidencia, falta el sufijo o hay varios registros activos incompatibles | Claves disponibles sin atribuirles la activación |
 
-La línea `CLAVE INSTALADA` indica **Coincide (5)**, **Sin coincidencia (5)** o **ambigua**. No representa una comprobación de la clave completa. La app obtiene ese dato directamente de `SoftwareLicensingProduct.PartialProductKey`, sin ejecutar ni analizar la salida traducida de `slmgr`.
+El subtítulo de la ventana es **DEPARTAMENTO DE AUDITORÍA**. Cuando hay coincidencia no ambigua con OEM, se omite la línea `CLAVE INSTALADA`; se conservan la clave OEM y su descripción disponible. Si Registro y OEM son iguales, se muestra una sola clave con ambos orígenes.
+
+En los demás casos, la línea `CLAVE INSTALADA` indica **Coincide (5)**, **Sin coincidencia (5)** o **ambigua**. No representa una comprobación de la clave completa. La app obtiene ese dato directamente de `SoftwareLicensingProduct.PartialProductKey`, sin ejecutar ni analizar la salida traducida de `slmgr`.
 
 Si la clave genérica completa del Registro coincide en sus últimos cinco caracteres con la instalada y no existe ambigüedad, se resume en `CLAVE INSTALADA: GENÉRICA DE INSTALACIÓN` o `GENÉRICA KMS`, sin repetir la línea del Registro. En ese caso se omite el canal de Windows para no confundir RETAIL con una licencia individual comprada. El estado de activación se mantiene sin cambios.
 

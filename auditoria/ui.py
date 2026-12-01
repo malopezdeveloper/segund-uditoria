@@ -199,7 +199,7 @@ class AuditWindow(QWidget):
         p.setFont(font(12, False))
         p.setPen(MUTED)
         p.drawText(QRectF(margin, 39, self.width() * 0.65, 22),
-                   Qt.AlignmentFlag.AlignVCenter, f'Auditoría de salida · Antes de calidad   |   {self.snapshot_time}')
+                   Qt.AlignmentFlag.AlignVCenter, f'DEPARTAMENTO DE AUDITORÍA   |   {self.snapshot_time}')
         badge, color = self.collection_badge()
         p.setFont(font(12))
         badge_w = QFontMetricsF(p.font()).horizontalAdvance(badge) + 24

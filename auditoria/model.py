@@ -102,6 +102,10 @@ def key_rows(registry: Any, firmware: Any, oem_description: Any = None,
         prefix = [Row('CLAVE INSTALADA', tail + message, 'key',
                       'warning' if different and match_oem and match_reg else 'normal')]
 
+    # A unique OEM match needs only the stored OEM row; preserve ambiguous suffix collisions.
+    if match_oem and not (match_reg and different):
+        prefix = []
+
     if reg and oem and reg == oem:
         return prefix + [stored('CLAVE REGISTRO = OEM', reg, 'normal' if generic_kind(reg) else 'good')]
     if match_oem and not match_reg:
@@ -146,7 +150,7 @@ def license_rows(edition: Any, products: list[dict], registry: Any,
         rows.append(Row('WINDOWS', f'{edition} | LICENCIA N/D', 'windows', 'warning'))
     if compact_generic:
         kind = 'GENÉRICA DE INSTALACIÓN' if generic == 'INSTALACIÓN' else 'GENÉRICA KMS'
-        rows.append(Row('CLAVE INSTALADA', kind, 'key'))
+        rows.append(Row('CLAVE REGISTRO = OEM' if oem == reg else 'CLAVE INSTALADA', kind, 'key'))
         # Don't repeat the generic Registry value or its partial-match explanation.
         if oem != reg:
             oem_kind = generic_kind(oem)

@@ -17,7 +17,7 @@ class SelectionTests(unittest.TestCase):
         self.assertIn(OEM, text)
         self.assertNotIn(REG, text)
         self.assertNotIn('CLAVE REGISTRO', text)
-        self.assertIn('Coincide (5): OEM', text)
+        self.assertNotIn('CLAVE INSTALADA', text)
 
     def test_registry_match_keeps_both(self):
         rows = key_rows(REG, OEM, partial='KLMNO')
@@ -29,6 +29,7 @@ class SelectionTests(unittest.TestCase):
         rows = key_rows(REG, REG, partial='KLMNO')
         self.assertEqual(sum(r.value == REG for r in rows), 1)
         self.assertEqual(rows[-1].label, 'CLAVE REGISTRO = OEM')
+        self.assertFalse(any(r.label == 'CLAVE INSTALADA' for r in rows))
 
     def test_same_last_five_different_full_keys_keep_both(self):
         rows = key_rows(REG, COLLISION, partial='KLMNO')
@@ -139,3 +140,16 @@ class SelectionTests(unittest.TestCase):
         text = ' '.join(r.text for r in rows)
         self.assertIn('AMBIGUA', text)
         self.assertIn(colliding_oem, text)
+
+    def test_oem_match_preserves_oem_description_without_installed_heading(self):
+        rows = license_rows('Windows 11 Pro', [{'LicenseStatus': 1,
+            'PartialProductKey': 'ZABCD', 'Description': 'OS, OEM_DM channel'}],
+            REG, OEM, '[4.0] Professional OEM:DM')
+        self.assertEqual([r.label for r in rows], ['WINDOWS', 'CLAVE OEM', 'OEM'])
+        self.assertEqual(rows[1].value, OEM)
+        self.assertEqual(rows[2].value, '[4.0] Professional OEM:DM')
+
+    def test_equal_keys_with_unmatched_installed_suffix_keep_installed_heading(self):
+        rows = key_rows(REG, REG, partial='ZZZZZ')
+        self.assertTrue(any(r.label == 'CLAVE INSTALADA' for r in rows))
+        self.assertIn('Sin coincidencia', rows[0].value)
