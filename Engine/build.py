@@ -10,6 +10,11 @@ import subprocess
 import sys
 import zipfile
 
+try:
+    from .signing import sign_executable
+except ImportError:
+    from signing import sign_executable
+
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'Engine'
 
@@ -46,21 +51,31 @@ def main():
     if not exe.is_file():
         print('PyInstaller terminó sin generar el EXE esperado.', file=sys.stderr)
         return 1
+    print('Firmando el EXE con la identidad local autofirmada...')
+    try:
+        signature = sign_executable(exe, ENGINE)
+    except (OSError, RuntimeError, ValueError) as exc:
+        with log_path.open('a', encoding='utf-8') as log:
+            log.write(f'\nError de firma: {exc}\n')
+        print(f'La firma ha fallado: {exc}\nNo se ha generado un nuevo paquete USB.', file=sys.stderr)
+        return 1
     versions = {name: importlib.metadata.version(name) for name in
                 ('PyInstaller', 'PySide6-Essentials', 'pywin32')}
     info = {'fecha': datetime.now().isoformat(timespec='seconds'), 'python': sys.version,
-            'platform': platform.platform(), 'dependencias': versions, 'onefile': args.onefile}
+            'platform': platform.platform(), 'dependencias': versions, 'onefile': args.onefile, 'firma': signature}
     info_path = destination / 'build-info.json'
     info_path.write_text(json.dumps(info, indent=2, ensure_ascii=False), encoding='utf-8')
     archive = destination / 'SegundaAuditoria_USB.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as output:
         if args.onefile:
             output.write(exe, exe.name)
+            output.write(exe.parent / 'signature-info.json', 'signature-info.json')
         else:
             for path in sorted(exe.parent.rglob('*')):
                 if path.is_file():
                     output.write(path, path.relative_to(destination))
         output.write(info_path, 'build-info.json')
+    print('Firma local autofirmada: no garantiza confianza de Windows ni evita SmartScreen.')
     print(f'\nEXE generado: {exe}\nPaquete para USB: {archive}')
     return 0
 

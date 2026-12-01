@@ -7,3 +7,9 @@ Engine/dist/
 *.spec
 .pytest_cache/
 .vscode/
+
+# La identidad de firma es local; nunca compartir claves privadas.
+Engine/signing/
+*.pfx
+*.p12
+*.key

@@ -9,3 +9,17 @@
 Se necesita Windows x64, Python x64 (se recomienda 3.12) e Internet para instalar las dependencias en el equipo de desarrollo. No hace falta Visual Studio ni un compilador C externo para este proyecto. Los PCs de auditoría sólo necesitan el paquete generado.
 
 El entorno `.venv`, `build`, `dist` y los registros quedan excluidos de Git. El ZIP de la modalidad portable incluye el EXE y sus bibliotecas; no copies únicamente el EXE fuera de su carpeta.
+
+## Firma local de aplicación
+
+`compilar.cmd` y `compilar.cmd --onefile` firman el EXE principal automáticamente **después de compilar y antes de crear el ZIP**. Se usa Authenticode con SHA-256 y un certificado RSA de 3072 bits, autofirmado, válido durante tres años, con el nombre genérico **Caracteristicas del equipo - Firma local**. No requiere instalar el SDK ni modificar el almacén de confianza.
+
+La primera compilación crea el certificado de firma en **Certificados del usuario actual → Personal** (`Cert:\CurrentUser\My`). La clave privada es no exportable y queda protegida por Windows. `Engine/signing/identity.json` conserva la huella para reutilizar la misma identidad en las siguientes compilaciones de ese usuario y PC; `public.cer` sólo contiene el certificado público. La carpeta queda excluida de Git y del ZIP USB. No copies ni publiques claves privadas.
+
+El compilador comprueba la firma y guarda la huella, caducidad, resultado y SHA-256 del EXE en `signature-info.json` y `build-info.json`. Si falla la firma, se detiene y no crea un ZIP nuevo. Los paquetes antiguos no se actualizan: revisa fecha e informe antes de distribuirlos. Se firma el EXE principal; no se modifican las firmas de DLL de terceros.
+
+**Autofirmado no significa editor validado ni aplicación aprobada por Microsoft.** Es normal que aparezca `NotTrusted`; no se instala automáticamente el certificado como raíz de confianza, no se desactiva Defender y no se garantiza eliminar los avisos o bloqueos de SmartScreen/Smart App Control. Para distribución con confianza pública hace falta un servicio o certificado de firma reconocido.
+
+Conserva el perfil de Windows del equipo de compilación y `Engine/signing/identity.json`. Si cambias de PC/usuario o caduca el certificado, la firma fallará; retirar expresamente `identity.json` permite crear una identidad nueva en la siguiente compilación (con otra huella). No se regenera silenciosamente una identidad que falta en el almacén. La firma no tiene sello de tiempo externo; su validación depende de la vigencia del certificado.
+
+La firma real debe probarse en Windows; las pruebas automatizadas de Python verifican el flujo, el informe y la correspondencia con el EXE usando procesos simulados.
