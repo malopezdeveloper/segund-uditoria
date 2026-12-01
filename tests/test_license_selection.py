@@ -108,3 +108,34 @@ class SelectionTests(unittest.TestCase):
         rows = key_rows(REG, OEM, partial='ZABCD', ambiguous=True)
         self.assertIn(REG, [r.value for r in rows])
         self.assertIn(OEM, [r.value for r in rows])
+
+    def test_unactivated_generic_desktop_matches_photo_summary(self):
+        rows = license_rows('Microsoft Windows 11 Pro', [{'LicenseStatus': 5,
+            'PartialProductKey': '3V66T', 'Description': 'Windows(R) Operating System, RETAIL channel'}],
+            GENERIC, None)
+        self.assertEqual([r.text for r in rows], [
+            'WINDOWS: 11 Pro | SIN ACTIVAR',
+            'CLAVE INSTALADA: GENÉRICA DE INSTALACIÓN',
+            'CLAVE OEM: NO DISPONIBLE'])
+        self.assertEqual(rows[0].tone, 'warning')
+
+    def test_activated_generic_remains_activated(self):
+        rows = license_rows('Windows 11 Pro', [{'LicenseStatus': 1,
+            'PartialProductKey': '3V66T', 'Description': 'OS, RETAIL channel'}], GENERIC, OEM)
+        self.assertEqual(rows[0].value, '11 Pro | ACTIVADO')
+        self.assertEqual(rows[0].tone, 'good')
+        self.assertIn(OEM, [r.value for r in rows])
+
+    def test_old_generic_registry_does_not_hide_installed_channel(self):
+        rows = license_rows('Windows 11 Pro', [{'LicenseStatus': 1,
+            'PartialProductKey': 'ZZZZZ', 'Description': 'OS, RETAIL channel'}], GENERIC, OEM)
+        self.assertIn('RETAIL', rows[0].value)
+        self.assertNotIn('CLAVE INSTALADA: GENÉRICA DE INSTALACIÓN', [r.text for r in rows])
+
+    def test_generic_collision_keeps_ambiguity_visible(self):
+        colliding_oem = 'ABCDE-12345-FGHIJ-67890-3V66T'
+        rows = license_rows('Windows 11 Pro', [{'LicenseStatus': 1,
+            'PartialProductKey': '3V66T', 'Description': 'OS, RETAIL channel'}], GENERIC, colliding_oem)
+        text = ' '.join(r.text for r in rows)
+        self.assertIn('AMBIGUA', text)
+        self.assertIn(colliding_oem, text)

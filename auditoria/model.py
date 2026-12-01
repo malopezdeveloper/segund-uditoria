@@ -84,7 +84,7 @@ def key_rows(registry: Any, firmware: Any, oem_description: Any = None,
 
     prefix = []
     if ambiguous:
-        prefix = [Row('INSTALADA', 'VARIAS CLAVES · comparación ambigua', 'warning', 'warning')]
+        prefix = [Row('CLAVE INSTALADA', 'VARIAS CLAVES · comparación ambigua', 'warning', 'warning')]
         # Never allow a caller's partial to override an explicitly ambiguous selection.
         match_reg = match_oem = False
     elif partial:
@@ -99,7 +99,7 @@ def key_rows(registry: Any, firmware: Any, oem_description: Any = None,
             message = 'Coincide (5): REGISTRO GENÉRICO' if known_generic else 'Coincide (5): REGISTRO'
         else:
             message = 'Sin coincidencia (5)'
-        prefix = [Row('INSTALADA', tail + message, 'key',
+        prefix = [Row('CLAVE INSTALADA', tail + message, 'key',
                       'warning' if different and match_oem and match_reg else 'normal')]
 
     if reg and oem and reg == oem:
@@ -122,6 +122,11 @@ def license_rows(edition: Any, products: list[dict], registry: Any,
     edition = re.sub(r'^Microsoft\s+', '', clean(edition))
     edition = re.sub(r'^Windows\s+', '', edition)
     products = sorted(products, key=lambda p: (p.get('LicenseStatus') != 1, str(p.get('Name'))))
+    reg, oem = normalize_key(registry), normalize_key(firmware)
+    partial, ambiguous = installed_partial(products)
+    generic = generic_kind(reg)
+    collision = bool(reg and oem and reg != oem and reg[-5:] == oem[-5:])
+    compact_generic = bool(generic and partial and reg[-5:] == partial and not ambiguous and not collision)
     rows = []
     for i, product in enumerate(products, 1):
         channel = clean(product.get('ProductKeyChannel'), '')
@@ -132,14 +137,26 @@ def license_rows(edition: Any, products: list[dict], registry: Any,
         # Multiple installed licensing records stay separate; never claim their state is the OEM state.
         label = 'WINDOWS' if len(products) == 1 else f'WINDOWS {i}'
         product_name = edition if len(products) == 1 else clean(product.get('Name'), edition)
-        rows.append(Row(label, f'{product_name} | {channel} | {state}', 'windows',
+        # A generic setup key may report RETAIL; don't present it as a purchased Retail licence.
+        generic_record = compact_generic and normalize_partial(product.get('PartialProductKey')) == partial
+        summary = f'{product_name} | {state}' if generic_record else f'{product_name} | {channel} | {state}'
+        rows.append(Row(label, summary, 'windows',
                         'good' if state == 'ACTIVADO' else 'warning'))
     if not rows:
         rows.append(Row('WINDOWS', f'{edition} | LICENCIA N/D', 'windows', 'warning'))
-    partial, ambiguous = installed_partial(products)
-    if not partial and not ambiguous:
-        rows.append(Row('INSTALADA (últimos 5)', ND, 'key'))
-    rows.extend(key_rows(registry, firmware, description, partial, ambiguous))
+    if compact_generic:
+        kind = 'GENÉRICA DE INSTALACIÓN' if generic == 'INSTALACIÓN' else 'GENÉRICA KMS'
+        rows.append(Row('CLAVE INSTALADA', kind, 'key'))
+        # Don't repeat the generic Registry value or its partial-match explanation.
+        if oem != reg:
+            oem_kind = generic_kind(oem)
+            rows.append(Row('CLAVE OEM', f'GENÉRICA · {oem_kind}' if oem_kind else oem or ND, 'key'))
+            if oem and description:
+                rows.append(Row('OEM', clean(description), 'key'))
+    else:
+        if not partial and not ambiguous:
+            rows.append(Row('CLAVE INSTALADA (últimos 5)', ND, 'key'))
+        rows.extend(key_rows(registry, firmware, description, partial, ambiguous))
     return rows
 
 

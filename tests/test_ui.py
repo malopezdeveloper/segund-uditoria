@@ -67,3 +67,26 @@ class LayoutTests(unittest.TestCase):
         QTest.keyClick(w, Qt.Key.Key_Escape)
         self.app.processEvents()
         self.assertFalse(w.isVisible())
+
+    def test_collection_completed_is_neutral_even_when_windows_unactivated(self):
+        from auditoria.ui import MUTED, TONES
+        data = sections(False)
+        data['licencia'].rows = [Row('WINDOWS', '11 Pro | SIN ACTIVAR', 'windows', 'warning')]
+        w = AuditWindow(data)
+        w.demo = False
+        badge, color = w.collection_badge()
+        self.assertEqual(badge, 'DATOS RECOPILADOS')
+        self.assertEqual(color, MUTED)
+        self.assertNotEqual(color, TONES['good'])
+        w.close()
+
+    def test_collection_error_stays_an_incident(self):
+        from auditoria.ui import TONES
+        data = sections(False)
+        data['ram'].status = 'error'
+        w = AuditWindow(data)
+        w.demo = False
+        badge, color = w.collection_badge()
+        self.assertEqual(badge, 'LECTURA CON INCIDENCIAS')
+        self.assertEqual(color, TONES['warning'])
+        w.close()

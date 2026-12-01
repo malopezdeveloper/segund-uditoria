@@ -16,7 +16,7 @@ Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La v
 
 - **Esc**: salir.
 - **F11**: alternar entre pantalla completa y ventana.
-- Espera a **LECTURA FINALIZADA** antes de fotografiar; si alguna consulta falla se muestra **LECTURA CON INCIDENCIAS**. Estos avisos se refieren a la lectura, no certifican que el equipo haya superado calidad.
+- Espera a **DATOS RECOPILADOS** (color neutro) antes de fotografiar; si alguna consulta falla se muestra **LECTURA CON INCIDENCIAS**. Estos avisos se refieren a la lectura, no certifican que el equipo haya superado calidad.
 
 ## Generar el EXE
 
@@ -63,9 +63,11 @@ El resultado estará en `Engine/dist/archivo_unico/SegundaAuditoria.exe`. Este f
 | Registro y OEM son distintas pero comparten el sufijo instalado | Ambas; coincidencia ambigua |
 | No hay coincidencia, falta el sufijo o hay varios registros activos incompatibles | Claves disponibles sin atribuirles la activación |
 
-La línea `INSTALADA` indica **Coincide (5)**, **Sin coincidencia (5)** o **ambigua**. No representa una comprobación de la clave completa. La app obtiene ese dato directamente de `SoftwareLicensingProduct.PartialProductKey`, sin ejecutar ni analizar la salida traducida de `slmgr`.
+La línea `CLAVE INSTALADA` indica **Coincide (5)**, **Sin coincidencia (5)** o **ambigua**. No representa una comprobación de la clave completa. La app obtiene ese dato directamente de `SoftwareLicensingProduct.PartialProductKey`, sin ejecutar ni analizar la salida traducida de `slmgr`.
 
-Las claves genéricas conocidas del Registro se sustituyen por `GENÉRICA · INSTALACIÓN` o `GENÉRICA · KMS`: no se imprimen sus caracteres. Su detección exige comparar la **clave completa** con `auditoria/generic_keys.py`; compartir los últimos cinco caracteres no basta. El catálogo inicial incluye las predeterminadas Home/Pro y GVLK de clientes Windows 10/11 y LTSC/LTSB. Una clave ausente del catálogo no se declara individual, válida ni no genérica. [Catálogo de GVLK de Microsoft](https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys).
+Si la clave genérica completa del Registro coincide en sus últimos cinco caracteres con la instalada y no existe ambigüedad, se resume en `CLAVE INSTALADA: GENÉRICA DE INSTALACIÓN` o `GENÉRICA KMS`, sin repetir la línea del Registro. En ese caso se omite el canal de Windows para no confundir RETAIL con una licencia individual comprada. El estado de activación se mantiene sin cambios.
+
+En los demás casos, las claves genéricas conocidas del Registro se sustituyen por `GENÉRICA · INSTALACIÓN` o `GENÉRICA · KMS`: no se imprimen sus caracteres. Su detección exige comparar la **clave completa** con `auditoria/generic_keys.py`; compartir los últimos cinco caracteres no basta. El catálogo inicial incluye las predeterminadas Home/Pro y GVLK de clientes Windows 10/11 y LTSC/LTSB. Una clave ausente del catálogo no se declara individual, válida ni no genérica. [Catálogo de GVLK de Microsoft](https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys).
 
 
 Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes, **sin lanzar PowerShell**. Una consulta lenta no bloquea la interfaz. Hay un límite visual de 25 segundos; un proveedor bloqueado no impide cerrar la aplicación. La lectura corresponde a una instantánea: vuelve a abrir la app para reflejar cambios de hardware o cargador.

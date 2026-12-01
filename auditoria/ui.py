@@ -200,6 +200,16 @@ class AuditWindow(QWidget):
         p.setPen(MUTED)
         p.drawText(QRectF(margin, 39, self.width() * 0.65, 22),
                    Qt.AlignmentFlag.AlignVCenter, f'Auditoría de salida · Antes de calidad   |   {self.snapshot_time}')
+        badge, color = self.collection_badge()
+        p.setFont(font(12))
+        badge_w = QFontMetricsF(p.font()).horizontalAdvance(badge) + 24
+        rect = QRectF(self.width() - margin - badge_w, 15, badge_w, 30)
+        p.setPen(QPen(color, 1))
+        p.setBrush(QColor('#172a37'))
+        p.drawRoundedRect(rect, 9, 9)
+        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, badge)
+
+    def collection_badge(self):
         if self.demo:
             badge = 'DEMO · DATOS FICTICIOS'
             color = TONES['warning']
@@ -210,15 +220,9 @@ class AuditWindow(QWidget):
             badge = 'LECTURA CON INCIDENCIAS'
             color = TONES['warning']
         else:
-            badge = 'LECTURA FINALIZADA'
-            color = TONES['good']
-        p.setFont(font(12))
-        badge_w = QFontMetricsF(p.font()).horizontalAdvance(badge) + 24
-        rect = QRectF(self.width() - margin - badge_w, 15, badge_w, 30)
-        p.setPen(QPen(color, 1))
-        p.setBrush(QColor('#172a37'))
-        p.drawRoundedRect(rect, 9, 9)
-        p.drawText(rect, Qt.AlignmentFlag.AlignCenter, badge)
+            badge = 'DATOS RECOPILADOS'
+            color = MUTED
+        return badge, color
 
 
 def draw_icon(p: QPainter, kind: str, rect: QRectF, color: QColor):
