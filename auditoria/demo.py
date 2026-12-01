@@ -9,7 +9,7 @@ def sections(laptop=False):
             Row('MODELO', 'Latitude 5420' if laptop else 'OptiPlex 7090', 'computer'),
             Row('SN', 'DEMO123', 'barcode')]),
         'licencia': Section('licencia', 'WINDOWS Y LICENCIA', license_rows('Windows 11 Pro',
-            [{'LicenseStatus': 1, 'Description': 'Windows(R) Operating System, OEM_DM channel'}],
+            [{'LicenseStatus': 1, 'PartialProductKey': 'KLMNO', 'Description': 'Windows(R) Operating System, OEM_DM channel'}],
             'ABCDE-12345-FGHIJ-67890-KLMNO', 'ABCDE-12345-FGHIJ-67890-KLMNO')),
         'ram': Section('ram', 'MEMORIA RAM', ram_rows([
             {'Capacity': 8 * 2**30, 'SMBIOSMemoryType': 26, 'ConfiguredClockSpeed': 3200,

@@ -46,11 +46,27 @@ El resultado estará en `Engine/dist/archivo_unico/SegundaAuditoria.exe`. Este f
 ## Pantalla y datos
 
 - **Equipo**: marca, modelo y SN suministrados por la BIOS.
-- **Windows**: edición, canal y activación instalada en una línea. Clave del Registro y clave OEM: una sola línea si son iguales; ambas resaltadas cuando difieren. Claves ausentes: `NO DISPONIBLE`.
+- **Windows**: edición, canal y activación instalada en una línea. Se comparan los últimos cinco caracteres de la instalada (el dato que muestra `slmgr`) con las claves del Registro y del firmware. Claves ausentes: `NO DISPONIBLE`.
+
 - **RAM**: total y módulos numerados, tipo, velocidad y fabricante/modelo, una línea por módulo.
 - **Discos**: numerados con tipo, modelo, capacidad y SN. Aparecen primero los datos básicos y después se completa la clasificación SSD/HDD cuando está disponible.
 - **Pantalla**: sólo si Windows identifica el equipo como portátil; resolución actual de cada monitor conectado.
 - **Batería**: sólo cuando se detecta; carga, cargador, salud, capacidades, voltaje, potencia, mA estimados y ciclos cuando el firmware informa de ellos.
+
+### Selección de claves para la foto
+
+| Resultado | Claves que aparecen |
+| --- | --- |
+| La instalada coincide parcialmente sólo con OEM | Sólo OEM |
+| Coincide parcialmente sólo con Registro | Registro y OEM disponibles |
+| Registro y OEM son exactamente iguales | Una sola clave con ambos orígenes |
+| Registro y OEM son distintas pero comparten el sufijo instalado | Ambas; coincidencia ambigua |
+| No hay coincidencia, falta el sufijo o hay varios registros activos incompatibles | Claves disponibles sin atribuirles la activación |
+
+La línea `INSTALADA` indica **Coincide (5)**, **Sin coincidencia (5)** o **ambigua**. No representa una comprobación de la clave completa. La app obtiene ese dato directamente de `SoftwareLicensingProduct.PartialProductKey`, sin ejecutar ni analizar la salida traducida de `slmgr`.
+
+Las claves genéricas conocidas del Registro se sustituyen por `GENÉRICA · INSTALACIÓN` o `GENÉRICA · KMS`: no se imprimen sus caracteres. Su detección exige comparar la **clave completa** con `auditoria/generic_keys.py`; compartir los últimos cinco caracteres no basta. El catálogo inicial incluye las predeterminadas Home/Pro y GVLK de clientes Windows 10/11 y LTSC/LTSB. Una clave ausente del catálogo no se declara individual, válida ni no genérica. [Catálogo de GVLK de Microsoft](https://learn.microsoft.com/windows-server/get-started/kms-client-activation-keys).
+
 
 Las consultas se ejecutan directamente mediante COM/WMI, en hilos independientes, **sin lanzar PowerShell**. Una consulta lenta no bloquea la interfaz. Hay un límite visual de 25 segundos; un proveedor bloqueado no impide cerrar la aplicación. La lectura corresponde a una instantánea: vuelve a abrir la app para reflejar cambios de hardware o cargador.
 
@@ -71,6 +87,8 @@ La versión PowerShell se sigue ejecutando desde `Scripts/sn.cmd`, con `sn.ps1` 
 ## Validación y límites
 
 Las claves del Registro (`BackupProductKeyDefault`) pueden ser genéricas o anteriores. El canal y la activación pertenecen a la **licencia instalada** y no validan por separado la clave OEM o la del Registro. No se instala ni se modifica ninguna clave. Un valor desconocido no se sustituye por un PASS.
+
+Una coincidencia de cinco caracteres no prueba que la clave almacenada haya originado la activación. Windows puede mostrar una clave genérica aunque la activación use una licencia digital o la OEM.
 
 Los datos dependen de Windows y del firmware. No se deduce SSD/HDD sólo a partir de SCSI o de un tamaño. Las capacidades de batería se muestran en mWh sólo cuando no son unidades relativas. Los mA se estiman a partir de potencia y voltaje. En equipos con varias baterías, los detalles de telemetría se mantienen separados si no existe una identidad inequívoca.
 

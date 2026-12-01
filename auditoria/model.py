@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 import re
 from typing import Any
+from .generic_keys import generic_kind
 
 ND = 'NO DISPONIBLE'
 
@@ -49,18 +50,67 @@ def normalize_key(value: Any) -> str | None:
     return key if re.fullmatch(r'[A-Z0-9]{5}(?:-[A-Z0-9]{5}){4}', key) else None
 
 
-def key_rows(registry: Any, firmware: Any, oem_description: Any = None) -> list[Row]:
+def normalize_partial(value: Any) -> str | None:
+    partial = clean(value, '').upper()
+    return partial if re.fullmatch(r'[A-Z0-9]{5}', partial) else None
+
+
+def installed_partial(products: list[dict]) -> tuple[str | None, bool]:
+    # Prefer the currently licensed record; an inactive older edition cannot select a key.
+    active = [p for p in products if p.get('LicenseStatus') == 1]
+    candidates = active or products
+    partials = [normalize_partial(p.get('PartialProductKey')) for p in candidates]
+    if partials and all(partials) and len(set(partials)) == 1:
+        return partials[0], False
+    return None, len(candidates) > 1
+
+
+def key_rows(registry: Any, firmware: Any, oem_description: Any = None,
+             partial: Any = None, ambiguous: bool = False) -> list[Row]:
     reg, oem = normalize_key(registry), normalize_key(firmware)
+    partial = normalize_partial(partial)
+    match_reg = bool(partial and reg and reg[-5:] == partial)
+    match_oem = bool(partial and oem and oem[-5:] == partial)
+    different = bool(reg and oem and reg != oem)
+
+    def stored(label, key, tone='normal'):
+        kind = generic_kind(key)
+        return Row(label, f'GENÉRICA · {kind}' if kind else key or ND, 'key', tone)
+
+    def with_oem(rows):
+        if oem and oem_description:
+            rows.append(Row('OEM', clean(oem_description), 'key'))
+        return rows
+
+    prefix = []
+    if ambiguous:
+        prefix = [Row('INSTALADA', 'VARIAS CLAVES · comparación ambigua', 'warning', 'warning')]
+        # Never allow a caller's partial to override an explicitly ambiguous selection.
+        match_reg = match_oem = False
+    elif partial:
+        # Hide even the generic suffix when the complete stored generic is recognized.
+        known_generic = (match_reg and generic_kind(reg)) or (match_oem and generic_kind(oem))
+        tail = '' if known_generic else partial + ' | '
+        if match_reg and match_oem and different:
+            message = 'AMBIGUA · Registro / OEM (5)'
+        elif match_oem:
+            message = 'Coincide (5): REGISTRO / OEM' if match_reg else 'Coincide (5): OEM'
+        elif match_reg:
+            message = 'Coincide (5): REGISTRO GENÉRICO' if known_generic else 'Coincide (5): REGISTRO'
+        else:
+            message = 'Sin coincidencia (5)'
+        prefix = [Row('INSTALADA', tail + message, 'key',
+                      'warning' if different and match_oem and match_reg else 'normal')]
+
     if reg and oem and reg == oem:
-        return [Row('CLAVE REGISTRO = OEM', reg, 'key', 'good')]
-    different = bool(reg and oem)
-    rows = [Row('CLAVES', 'DISTINTAS', 'warning', 'warning')] if different else []
+        return prefix + [stored('CLAVE REGISTRO = OEM', reg, 'normal' if generic_kind(reg) else 'good')]
+    if match_oem and not match_reg:
+        # The requested compact OEM-only view is based on a partial match, not proof of activation origin.
+        return with_oem(prefix + [stored('CLAVE OEM', oem)])
+    if different and not prefix:
+        prefix.append(Row('CLAVES', 'DISTINTAS', 'warning', 'warning'))
     tone = 'warning' if different else 'normal'
-    rows += [Row('CLAVE REGISTRO', reg or ND, 'key', tone),
-             Row('CLAVE OEM', oem or ND, 'key', tone)]
-    if oem and oem_description:
-        rows.append(Row('OEM', clean(oem_description), 'key'))
-    return rows
+    return with_oem(prefix + [stored('CLAVE REGISTRO', reg, tone), stored('CLAVE OEM', oem, tone)])
 
 
 STATES = {0: 'SIN LICENCIA', 1: 'ACTIVADO', 2: 'EN GRACIA', 3: 'EN GRACIA',
@@ -86,7 +136,10 @@ def license_rows(edition: Any, products: list[dict], registry: Any,
                         'good' if state == 'ACTIVADO' else 'warning'))
     if not rows:
         rows.append(Row('WINDOWS', f'{edition} | LICENCIA N/D', 'windows', 'warning'))
-    rows.extend(key_rows(registry, firmware, description))
+    partial, ambiguous = installed_partial(products)
+    if not partial and not ambiguous:
+        rows.append(Row('INSTALADA (últimos 5)', ND, 'key'))
+    rows.extend(key_rows(registry, firmware, description, partial, ambiguous))
     return rows
 
 
