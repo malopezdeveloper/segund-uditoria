@@ -112,6 +112,10 @@ Cada conector se muestra con **icono propio de su familia**, nombre y número (`
 
 Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus checks editados. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todos los checks al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro PC.
 
+**Conexión a internet**, a la derecha del recuadro de puertos, lanza un ping a **8.8.8.8** al pulsarlo. El icono de red cableada se ilumina en verde sólo al recibir respuesta; queda en naranja si no responde o falla la consulta. La operación es asíncrona y puede repetirse. El indicador se conserva en modo foto. Comprueba conectividad ICMP con esa dirección; no comprueba DNS ni navegación web y un bloqueo de ICMP puede impedir la respuesta aunque exista acceso a Internet.
+
+El botón con el símbolo de apagado está a la derecha del SN inferior. Pide confirmación antes de solicitar el apagado de Windows y no fuerza el cierre de aplicaciones. Se oculta en modo foto.
+
 La lista envuelve conectores completos en varias líneas y forma parte del ajuste de tamaño de letra para la foto. **La propuesta no es un inventario físico garantizado ni una prueba automática:** el técnico confirma el esquema y el funcionamiento. La consulta nativa USB necesita validación en Windows real; los parsers, deduplicación, mezcla de fuentes e interfaz se comprueban con fixtures y pruebas gráficas sin hardware Windows.
 
 Referencias: [conectores WMI](https://learn.microsoft.com/windows/win32/cimwin32prov/win32-portconnector), [propiedades de conectores USB](https://learn.microsoft.com/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_port_connector_properties), [capacidades del puerto USB](https://learn.microsoft.com/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_port_properties) y [NetAdapter](https://learn.microsoft.com/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapter).

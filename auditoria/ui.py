@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent
-from PySide6.QtWidgets import QWidget, QDialog
+from PySide6.QtWidgets import QWidget, QDialog, QMessageBox
 from .model import Row, Section
 from .collector import Collector, TITLES
 from .label_editor import LicenseLabelEditor
@@ -13,6 +13,7 @@ from .ports import PortChecklist
 from .ports_dialog import PortsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
+from .system_actions import InternetProbe, shutdown_windows
 import re
 
 BG = QColor('#0a101c')
@@ -62,6 +63,10 @@ class AuditWindow(QWidget):
         self.last_sn_rects = []
         self.last_sn_font_size = 0
         self.last_text_rects = []
+        self.internet = InternetProbe(self)
+        self.internet.changed.connect(lambda state:self.update())
+        self.internet_rect = QRectF()
+        self.shutdown_rect = QRectF()
         self.ports = PortChecklist()
         self.port_hit_rects = []
         self.port_config_rect = QRectF()
@@ -193,6 +198,10 @@ class AuditWindow(QWidget):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.internet_rect.contains(event.position()):
+                self.internet.start();event.accept();return
+            if self.shutdown_rect.contains(event.position()):
+                self.request_shutdown();event.accept();return
             for rect, key in self.font_buttons:
                 if rect.contains(event.position()):
                     self.increase_section_font(key)
@@ -213,6 +222,19 @@ class AuditWindow(QWidget):
         if self.label_editor.isVisible():
             self.label_editor.cancel()
         super().mousePressEvent(event)
+
+    def request_shutdown(self):
+        self.label_editor.cancel()
+        answer=QMessageBox.question(self,'Apagar unidad','¿Quieres apagar este equipo?',
+                                   QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,
+                                   QMessageBox.StandardButton.No)
+        if answer==QMessageBox.StandardButton.Yes:
+            try:shutdown_windows()
+            except OSError as exc:QMessageBox.warning(self,'No se pudo apagar',str(exc))
+
+    def closeEvent(self,event):
+        self.internet.stop()
+        super().closeEvent(event)
 
     def resizeEvent(self, event):
         if hasattr(self, 'label_editor'):
@@ -489,6 +511,7 @@ class AuditWindow(QWidget):
         self.last_text_rects = []
         self.paint_header(p,margin,52)
         self.paint_serials(p,top_sn,bottom_sn)
+        self.paint_shutdown(p,bottom_sn)
         pad, icon, icon_gap, line_h, heading_h = measures
         self.registry_row_rect=QRectF();self.registry_row=None
         self.port_hit_rects=[];self.port_config_rect=QRectF()
@@ -507,7 +530,7 @@ class AuditWindow(QWidget):
                            (region.height()-heading_h)/max(1,count))
                 section_metrics=(pad,icon,icon_gap,line_h,heading_h)
                 if not self.photo_mode:
-                    button=QRectF(block.rect.right()-pad-24,y-1,24,24)
+                    button=QRectF(block.rect.right()-pad-24-(220 if section.key=="puertos" else 0),y-1,24,24)
                     self.font_buttons.append((button,section.key))
                     p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
                     p.drawRoundedRect(button,4,4);p.setPen(INK);p.setFont(font(20))
@@ -579,7 +602,7 @@ class AuditWindow(QWidget):
         while size>1:
             f=font(size);f.setFamily('Consolas')
             metrics=QFontMetricsF(f)
-            if metrics.horizontalAdvance(text)<=top.width()-8 and metrics.height()<=min(top.height(),bottom.height())-6:
+            if metrics.horizontalAdvance(text)<=top.width()-112 and metrics.height()<=min(top.height(),bottom.height())-6:
                 break
             size-=1
         self.last_sn_rects=[QRectF(top),QRectF(bottom)]
@@ -588,6 +611,41 @@ class AuditWindow(QWidget):
         p.setFont(f);p.setPen(INK)
         for rect in (top,bottom):
             p.drawText(rect,Qt.AlignmentFlag.AlignCenter,text)
+
+    def paint_shutdown(self,p,bottom):
+        self.shutdown_rect=QRectF()
+        if self.photo_mode:return
+        side=min(48,bottom.height()-6)
+        self.shutdown_rect=QRectF(bottom.right()-side,bottom.center().y()-side/2,side,side)
+        r=self.shutdown_rect
+        p.save();p.setBrush(QColor('#302230'));p.setPen(QPen(QColor('#74505b'),1))
+        p.drawRoundedRect(r,8,8)
+        p.setPen(QPen(INK,2.6));p.setBrush(Qt.BrushStyle.NoBrush)
+        circle=r.adjusted(side*.24,side*.24,-side*.24,-side*.24)
+        p.drawArc(circle,130*16,280*16)
+        p.drawLine(QPointF(r.center().x(),r.top()+side*.18),QPointF(r.center().x(),r.center().y()))
+        p.restore()
+
+    def paint_internet(self,p,rect):
+        self.internet_rect=rect
+        state=self.internet.state
+        color=QColor('#69f5a0') if state=='ok' else TONES['warning'] if state=='failed' else CYAN if state=='running' else MUTED
+        p.save()
+        if state=='ok':
+            p.setPen(QPen(QColor('#235d3d'),5));p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(rect.adjusted(1,1,-1,-1),6,6)
+        p.setBrush(QColor('#163d2b') if state=='ok' else QColor('#1b2b3c'))
+        p.setPen(QPen(color,1));p.drawRoundedRect(rect,5,5)
+        # Monitor y conector Ethernet, como el indicador de red cableada de Windows.
+        x,y=rect.x()+7,rect.center().y()
+        p.setBrush(Qt.BrushStyle.NoBrush);p.setPen(QPen(color,1.5))
+        p.drawRoundedRect(QRectF(x,y-7,16,11),1,1)
+        p.drawLine(QPointF(x+8,y+4),QPointF(x+8,y+8))
+        p.drawLine(QPointF(x+3,y+8),QPointF(x+13,y+8))
+        p.drawRect(QRectF(x+12,y,7,7))
+        p.setFont(font(12));p.setPen(color)
+        p.drawText(rect.adjusted(32,0,-5,0),Qt.AlignmentFlag.AlignVCenter,'Conexión a internet')
+        p.restore()
 
     def paint_controls(self,p,margin):
         rect=QRectF(margin,self.height()-26,self.width()-2*margin,23)
@@ -616,13 +674,14 @@ class AuditWindow(QWidget):
         p.setFont(header_font)
         p.setPen(CYAN)
         button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
-        self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-32,y-2,button_width,heading_h+3)
-        p.drawText(QRectF(x,y,width-(button_width+44 if not self.photo_mode else 0),heading_h),
+        self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-252,y-2,button_width,heading_h+3)
+        p.drawText(QRectF(x,y,width-(button_width+264 if not self.photo_mode else 220),heading_h),
                    Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.ports.title)
         if not self.photo_mode:
             p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
             p.drawRoundedRect(self.port_config_rect,5,5);p.setPen(INK)
             p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Configurar')
+        self.paint_internet(p,QRectF(x+width-210,y-2,210,heading_h+3))
         y += heading_h
         lines, (checkbox, inner_gap, spacing, port_icon_size) = self.port_lines(size, width)
         p.setFont(font(size))
