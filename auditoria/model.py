@@ -1,6 +1,7 @@
 """Datos y reglas de presentación. No importa Windows ni la interfaz."""
 from dataclasses import dataclass, field
 import re
+import logging
 from typing import Any
 from .generic_keys import generic_kind
 
@@ -237,7 +238,14 @@ def is_portable(pc: dict, chassis: list[dict]) -> bool:
 def battery_health(design_capacity: Any, full_capacity: Any) -> str:
     """Ratio entre capacidades de la misma batería, independiente de su carga actual."""
     design, maximum = number(design_capacity), number(full_capacity)
-    return f'{fmt(100 * maximum / design)} %' if design and maximum else 'N/D'
+    if not design or not maximum:
+        return 'N/D'
+    calculated=100 * maximum / design
+    if calculated > 100:
+        logging.getLogger(__name__).warning(
+            'Salud de batería limitada: calculada=%.6f%%; mostrada=100%%; diseño=%s; máxima=%s',
+            calculated,design,maximum)
+    return f'{fmt(min(100.0,calculated))} %'
 
 
 def battery_detail(status: dict, static: dict, full: dict, cycles: dict, index: int) -> list[Row]:

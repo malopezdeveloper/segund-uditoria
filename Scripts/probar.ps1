@@ -195,4 +195,14 @@ for ($i=0;$i -lt 10;$i++) {Write-AuditLog 'parallel' 'diagnóstico concurrente'}
     $script:fakeMsdm=$bad;$oem=Get-OemFirmware
     Check (!$oem.Key -and $oem.State -eq 'invalid') 'Tabla inválida conserva diagnóstico y no inventa clave'
 } finally {Set-AuditLogContext $null $null;if (Test-Path $logFolder) {Remove-Item $logFolder -Recurse -Force}}
+$folder=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+try {
+    $path=Initialize-AuditLog $folder
+    $design=[pscustomobject]@{Capabilities=0;DesignedCapacity=54000}
+    $maximum=[pscustomobject]@{FullChargedCapacity=57167}
+    Check ((Health $design $maximum) -eq '100 %') 'Salud estimada nunca supera 100 %'
+    $log=[IO.File]::ReadAllText($path)
+    Check ($log.Contains('calculada=') -and $log.Contains('mostrada=100%') -and $log.Contains('57167')) 'Registrar salud calculada y conservar capacidades originales'
+    Check ($design.DesignedCapacity -eq 54000 -and $maximum.FullChargedCapacity -eq 57167) 'No alterar datos de batería para limitar la presentación'
+} finally {Set-AuditLogContext $null $null;if (Test-Path $folder) {Remove-Item $folder -Recurse -Force}}
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

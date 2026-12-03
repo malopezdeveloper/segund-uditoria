@@ -155,7 +155,7 @@ Registran sesión, fecha, proceso/hilo cuando corresponde, versión de entorno, 
 
 Si la ubicación principal no permite escribir, se usa `%TEMP%\SegundaAuditoria` con el mismo nombre de log y se deja constancia del cambio. Si tampoco es posible allí, aparece un aviso. Hay rotación con dos copias previas; los logs y sus copias quedan excluidos de Git. En Python la rotación es a 1 MB y en PowerShell a 2 MB; los runspaces PowerShell comparten un bloqueo de escritura.
 
-Validados 148 tests de Python y 50 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
+Validados 149 tests de Python y 53 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
 
 ## Estructura
 
@@ -198,3 +198,7 @@ PySide6-Essentials usa módulos de Qt distribuidos bajo LGPL/GPL/comercial: cons
 ### Almacenamiento USB excluido
 
 Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIENTO, incluido el USB de auditoría. Se comprueba InterfaceType, identificador PNP USB y BusType de los proveedores de almacenamiento, también para unidades UASP que Windows presenta como SCSI. No se filtra por el nombre comercial ni por capacidad; las conexiones desconocidas se conservan. Los discos restantes se renumeran desde DISCO 1. Esto no elimina los conectores USB de la lista de puertos y no cambia la ubicación de las capturas.
+
+### Límite de salud de batería
+
+La salud estimada presentada nunca supera el **100 %** en ninguna versión. Si máxima/diseño da un resultado superior, se muestra 100 % y el log registra el porcentaje calculado y las capacidades que lo originaron. Las capacidades originales se mantienen sin modificar; los valores no disponibles siguen como N/D.

@@ -28,7 +28,11 @@ function AbsoluteBattery($static) {
 }
 function Health($static,$full) {
     if ((AbsoluteBattery $static) -and (NumberOK $static.DesignedCapacity) -and (NumberOK $full.FullChargedCapacity)) {
-        return ('{0:0.#} %' -f (100*$full.FullChargedCapacity/$static.DesignedCapacity))
+        $calculated=100*$full.FullChargedCapacity/$static.DesignedCapacity
+        if ($calculated -gt 100) {
+            Write-AuditLog 'bateria-salud' ("calculada="+$calculated+"%; mostrada=100%; diseño="+$static.DesignedCapacity+"; máxima="+$full.FullChargedCapacity) $null 'WARN'
+        }
+        return ('{0:0.#} %' -f [Math]::Min(100.0,$calculated))
     }; return 'N/D'
 }
 function NormalID($value) { return (([string]$value).ToUpperInvariant() -replace '_\d+$','').Replace('/','\') }

@@ -78,7 +78,7 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 
 ## Validación
 
-**50 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**53 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.
 
@@ -97,3 +97,7 @@ La interfaz muestra **NO RECUPERADA**; añade **ERROR DE LECTURA** o **DATOS NO 
 Los runspaces comparten el log mediante un mutex; se conservan hasta dos copias rotadas de 2 MB. Si el directorio no permite escribir, se usa `%TEMP%\SegundaAuditoria\SegundaAuditoria-PowerShell.log`. Si falla también esa ubicación, aparece un aviso. Los logs se excluyen del repositorio. Antes de compartirlos, revisa nombres de usuario y rutas que puedan figurar en los errores.
 
 Las pruebas generan tablas de firmware simuladas y logs temporales que se eliminan al terminar; no consultan el firmware real. La interfaz y la API nativa siguen pendientes de validación con hardware Windows.
+
+### Límite de salud de batería
+
+La salud estimada presentada nunca supera el **100 %** en ninguna versión. Si máxima/diseño da un resultado superior, se muestra 100 % y el log registra el porcentaje calculado y las capacidades que lo originaron. Las capacidades originales se mantienen sin modificar; los valores no disponibles siguen como N/D.

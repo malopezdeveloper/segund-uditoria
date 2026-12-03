@@ -112,3 +112,22 @@ class UsbDiskTests(unittest.TestCase):
         self.assertFalse(is_usb_disk({'Model':'USB brand SATA disk','InterfaceType':'SCSI'}))
         self.assertFalse(is_usb_disk({'Index':1},buses=[{'Number':2,'BusType':7}]))
         self.assertFalse(is_usb_disk({'Index':1},buses=[{'Number':1,'BusType':17}]))
+
+
+class BatteryHealthLimitTests(unittest.TestCase):
+    def test_limit_with_diagnostic_and_original_capacities_preserved(self):
+        from auditoria.model import battery_health,battery_detail
+        with self.assertLogs('auditoria.model',level='WARNING') as logs:
+            self.assertEqual(battery_health(54000,57167),'100 %')
+        self.assertIn('calculada=105.864815%',logs.output[0])
+        self.assertEqual(battery_health(50000,50000),'100 %')
+        self.assertEqual(battery_health(50000,40000),'80 %')
+        self.assertEqual(battery_health(0,40000),'N/D')
+        static={'Capabilities':0,'DesignedCapacity':54000}
+        full={'FullChargedCapacity':57167}
+        rows=battery_detail({'RemainingCapacity':57167},static,full,{},1)
+        self.assertIn('Salud estimada: 100 %',rows[0].value)
+        self.assertIn('57167',rows[1].value)
+        self.assertIn('54000',rows[1].value)
+        self.assertEqual(static['DesignedCapacity'],54000)
+        self.assertEqual(full['FullChargedCapacity'],57167)
