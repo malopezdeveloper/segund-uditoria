@@ -8,6 +8,10 @@ from contextlib import contextmanager
 import logging
 import re
 import sys
+from time import monotonic
+from dataclasses import replace
+from .diagnostics import error_details
+from .firmware import recover_oem
 from .model import (ND, Row, Section, clean, ram_rows, disk_rows, license_rows,
                     is_portable, battery_detail, battery_health, is_usb_disk)
 
@@ -21,6 +25,15 @@ class Wmi:
         self.connections = {}
 
     def query(self, query: str, namespace: str = r'root\cimv2') -> list[dict]:
+        start=monotonic()
+        try:
+            return self._query(query,namespace)
+        except Exception as exc:
+            log.error('WMI falló: namespace=%s; query=%s; elapsed=%.3fs; %s',
+                      namespace,query,monotonic()-start,error_details(exc))
+            raise
+
+    def _query(self, query: str, namespace: str = r'root\cimv2') -> list[dict]:
         if namespace not in self.connections:
             self.connections[namespace] = self.locator.ConnectServer('.', namespace)
         # Forward-only and semisynchronous: no Count access or full class enumeration in Python.
@@ -38,7 +51,7 @@ class Wmi:
         try:
             return self.query(query, namespace)
         except Exception as exc:
-            log.warning('Consulta opcional no disponible (%s)', type(exc).__name__)
+            log.warning('Consulta opcional fallida: namespace=%s; query=%s; %s',namespace,query,error_details(exc))
             return []
 
     def close(self):
@@ -116,7 +129,8 @@ def read_registry_key() -> str | None:
                             r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform',
                             0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
             return winreg.QueryValueEx(key, 'BackupProductKeyDefault')[0]
-    except OSError:
+    except OSError as exc:
+        log.warning('Licencia Registro: lectura no disponible; %s',error_details(exc))
         return None
 
 
@@ -124,10 +138,14 @@ def licensing(wmi: Wmi) -> list[Section]:
     os_info = first(wmi.optional('SELECT Caption FROM Win32_OperatingSystem'))
     products = wmi.optional("SELECT Name, Description, PartialProductKey, LicenseStatus FROM SoftwareLicensingProduct "
                             "WHERE ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL")
-    service = first(wmi.optional('SELECT OA3xOriginalProductKey, OA3xOriginalProductKeyDescription FROM SoftwareLicensingService'))
-    rows = license_rows(os_info.get('Caption'), products, read_registry_key(),
-                        service.get('OA3xOriginalProductKey'), service.get('OA3xOriginalProductKeyDescription'))
-    return [Section('licencia', 'WINDOWS Y LICENCIA', rows)]
+    oem = recover_oem(wmi)
+    rows = license_rows(os_info.get('Caption'), products, read_registry_key(),oem.key,oem.description)
+    if not oem.key:
+        rows=[replace(row,value=oem.unavailable_text,tone='warning') if row.label=='CLAVE OEM' else row for row in rows]
+    log.info('Diagnóstico OEM: source=%s; state=%s; WMI=%s; MSDM=%s',oem.source,oem.state,oem.wmi_state,oem.msdm_state)
+    return [Section('licencia', 'WINDOWS Y LICENCIA', rows,
+                    metadata={'oem_source':oem.source,'oem_state':oem.state})]
+
 
 
 def memory(wmi: Wmi) -> list[Section]:

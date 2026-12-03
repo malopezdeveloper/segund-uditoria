@@ -17,6 +17,8 @@ from .system_actions import InternetProbe, shutdown_windows
 from .snapshots import save_snapshot
 from .device_types import DEVICE_TYPES, paint_device, device_icon
 import re
+import logging
+from .diagnostics import error_details
 
 BG = QColor('#0a101c')
 CARD = QColor('#101d2d')
@@ -279,7 +281,9 @@ class AuditWindow(QWidget):
                                    QMessageBox.StandardButton.No)
         if answer==QMessageBox.StandardButton.Yes:
             try:shutdown_windows()
-            except OSError as exc:QMessageBox.warning(self,'No se pudo apagar',str(exc))
+            except OSError as exc:
+                logging.getLogger(__name__).error('Apagado fallido: %s',error_details(exc))
+                QMessageBox.warning(self,'No se pudo apagar',str(exc))
 
     def resizeEvent(self, event):
         if hasattr(self, 'label_editor'):
@@ -370,6 +374,7 @@ class AuditWindow(QWidget):
         try:
             self.last_snapshot = save_snapshot(self.grab(),self.serial_number(),self.snapshot_directory)
         except (OSError,ValueError) as exc:
+            logging.getLogger(__name__).error('Guardado de captura fallido: %s',error_details(exc))
             QMessageBox.warning(self,'No se pudo guardar la captura',
                                 'No se ha guardado la foto en snapshoot. Comprueba el espacio y los permisos del USB.\n'+str(exc))
 

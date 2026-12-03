@@ -4,11 +4,19 @@ $ErrorActionPreference='Stop'
 try {
 Add-Type -AssemblyName @('System.Windows.Forms','System.Drawing','Microsoft.VisualBasic')
 [System.Windows.Forms.Application]::EnableVisualStyles()
-$required=@('recopilar.ps1','interfaz.ps1','capturas.ps1','catalogos.json')
+. (Join-Path $PSScriptRoot 'diagnostico.ps1')
+$logPath=Initialize-AuditLog $PSScriptRoot
+if (!$logPath) {[void][System.Windows.Forms.MessageBox]::Show('No se pudo crear el log junto al script ni en la carpeta temporal. Revisa los permisos.','Diagnóstico no disponible')}
+[System.Windows.Forms.Application]::add_ThreadException({
+    param($sender,$eventArgs)
+    Write-AuditLog 'interfaz' 'Error no interceptado en la interfaz.' $eventArgs.Exception 'ERROR'
+    [void][System.Windows.Forms.MessageBox]::Show('Se ha producido un error. Consulta SegundaAuditoria-PowerShell.log.','Error de interfaz')
+})
+$required=@('recopilar.ps1','interfaz.ps1','capturas.ps1','catalogos.json','diagnostico.ps1','firmware.ps1')
 foreach ($file in $required) {if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) {throw "Falta $file. Copia la carpeta Scripts completa."}}
 . (Join-Path $PSScriptRoot 'recopilar.ps1')
 . (Join-Path $PSScriptRoot 'capturas.ps1')
 $script:catalog=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'catalogos.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 . (Join-Path $PSScriptRoot 'interfaz.ps1')
 }
-catch {[void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Características del equipo - Error');exit 1}
+catch {if (Get-Command Write-AuditLog -ErrorAction SilentlyContinue) {Write-AuditLog 'inicio-fallido' 'No se pudo iniciar la interfaz.' $_ 'ERROR'};[void][System.Windows.Forms.MessageBox]::Show($_.Exception.Message,'Características del equipo - Error');exit 1}

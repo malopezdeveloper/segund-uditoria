@@ -1,5 +1,6 @@
 """Acciones explícitas del técnico: ping asíncrono y apagado de Windows."""
 import os
+import logging
 import re
 import subprocess
 from PySide6.QtCore import QObject, QProcess, QTimer, Signal
@@ -44,13 +45,17 @@ class InternetProbe(QObject):
         self.deadline.stop()
         if self.state!='running':return
         output=bytes(self.process.readAllStandardOutput())
-        self.set_state('ok' if echo_received(output,code,status==QProcess.ExitStatus.NormalExit) else 'failed')
+        success=echo_received(output,code,status==QProcess.ExitStatus.NormalExit)
+        logging.getLogger(__name__).info('Ping 8.8.8.8 finalizado: success=%s; exit=%s; status=%s',success,code,status)
+        self.set_state('ok' if success else 'failed')
 
     def failed(self,error):
         self.deadline.stop()
+        logging.getLogger(__name__).warning('No se pudo ejecutar ping: error=%s',error)
         if self.state=='running':self.set_state('failed')
 
     def timed_out(self):
+        logging.getLogger(__name__).warning('Ping 8.8.8.8 agotó tiempo (4s)')
         self.set_state('failed');self.process.kill()
 
     def stop(self):

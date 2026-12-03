@@ -217,6 +217,7 @@ $snapshotTimer.Add_Tick({
     if (!$script:photo -or $script:closing) {return}
     try {$script:lastSnapshot=Save-AuditSnapshot $panel $script:sn (Join-Path $PSScriptRoot 'snapshoot')}
     catch {
+        Write-AuditLog 'captura' 'No se pudo guardar la captura.' $_ 'ERROR'
         [Windows.Forms.Cursor]::Show()
         try {[void][Windows.Forms.MessageBox]::Show($form,'No se ha guardado la foto en snapshoot. Comprueba el espacio y los permisos del USB.','Error al guardar captura','OK','Warning')}
         finally {if ($script:photo) {[Windows.Forms.Cursor]::Hide()}}
@@ -358,12 +359,12 @@ $panel.Add_MouseClick({
             if ($script:net -ne 'running') {
                 if ($script:ping) {$script:ping.Dispose()}
                 $script:ping=New-Object Net.NetworkInformation.Ping
-                try {$script:pingTask=$script:ping.SendPingAsync('8.8.8.8',1500);$script:net='running'} catch {$script:net='failed'}
+                try {$script:pingTask=$script:ping.SendPingAsync('8.8.8.8',1500);$script:net='running'} catch {$script:net='failed';Write-AuditLog 'ping' 'No se pudo iniciar ping 8.8.8.8.' $_ 'WARN'}
             }
         }
         'power' {
             $answer=[Windows.Forms.MessageBox]::Show($form,'¿Quieres apagar este equipo?','Apagar unidad','YesNo','Question','Button2')
-            if ($answer -eq 'Yes') {try {Start-Process -FilePath "$env:SystemRoot\System32\shutdown.exe" -ArgumentList @('/s','/t','0') -WindowStyle Hidden} catch {[void][Windows.Forms.MessageBox]::Show('No se pudo solicitar el apagado.','Apagar unidad')}}
+            if ($answer -eq 'Yes') {try {Start-Process -FilePath "$env:SystemRoot\System32\shutdown.exe" -ArgumentList @('/s','/t','0') -WindowStyle Hidden} catch {Write-AuditLog 'apagado' 'No se pudo solicitar el apagado.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show('No se pudo solicitar el apagado.','Apagar unidad')}}
         }
     };$panel.Invalidate()
 })
@@ -379,9 +380,10 @@ $timer.Add_Tick({
                 if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
                 if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN}
                 if ($job.Name -eq 'Puertos' -and !$script:reviewed -and $result.Meta.Counts) {Set-Ports $result.Meta.Counts $false}
-            } catch {$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
+            } catch {Write-AuditLog 'recolector' ("Falló grupo="+$job.Name) $_ 'ERROR';$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
             $job.Done=$true;$job.PS.Dispose();$changed=$true
         } elseif (([DateTime]::UtcNow-$job.Started).TotalSeconds -gt 25) {
+            Write-AuditLog 'timeout' ("grupo="+$job.Name+'; límite=25s') $null 'ERROR'
             $script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE · tiempo agotado' 'warning');Meta=@{};Error=$true}
             if ($job.Name -eq 'Equipo') {$script:sn='N/D'}
             try {[void]$job.PS.BeginStop($null,$null)} catch {}; $job.Done=$true;$changed=$true
@@ -389,7 +391,10 @@ $timer.Add_Tick({
     }
     if ($script:net -eq 'running' -and $script:pingTask.IsCompleted) {
         $script:net='failed'
-        try {if (!$script:pingTask.IsFaulted -and !$script:pingTask.IsCanceled -and $script:pingTask.Result.Status -eq [Net.NetworkInformation.IPStatus]::Success) {$script:net='ok'}} catch {}
+        $replyStatus='No reply'
+        try {if (!$script:pingTask.IsFaulted -and !$script:pingTask.IsCanceled) {$replyStatus=[string]$script:pingTask.Result.Status;if ($script:pingTask.Result.Status -eq [Net.NetworkInformation.IPStatus]::Success) {$script:net='ok'}}}
+        catch {Write-AuditLog 'ping' 'Error leyendo la respuesta.' $_ 'WARN'}
+        Write-AuditLog 'ping' ("state="+$script:net+"; status="+$replyStatus+"; faulted="+$script:pingTask.IsFaulted) $null $(if ($script:net -eq 'ok') {'INFO'} else {'WARN'})
         $changed=$true
     }
     if ($changed) {$panel.Invalidate()}
@@ -400,7 +405,7 @@ $form.Add_KeyDown({
     elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {Apply-FullScreen $form ([Windows.Forms.Screen]::FromControl($form).Bounds)}}
 })
 $panel.Add_Resize({$panel.Invalidate()})
-$form.Add_FormClosing({$script:closing=$true;$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
+$form.Add_FormClosing({$script:closing=$true;Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
 if ($Demo) {
     $script:sn='DEMO123';$device='Sobremesa';if ($Portatil) {$device='Portátil'}
     $script:data.Equipo=Result 'Equipo' @((Row 'MARCA' 'Dell Inc.'),(Row 'MODELO' 'MODELO DE DEMOSTRACIÓN')) @{SN='DEMO123';Device=$device;Portable=[bool]$Portatil}
@@ -412,17 +417,19 @@ if ($Demo) {
     Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false
 } else {
     $worker=@'
-param($kind,$helper,$catalogPath)
+param($kind,$helper,$catalogPath,$logPath,$sessionId)
 . $helper
+Set-AuditLogContext $logPath $sessionId
 try {
  $catalog=Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
  Get-AuditData $kind $catalog
 } catch {
+ Write-AuditLog 'recolector' ("grupo="+$kind) $_ 'ERROR'
  [pscustomobject]@{Kind=$kind;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}
 }
 '@
     foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos')) {
-        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json'))
+        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession)
         $script:jobs+=[pscustomobject]@{Name=$name;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
     }
 }

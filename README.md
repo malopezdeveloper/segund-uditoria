@@ -138,6 +138,25 @@ La carpeta **`snapshoot`** se crea sólo si no existe, **junto al EXE real**, no
 
 Cada nueva entrada en modo foto guarda otra imagen. Salir del modo no guarda, y cancelar inmediatamente la entrada evita la captura pendiente. Un fallo de escritura se avisa; no se guarda en una ubicación alternativa. La carpeta queda excluida de Git. PowerShell aplica el mismo comportamiento junto a `Scripts/sn.ps1`; hay que copiar su carpeta completa, incluido `capturas.ps1`.
 
+## Recuperación OEM y diagnósticos
+
+La clave OEM se consulta de forma independiente de su descripción. Si esa consulta falla, se reintenta con la clase de licencias completa. Si la clave sigue vacía, es inválida o no puede leerse, se intenta la tabla ACPI **MSDM** mediante `GetSystemFirmwareTable`, sin modificar el firmware. Se validan cabecera, tamaño, checksum, tipo y formato de datos antes de usarla; no se buscan claves por coincidencias arbitrarias en memoria.
+
+La pantalla distingue **NO RECUPERADA**, **NO RECUPERADA · ERROR DE LECTURA** y **NO RECUPERADA · DATOS NO VÁLIDOS**. Un dato vacío no se presenta como prueba de inexistencia física. Recuperar una clave tampoco valida por separado su activación ni demuestra el origen de la activación instalada. No se usa la del Registro como sustituto de la OEM.
+
+Para revisar incidencias, conserva los logs:
+
+| Versión | Log junto a la aplicación |
+| --- | --- |
+| Python / EXE | `SegundaAuditoria.log` |
+| PowerShell | `SegundaAuditoria-PowerShell.log` |
+
+Registran sesión, fecha, proceso/hilo cuando corresponde, versión de entorno, etapa, consulta/proveedor, error/HRESULT o código Win32 cuando está disponible, estado vacío/error/tabla inválida, método de recuperación y tiempos agotados. También registran fallos de captura, ping y apagado. **No se vuelcan claves completas ni el contenido binario de MSDM**; se ocultan claves en mensajes y excepciones. El filtro no sustituye una revisión de datos personales antes de compartir el log.
+
+Si la ubicación principal no permite escribir, se usa `%TEMP%\SegundaAuditoria` con el mismo nombre de log y se deja constancia del cambio. Si tampoco es posible allí, aparece un aviso. Hay rotación con dos copias previas; los logs y sus copias quedan excluidos de Git. En Python la rotación es a 1 MB y en PowerShell a 2 MB; los runspaces PowerShell comparten un bloqueo de escritura.
+
+Validados 148 tests de Python y 50 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
+
 ## Estructura
 
 | Ruta | Contenido |

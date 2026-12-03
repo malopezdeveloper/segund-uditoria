@@ -1,5 +1,6 @@
 """Trabajo en hilos daemon: el proveedor WMI no bloquea la ventana ni su cierre."""
 import logging
+from .diagnostics import error_details
 from queue import Queue
 from threading import Thread
 from time import monotonic
@@ -32,7 +33,7 @@ class Collector:
                 for section in function(wmi):
                     self.queue.put(('section', name, section))
         except Exception as exc:
-            logging.getLogger(__name__).warning('No disponible %s (%s)', name, type(exc).__name__)
+            logging.getLogger(__name__).error('Recolector fallido: grupo=%s; %s',name,error_details(exc))
             self.queue.put(('section', name, Section(name, TITLES[name],
                            [Row(TITLES[name], 'NO DISPONIBLE', 'warning', 'warning')], 'error')))
             if name == 'equipo':
@@ -56,6 +57,7 @@ class Collector:
                 changed.append(section)
         if monotonic() - self.started >= TIMEOUT:
             for name in sorted(self.pending):
+                logging.getLogger(__name__).error('Recolector agotó tiempo: grupo=%s; límite=%ss',name,TIMEOUT)
                 self.timed_out.add(name)
                 changed.append(Section(name, TITLES[name], [Row(TITLES[name],
                                 'NO DISPONIBLE · tiempo agotado', 'warning', 'warning')], 'error'))

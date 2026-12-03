@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -133,4 +133,66 @@ Check (!(Is-UsbDisk ([pscustomobject]@{Index=0;Model='Disco USB de nombre comerc
 $script:fixtures=@{'Win32_DiskDrive'=@([pscustomobject]@{Index=0;InterfaceType='USB';Model='Flash';Size=64000000000},[pscustomobject]@{Index=1;InterfaceType='SCSI';Model='Internal';Size=512000000000})}
 $result=Get-AuditData 'Discos' $catalog
 Check ($result.Rows.Count -eq 1 -and $result.Rows[0].Label -eq 'DISCO 1' -and $result.Rows[0].Value -match 'Internal') 'Renumerar discos tras excluir almacenamiento USB'
+$tokens=$null;$errors=$null
+$firmwareAst=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'firmware.ps1'),[ref]$tokens,[ref]$errors)
+$bridge=$firmwareAst.Find({param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $node.Value.Contains('public static class AuditFirmwareRead')},$true)
+Add-Type -TypeDefinition $bridge.Value
+Check ($null -ne ('AuditFirmwareRead' -as [type])) 'Puente nativo compila sin ejecutar la API Windows'
+function Fake-Msdm($key='ABCDE-12345-FGHIJ-67890-KLMNO') {
+    $raw=New-Object byte[] (56+$key.Length)
+    [Text.Encoding]::ASCII.GetBytes('MSDM').CopyTo($raw,0)
+    [BitConverter]::GetBytes([uint32]$raw.Length).CopyTo($raw,4)
+    $raw[8]=1
+    [BitConverter]::GetBytes([uint32]1).CopyTo($raw,36)
+    [BitConverter]::GetBytes([uint32]1).CopyTo($raw,44)
+    [BitConverter]::GetBytes([uint32]$key.Length).CopyTo($raw,52)
+    [Text.Encoding]::ASCII.GetBytes($key).CopyTo($raw,56)
+    $sum=0;foreach ($value in $raw) {$sum=($sum+$value) -band 255};$raw[9]=(256-$sum) -band 255
+    return ,$raw
+}
+$key='ABCDE-12345-FGHIJ-67890-KLMNO'
+$script:fakeMsdm=Fake-Msdm
+Check ((Convert-MsdmKey $script:fakeMsdm) -eq $key) 'MSDM válida recupera clave con checksum correcto'
+$bad=Fake-Msdm;$bad[60]=$bad[60] -bxor 1
+$rejected=$false;try {[void](Convert-MsdmKey $bad)} catch {$rejected=$true}
+Check $rejected 'No usar MSDM corrupta'
+function Read-AcpiMsdm {return ,$script:fakeMsdm}
+function Get-CimInstance($Query,$OperationTimeoutSec,$ErrorAction) {
+    if ($script:fakeWmi -eq 'error') {throw ('Error WMI '+$key)}
+    if ($Query -match 'Description') {throw 'Descripción no disponible'}
+    $value='';if ($script:fakeWmi -eq 'key') {$value=$key}
+    return [pscustomobject]@{OA3xOriginalProductKey=$value}
+}
+$script:fakeWmi='empty'
+$oem=Get-OemFirmware
+Check ($oem.Key -eq $key -and $oem.Source -eq 'ACPI/MSDM' -and $oem.WmiState -eq 'empty') 'OEM vacía en WMI usa lectura nativa'
+$script:fakeWmi='key'
+$oem=Get-OemFirmware
+Check ($oem.Key -eq $key -and $oem.Source -eq 'WMI') 'Fallo de descripción no descarta la clave'
+$logFolder=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+try {
+    $logPath=Initialize-AuditLog $logFolder
+    $script:fakeWmi='error';$oem=Get-OemFirmware
+    Check ($oem.Source -eq 'ACPI/MSDM' -and $oem.WmiState -eq 'error') 'Error de WMI se registra y se recupera con MSDM'
+    $contents=[IO.File]::ReadAllText($logPath)
+    Check ($contents.Contains('OEM-WMI') -and $contents.Contains('[CLAVE OCULTA]') -and !$contents.Contains($key)) 'Log técnico sin claves completas'
+    $workers=@()
+    $workerText=@'
+param($helper,$path,$session)
+. $helper
+Set-AuditLogContext $path $session
+for ($i=0;$i -lt 10;$i++) {Write-AuditLog 'parallel' 'diagnóstico concurrente'}
+'@
+    for ($i=0;$i -lt 4;$i++) {
+        $ps=[PowerShell]::Create()
+        [void]$ps.AddScript($workerText).AddArgument((Join-Path $PSScriptRoot 'diagnostico.ps1')).AddArgument($logPath).AddArgument($script:AuditSession)
+        $workers+=@{PS=$ps;Handle=$ps.BeginInvoke()}
+    }
+    foreach ($worker in $workers) {[void]$worker.PS.EndInvoke($worker.Handle);$worker.PS.Dispose()}
+    $parallel=@([IO.File]::ReadAllLines($logPath) | Where-Object {$_ -match 'stage=parallel'})
+    Check ($parallel.Count -eq 40) 'Log compartido conserva diagnósticos de runspaces concurrentes'
+
+    $script:fakeMsdm=$bad;$oem=Get-OemFirmware
+    Check (!$oem.Key -and $oem.State -eq 'invalid') 'Tabla inválida conserva diagnóstico y no inventa clave'
+} finally {Set-AuditLogContext $null $null;if (Test-Path $logFolder) {Remove-Item $logFolder -Recurse -Force}}
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

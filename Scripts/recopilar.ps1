@@ -1,4 +1,6 @@
 ﻿# Funciones para Windows PowerShell 5.1. No modifica licencias ni hardware.
+. (Join-Path $PSScriptRoot 'diagnostico.ps1')
+. (Join-Path $PSScriptRoot 'firmware.ps1')
 function Clean($value,$fallback='N/D') {
     $text=([string]$value -replace '\s+',' ').Trim()
     if (!$text) { return $fallback }; return $text
@@ -6,10 +8,11 @@ function Clean($value,$fallback='N/D') {
 function Query($class,$namespace='root/cimv2',$filter='') {
     $arguments=@{ClassName=$class;Namespace=$namespace;OperationTimeoutSec=6;ErrorAction='Stop'}
     if ($filter) { $arguments.Filter=$filter }
-    return @(Get-CimInstance @arguments)
+    try {return @(Get-CimInstance @arguments)}
+    catch {Write-AuditLog 'CIM' "class=$class; namespace=$namespace; filter=$filter" $_ 'ERROR';throw}
 }
 function Optional($class,$namespace='root/cimv2',$filter='') {
-    try { return @(Query $class $namespace $filter) } catch { return @() }
+    try { return @(Query $class $namespace $filter) } catch { Write-AuditLog 'CIM-opcional' "class=$class; namespace=$namespace" $_ 'WARN';return @() }
 }
 function Row($label,$value,$tone='normal',$editable=$false) {
     [pscustomobject]@{Label=$label;Value=(Clean $value);Tone=$tone;Editable=$editable}
@@ -94,11 +97,17 @@ function Get-AuditData($kind,$catalog) {
         'Licencia' {
             $os=@(Query 'Win32_OperatingSystem')[0]
             $products=@(Query 'SoftwareLicensingProduct' 'root/cimv2' "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL")
-            $service=@(Optional 'SoftwareLicensingService') | Select-Object -First 1
+            $oem=Get-OemFirmware
+            $service=[pscustomobject]@{OA3xOriginalProductKey=$oem.Key;OA3xOriginalProductKeyDescription=$oem.Description}
             $reg='';$edition=''
-            try {$reg=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform' -ErrorAction Stop).BackupProductKeyDefault} catch {}
+            try {$reg=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SoftwareProtectionPlatform' -ErrorAction Stop).BackupProductKeyDefault} catch {Write-AuditLog 'Registro' 'No se pudo leer BackupProductKeyDefault.' $_ 'WARN'}
             try {$edition=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).EditionID} catch {}
-            return (Result $kind @(Get-LicenseRows $os $products $service $reg $catalog $edition))
+            $rows=@(Get-LicenseRows $os $products $service $reg $catalog $edition)
+            if (!$oem.Key) {
+                $message='NO RECUPERADA';if ($oem.State -eq 'invalid') {$message='NO RECUPERADA · DATOS NO VÁLIDOS'} elseif ($oem.State -eq 'error') {$message='NO RECUPERADA · ERROR DE LECTURA'}
+                foreach ($row in $rows) {if ($row.Label -eq 'CLAVE OEM') {$row.Value=$message;$row.Tone='warning'}}
+            }
+            return (Result $kind $rows @{OemSource=$oem.Source;OemState=$oem.State})
         }
         'RAM' {
             $modules=@(Query 'Win32_PhysicalMemory');$rows=@();$total=($modules | Measure-Object Capacity -Sum).Sum

@@ -16,3 +16,6 @@ Engine/signing/
 
 # Capturas de auditoría locales (pueden incluir licencias).
 snapshoot/
+
+# Rotación de diagnósticos.
+*.log.*

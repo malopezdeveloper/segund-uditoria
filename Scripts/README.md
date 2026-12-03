@@ -4,7 +4,7 @@ Versión independiente para **Windows PowerShell 5.1 y Windows 10/11**, sin Pyth
 
 ## Ejecutar desde el USB
 
-Copia **esta carpeta completa** al pendrive y abre **`sn.cmd`**. No basta con copiar `sn.ps1`: también necesita `recopilar.ps1`, `interfaz.ps1`, `capturas.ps1` y `catalogos.json` en su carpeta.
+Copia **esta carpeta completa** al pendrive y abre **`sn.cmd`**. No basta con copiar `sn.ps1`: también necesita `recopilar.ps1`, `interfaz.ps1`, `capturas.ps1`, `diagnostico.ps1`, `firmware.ps1` y `catalogos.json` en su carpeta.
 
 - `demo.cmd`: abre la ventana con datos ficticios de portátil y el aviso permanente DEMO. No realiza consultas de hardware. Los botones de ping y apagado siguen siendo acciones reales si se pulsan; el apagado pide confirmación.
 - `probar.cmd`: ejecuta comprobaciones de sintaxis y lógica con datos simulados, sin abrir ventanas, probar red ni apagar.
@@ -71,16 +71,29 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 | `recopilar.ps1` | Consultas y reglas de presentación de los datos |
 | `interfaz.ps1` | Ventana, distribución y controles |
 | `capturas.ps1` | Nombre seguro y guardado PNG sin sobrescribir |
+| `firmware.ps1` / `diagnostico.ps1` | Recuperación OEM y diagnósticos sin claves completas |
 | `catalogos.json` | Catálogo local de claves genéricas públicas, puertos y etiquetas |
 | `demo.cmd` | Demostración visual |
 | `probar.cmd` / `probar.ps1` | Comprobaciones sin hardware |
 
 ## Validación
 
-**39 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**50 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.
 
 ### Almacenamiento USB excluido
 
 Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIENTO, incluido el USB de auditoría. Se comprueba InterfaceType, identificador PNP USB y BusType de los proveedores de almacenamiento, también para unidades UASP que Windows presenta como SCSI. No se filtra por el nombre comercial ni por capacidad; las conexiones desconocidas se conservan. Los discos restantes se renumeran desde DISCO 1. Esto no elimina los conectores USB de la lista de puertos y no cambia la ubicación de las capturas.
+
+## Lectura OEM reforzada y log de diagnóstico
+
+`firmware.ps1` consulta la clave WMI sin depender de la descripción. Ante un error reintenta la clase completa y, si no recupera una clave válida, lee ACPI/MSDM con una API nativa de Windows. Comprueba longitudes, checksum, tipo y formato. No instala claves ni escribe en la BIOS. Un fallo de descripción no descarta una clave ya recuperada.
+
+La interfaz muestra **NO RECUPERADA**; añade **ERROR DE LECTURA** o **DATOS NO VÁLIDOS** cuando corresponde. No afirma que la clave no exista físicamente ni confunde recuperación con activación.
+
+`diagnostico.ps1` crea **SegundaAuditoria-PowerShell.log junto a sn.ps1**. Registra la sesión, entorno, consultas CIM fallidas, códigos de error disponibles, estados de WMI/MSDM, origen de recuperación, tiempos agotados y errores de interfaz, captura, ping o apagado. No guarda las claves completas ni la tabla binaria; oculta claves en los mensajes de excepción.
+
+Los runspaces comparten el log mediante un mutex; se conservan hasta dos copias rotadas de 2 MB. Si el directorio no permite escribir, se usa `%TEMP%\SegundaAuditoria\SegundaAuditoria-PowerShell.log`. Si falla también esa ubicación, aparece un aviso. Los logs se excluyen del repositorio. Antes de compartirlos, revisa nombres de usuario y rutas que puedan figurar en los errores.
+
+Las pruebas generan tablas de firmware simuladas y logs temporales que se eliminan al terminar; no consultan el firmware real. La interfaz y la API nativa siguen pendientes de validación con hardware Windows.
