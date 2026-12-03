@@ -7,6 +7,7 @@ import struct
 import subprocess
 import sys
 import venv
+from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / 'Engine'
@@ -15,6 +16,17 @@ ENV = ENGINE / '.venv'
 
 def run(command):
     subprocess.run([str(x) for x in command], cwd=ROOT, check=True)
+
+
+def environment_ready(python):
+    if not python.is_file():return False
+    try:
+        result=subprocess.run([str(python),'-c',
+            "import sys,struct,platform,sysconfig; sys.exit(0 if (3,10)<=sys.version_info[:2]<(3,15) and struct.calcsize('P')==8 and platform.python_implementation()=='CPython' and platform.machine().lower() in ('amd64','x86_64') and not sysconfig.get_config_var('Py_GIL_DISABLED') else 1)"],
+            stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        return result.returncode==0
+    except OSError:
+        return False
 
 
 def main():
@@ -28,7 +40,11 @@ def main():
     if not (3, 10) <= sys.version_info[:2] < (3, 15) or struct.calcsize('P') != 8:
         parser.error('Usa Python de 64 bits, versiones 3.10 a 3.14; se recomienda 3.12.')
     python = ENV / 'Scripts' / 'python.exe'
-    if not python.exists():
+    if not environment_ready(python):
+        if ENV.exists():
+            backup=ENV.with_name('.venv.incompatible-'+datetime.now().strftime('%Y%m%d-%H%M%S-%f'))
+            ENV.rename(backup)
+            print(f'El entorno anterior no funciona. Se conserva en {backup.name}.',flush=True)
         print('Creando entorno de desarrollo en Engine/.venv...', flush=True)
         venv.EnvBuilder(with_pip=True).create(ENV)
     requirement = ROOT / 'requirements.txt' if args.mode == 'run' else ENGINE / 'requirements-build.txt'

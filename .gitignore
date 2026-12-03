@@ -19,3 +19,5 @@ snapshoot/
 
 # Rotación de diagnósticos.
 *.log.*
+
+Engine/.venv.incompatible-*/

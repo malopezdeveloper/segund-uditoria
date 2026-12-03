@@ -26,3 +26,11 @@ El compilador comprueba la firma y guarda la huella, caducidad, resultado y SHA-
 Conserva el perfil de Windows del equipo de compilación y `Engine/signing/identity.json`. Si cambias de PC/usuario o caduca el certificado, la firma fallará; retirar expresamente `identity.json` permite crear una identidad nueva en la siguiente compilación (con otra huella). No se regenera silenciosamente una identidad que falta en el almacén. La firma no tiene sello de tiempo externo; su validación depende de la vigencia del certificado.
 
 La firma real debe probarse en Windows; las pruebas automatizadas de Python verifican el flujo, el informe y la correspondencia con el EXE usando procesos simulados.
+
+## Selección del intérprete
+
+Los CMD usan `lanzar.ps1` y `python_runtime.ps1` para comprobar los intérpretes **realmente ejecutables**, sin instalar runtimes. Se admite CPython x64 estándar (con GIL) 3.10–3.14. Se prefiere `AUDITORIA_PYTHON` si lo defines, luego un `.venv` válido, después versiones explícitas de `py` (3.12, 3.13, 3.14, 3.11, 3.10) y finalmente Python de PATH, evitando los alias que abren Store. No se usa un `py -3` predeterminado que pueda apuntar a una instalación ausente. La instalación automática del gestor se desactiva sólo durante cada comprobación.
+
+Si sólo tienes el gestor `py`, instala un runtime con **`py install 3.12`** y vuelve a ejecutar `compilar.cmd`; también puedes instalar Python x64 desde python.org. Se imprime la versión y ruta seleccionadas. Si `.venv` no puede arrancar o no es compatible, se conserva como `.venv.incompatible-<fecha>` y se crea otro con el intérprete seleccionado.
+
+Descarga el repositorio completo para tener los nuevos lanzadores. Las pruebas de detección y selección se pueden ejecutar con `powershell -NoProfile -File Engine/probar_runtime.ps1 -PythonPath C:\ruta\python.exe`. La ejecución de los CMD y la creación real del EXE requieren Windows.

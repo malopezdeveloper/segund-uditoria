@@ -21,6 +21,8 @@ Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La v
 - **F11**: alternar entre pantalla completa y ventana.
 - El icono de la esquina superior derecha representa el dispositivo detectado. Púlsalo para elegir **portátil, sobremesa, mini PC, tablet o móvil**; es una corrección visual durante la sesión. Los avisos de consulta y de incidencias siguen visibles cuando corresponde, pero se elimina el texto «Datos recopilados». El aviso DEMO se conserva.
 
+Los lanzadores detectan un CPython x64 estándar ya instalado entre 3.10 y 3.14; 3.12 es una recomendación, no una dependencia obligatoria del CMD. Si tienes únicamente Python Install Manager (`py`) sin intérprete, ejecuta `py install 3.12` o instala Python x64 desde python.org. Después vuelve a abrir el compilador. No se instalan runtimes automáticamente. Un `.venv` roto se conserva como copia y se recrea con un intérprete válido.
+
 ## Generar el EXE
 
 En un equipo **Windows x64**, haz doble clic en:
