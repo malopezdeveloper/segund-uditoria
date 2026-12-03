@@ -21,3 +21,6 @@ snapshoot/
 *.log.*
 
 Engine/.venv.incompatible-*/
+
+# Perfiles creados por técnicos en el USB.
+perfiles_puertos.json*

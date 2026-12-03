@@ -12,7 +12,7 @@ if (!$logPath) {[void][System.Windows.Forms.MessageBox]::Show('No se pudo crear 
     Write-AuditLog 'interfaz' 'Error no interceptado en la interfaz.' $eventArgs.Exception 'ERROR'
     [void][System.Windows.Forms.MessageBox]::Show('Se ha producido un error. Consulta SegundaAuditoria-PowerShell.log.','Error de interfaz')
 })
-$required=@('recopilar.ps1','interfaz.ps1','capturas.ps1','catalogos.json','diagnostico.ps1','firmware.ps1')
+$required=@('recopilar.ps1','interfaz.ps1','capturas.ps1','catalogos.json','diagnostico.ps1','firmware.ps1','video.ps1','display_native.cs','perfiles.ps1')
 foreach ($file in $required) {if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) {throw "Falta $file. Copia la carpeta Scripts completa."}}
 . (Join-Path $PSScriptRoot 'recopilar.ps1')
 . (Join-Path $PSScriptRoot 'capturas.ps1')

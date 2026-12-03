@@ -38,7 +38,7 @@ El nombre usa el SN y la fecha/hora de **esa foto**, con milisegundos. Los carac
 
 ## Datos
 
-Las consultas trabajan en runspaces independientes; una consulta lenta no bloquea la ventana. Hay un límite visual de 25 segundos por grupo y un cierre sin esperar indefinidamente a WMI. Los datos son una instantánea: vuelve a abrir para reflejar cambios de batería/cargador/hardware. Los controles manuales no se guardan ni pasan al siguiente equipo.
+Las consultas trabajan en runspaces independientes; una consulta lenta no bloquea la ventana. Hay un límite visual de 25 segundos por grupo y un cierre sin esperar indefinidamente a WMI. Los datos son una instantánea: vuelve a abrir para reflejar cambios de batería/cargador/hardware. Los checks y las etiquetas de licencia no pasan al siguiente equipo. Las cantidades de puertos pueden guardarse como perfil de modelo/SKU.
 
 - **Equipo:** fabricante, modelo y SN de BIOS. No se inventan números cuando el firmware devuelve marcadores genéricos.
 - **Windows:** edición, canal y estado de la licencia de Windows seleccionada por su familia. Una clave presente o una coincidencia de sufijo **no implica activación**. Si no puede asociarse inequívocamente un producto a la edición instalada, se muestra estado N/D.
@@ -78,7 +78,7 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 
 ## Validación
 
-**53 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**64 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.
 
@@ -101,3 +101,23 @@ Las pruebas generan tablas de firmware simuladas y logs temporales que se elimin
 ### Límite de salud de batería
 
 La salud estimada presentada nunca supera el **100 %** en ninguna versión. Si máxima/diseño da un resultado superior, se muestra 100 % y el log registra el porcentaje calculado y las capacidades que lo originaron. Las capacidades originales se mantienen sin modificar; los valores no disponibles siguen como N/D.
+
+## Salidas de vídeo y perfiles de puertos
+
+Se añade una consulta nativa **QueryDisplayConfig (CCD)**, además de WMI/SMBIOS, para proponer HDMI, VGA, DVI y DisplayPort cuando el controlador informa de esas salidas, incluidas rutas inactivas con tecnología identificable. Se deduplican rutas hacia el mismo target o conector y no se cuentan paneles internos. Una ruta inactiva con campos predeterminados en cero no se supone VGA. Las cantidades de distintas fuentes se combinan con el máximo, no sumando dos veces el mismo puerto.
+
+**Sigue siendo una propuesta:** Windows puede omitir salidas vacías y DP puede circular por USB-C o una base. Los fallos del controlador y de consulta se registran en el log. La lectura real de CCD debe validarse en Windows. No se asigna HDMI a todos los portátiles.
+
+Se incorpora una pista limitada de modelo: **Dell Latitude 5420 → HDMI 1**, documentada por [Dell](https://www.dell.com/en-us/shop/dell-laptops-and-notebooks/latitude-5420-laptop/spd/latitude-5420-laptop/s021l542014usca). Sólo coincide con el fabricante y modelo exactos; no se extrapola a otros Latitude ni variantes de nombre. Se mantiene editable y no equivale a una prueba física.
+
+### Guardar un esquema revisado
+
+1. Abre **Configurar**, revisa las cantidades y corrige HDMI/VGA u otros puertos.
+2. Deja marcada **Guardar cantidades como perfil de este modelo/SKU** y pulsa Aplicar. Se guarda `perfiles_puertos.json` junto al EXE/main.py o junto a sn.ps1 en PowerShell.
+3. En otra unidad con la misma marca, modelo y SKU, el perfil tiene prioridad sobre la detección y la pista de modelo. Cada unidad empieza con sus checks por defecto; no se guardan estados de pruebas ni SN.
+
+La opción está activada por defecto cuando hay una identidad de modelo válida y deshabilitada en DEMO o equipos con identificadores genéricos. Si el fabricante no informa SKU, se usa un perfil explícito sin SKU que no coincide con equipos que sí informan un SKU; revisa diferencias físicas entre variantes de ese mismo modelo. Cancelar no guarda. Desmarcar la opción sólo cambia esa sesión, sin borrar el perfil anterior.
+
+Python y PowerShell comparten el formato JSON, pero cada una lo busca junto a su propio ejecutable/script. Si las ejecutas desde carpetas diferentes, copia también el JSON para compartir el catálogo. Las cantidades nunca se transfieren por SN. Los perfiles genéricos como System Product Name se rechazan para evitar mezclar equipos distintos.
+
+El archivo se actualiza mediante temporal y sustitución, conservando `.bak` y un bloqueo de escritura `.lock`. Un JSON corrupto no se sobrescribe: se informa en el log y se mantiene la detección. Si queda un `.lock` de una sesión que terminó inesperadamente, cierra las aplicaciones y retíralo antes de volver a guardar. Los perfiles del USB, copias y temporales quedan fuera de Git. La aplicación no descarga catálogos ni requiere Internet para usar perfiles.

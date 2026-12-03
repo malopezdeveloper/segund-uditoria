@@ -112,7 +112,7 @@ Se combinan las fuentes sin sumar dos veces los mismos grupos: por ejemplo, SMBI
 
 Cada conector se muestra con **icono propio de su familia**, nombre y número (`USB-A 1`, `USB-A 2`…). **Los checks están activados por defecto**, tanto en la propuesta como al añadir conectores. Pulsa una casilla o nombre para desmarcarlo o volver a marcarlo. El check verde es una selección editable y no acredita una prueba automática; el técnico debe revisar el estado.
 
-Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus checks editados. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todos los checks al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Todo dura únicamente esa ejecución y no se reutiliza al abrir la app en otro PC.
+Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus checks editados. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todos los checks al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Los checks duran únicamente esa ejecución; las cantidades pueden guardarse como perfil por modelo/SKU.
 
 **Conexión a internet**, a la derecha del recuadro de puertos, lanza un ping a **8.8.8.8** al pulsarlo. El botón brilla en rojo al pasar el ratón. Tras recibir respuesta aparece un check verde junto al texto y el icono se ilumina en verde; queda en naranja si no responde o falla la consulta. La operación es asíncrona y puede repetirse. El indicador se conserva en modo foto. Comprueba conectividad ICMP con esa dirección; no comprueba DNS ni navegación web y un bloqueo de ICMP puede impedir la respuesta aunque exista acceso a Internet.
 
@@ -157,7 +157,7 @@ Registran sesión, fecha, proceso/hilo cuando corresponde, versión de entorno, 
 
 Si la ubicación principal no permite escribir, se usa `%TEMP%\SegundaAuditoria` con el mismo nombre de log y se deja constancia del cambio. Si tampoco es posible allí, aparece un aviso. Hay rotación con dos copias previas; los logs y sus copias quedan excluidos de Git. En Python la rotación es a 1 MB y en PowerShell a 2 MB; los runspaces PowerShell comparten un bloqueo de escritura.
 
-Validados 149 tests de Python y 53 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
+Validados 162 tests de Python y 64 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
 
 ## Estructura
 
@@ -204,3 +204,23 @@ Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIE
 ### Límite de salud de batería
 
 La salud estimada presentada nunca supera el **100 %** en ninguna versión. Si máxima/diseño da un resultado superior, se muestra 100 % y el log registra el porcentaje calculado y las capacidades que lo originaron. Las capacidades originales se mantienen sin modificar; los valores no disponibles siguen como N/D.
+
+## Salidas de vídeo y perfiles de puertos
+
+Se añade una consulta nativa **QueryDisplayConfig (CCD)**, además de WMI/SMBIOS, para proponer HDMI, VGA, DVI y DisplayPort cuando el controlador informa de esas salidas, incluidas rutas inactivas con tecnología identificable. Se deduplican rutas hacia el mismo target o conector y no se cuentan paneles internos. Una ruta inactiva con campos predeterminados en cero no se supone VGA. Las cantidades de distintas fuentes se combinan con el máximo, no sumando dos veces el mismo puerto.
+
+**Sigue siendo una propuesta:** Windows puede omitir salidas vacías y DP puede circular por USB-C o una base. Los fallos del controlador y de consulta se registran en el log. La lectura real de CCD debe validarse en Windows. No se asigna HDMI a todos los portátiles.
+
+Se incorpora una pista limitada de modelo: **Dell Latitude 5420 → HDMI 1**, documentada por [Dell](https://www.dell.com/en-us/shop/dell-laptops-and-notebooks/latitude-5420-laptop/spd/latitude-5420-laptop/s021l542014usca). Sólo coincide con el fabricante y modelo exactos; no se extrapola a otros Latitude ni variantes de nombre. Se mantiene editable y no equivale a una prueba física.
+
+### Guardar un esquema revisado
+
+1. Abre **Configurar**, revisa las cantidades y corrige HDMI/VGA u otros puertos.
+2. Deja marcada **Guardar cantidades como perfil de este modelo/SKU** y pulsa Aplicar. Se guarda `perfiles_puertos.json` junto al EXE/main.py o junto a sn.ps1 en PowerShell.
+3. En otra unidad con la misma marca, modelo y SKU, el perfil tiene prioridad sobre la detección y la pista de modelo. Cada unidad empieza con sus checks por defecto; no se guardan estados de pruebas ni SN.
+
+La opción está activada por defecto cuando hay una identidad de modelo válida y deshabilitada en DEMO o equipos con identificadores genéricos. Si el fabricante no informa SKU, se usa un perfil explícito sin SKU que no coincide con equipos que sí informan un SKU; revisa diferencias físicas entre variantes de ese mismo modelo. Cancelar no guarda. Desmarcar la opción sólo cambia esa sesión, sin borrar el perfil anterior.
+
+Python y PowerShell comparten el formato JSON, pero cada una lo busca junto a su propio ejecutable/script. Si las ejecutas desde carpetas diferentes, copia también el JSON para compartir el catálogo. Las cantidades nunca se transfieren por SN. Los perfiles genéricos como System Product Name se rechazan para evitar mezclar equipos distintos.
+
+El archivo se actualiza mediante temporal y sustitución, conservando `.bak` y un bloqueo de escritura `.lock`. Un JSON corrupto no se sobrescribe: se informa en el log y se mantiene la detección. Si queda un `.lock` de una sesión que terminó inesperadamente, cierra las aplicaciones y retíralo antes de volver a guardar. Los perfiles del USB, copias y temporales quedan fuera de Git. La aplicación no descarga catálogos ni requiere Internet para usar perfiles.

@@ -1,7 +1,7 @@
 """Catálogo filtrable con iconos y cantidades. Cancelar no altera el estado."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel, QSpinBox, QDialogButtonBox,
-    QPushButton, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView, QInputDialog)
+    QPushButton, QCheckBox, QLineEdit, QTableWidget, QTableWidgetItem, QHeaderView, QInputDialog)
 from .ports import PORT_TYPES, PORT_LABELS, MAX_PER_TYPE, clean_port_name
 from .port_icons import port_icon
 
@@ -37,6 +37,8 @@ class PortsDialog(QDialog):
         custom.clicked.connect(self.add_custom);layout.addWidget(custom)
         reset = QPushButton('Desmarcar todos los checks al aplicar',self);reset.setCheckable(True)
         reset.toggled.connect(self._set_reset);layout.addWidget(reset)
+        self.save_profile=QCheckBox('Guardar cantidades como perfil de este modelo/SKU en el USB',self)
+        layout.addWidget(self.save_profile)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel,self)
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Aplicar')
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText('Cancelar')

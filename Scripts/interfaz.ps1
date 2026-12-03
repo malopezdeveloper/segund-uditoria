@@ -10,6 +10,7 @@ public class AuditPanel : Panel {
 try {[void][AuditDpi]::SetProcessDPIAware()} catch {}
 $script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
 $script:counts=@{};$script:checks=@{};$script:portKeys=@{};$script:customPorts=@();$script:reviewed=$false
+$script:profilePath=Join-Path $PSScriptRoot 'perfiles_puertos.json';$script:profileLoaded=$false;$script:profileChecked=$false;$script:portIdentity=$null;$script:baseProposal=$null
 $script:photo=$false;$script:blink=$false;$script:deviceOverride='';$script:sn='CONSULTANDO…'
 $script:net='idle';$script:ping=$null;$script:pingTask=$null;$script:hover='';$script:labelHover=''
 $script:customLabel='';$script:customLabelKey='';$script:closing=$false
@@ -168,13 +169,36 @@ function Best-Layout($g,$area) {
         }
     };$script:active=$applied;return $best
 }
+function Apply-PortProfile {
+    if ($Demo -or $script:reviewed -or $script:profileLoaded -or !$script:data.ContainsKey('Equipo')) {return}
+    if (!$script:profileChecked) {
+        $meta=$script:data.Equipo.Meta
+        $script:portIdentity=Get-PortIdentity $meta.Manufacturer $meta.Model $meta.SKU
+        $script:profileChecked=$true
+        if ($script:portIdentity) {
+            try {
+                $profile=Get-PortProfile $script:profilePath $script:portIdentity
+                if ($profile) {
+                    $script:customPorts=@($profile.custom_types);Set-Ports $profile.counts $false
+                    $script:profileLoaded=$true
+                    Write-AuditLog 'perfil-puertos' 'Cargado perfil de cantidades del técnico; revisar la unidad.'
+                }
+            } catch {Write-AuditLog 'perfil-puertos' 'No se pudo cargar el perfil; se mantiene detección.' $_ 'WARN'}
+        }
+    }
+    if (!$script:profileLoaded -and $script:portIdentity) {
+        $counts=@{};if ($null -ne $script:baseProposal) {$counts=$script:baseProposal.Clone()};$hints=Get-VideoModelHints $script:portIdentity
+        foreach ($key in $hints.Keys) {$counts[$key]=[Math]::Max([int]$counts[$key],[int]$hints[$key])}
+        if ($counts.Count) {Set-Ports $counts $false}
+    }
+}
 function Show-PortDialog {
     $dialog=New-Object Windows.Forms.Form;$dialog.Text='Puertos disponibles · Configurar';$dialog.Size=New-Object Drawing.Size(700,650)
     $dialog.StartPosition='CenterParent';$dialog.BackColor=$script:card;$dialog.ForeColor=[Drawing.Color]::WhiteSmoke
     $table=New-Object Windows.Forms.TableLayoutPanel;$table.Dock='Fill';$table.RowCount=5
     [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',65)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',32)))
     [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',36)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',42)))
-    $note=New-Object Windows.Forms.Label;$note.Text='Propuesta inicial editable. 0 elimina; aumenta la cantidad para añadir. Checks activados por defecto: revísalos. No dupliques USB-C/Thunderbolt.';$note.Dock='Fill'
+    $note=New-Object Windows.Forms.Label;$note.Text='Propuesta inicial editable. 0 elimina; aumenta la cantidad para añadir. Checks activados por defecto: revísalos. No dupliques USB-C/Thunderbolt.';$note.Dock='Fill';if ($script:portIdentity) {$note.Text+=" Perfil: $($script:portIdentity.model) | SKU: $($script:portIdentity.sku)"}
     $search=New-Object Windows.Forms.TextBox;$search.Dock='Fill'
     $flow=New-Object Windows.Forms.FlowLayoutPanel;$flow.Dock='Fill';$flow.AutoScroll=$true;$flow.FlowDirection='TopDown';$flow.WrapContents=$false
     $script:portInputs=@{};$script:portPanels=@{}
@@ -194,13 +218,20 @@ function Show-PortDialog {
         if ($name) {$script:newPortName=$name;$dialog.DialogResult='Retry';$dialog.Close()}
     })
     $buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.Dock='Fill'
-    $reset=New-Object Windows.Forms.CheckBox;$reset.Text='Desmarcar todos';$reset.Width=180
+    $reset=New-Object Windows.Forms.CheckBox;$reset.Text='Desmarcar todos';$reset.Width=145
+    $saveProfile=New-Object Windows.Forms.CheckBox;$saveProfile.Text='Guardar perfil del modelo/SKU';$saveProfile.Width=250
+    $saveProfile.Enabled=(!$Demo -and $null -ne $script:portIdentity);$saveProfile.Checked=$saveProfile.Enabled
     $ok=New-Object Windows.Forms.Button;$ok.Text='Aplicar';$ok.DialogResult='OK'
     $cancel=New-Object Windows.Forms.Button;$cancel.Text='Cancelar';$cancel.DialogResult='Cancel'
-    $buttons.Controls.AddRange(@($reset,$ok,$cancel));$table.Controls.Add($note,0,0);$table.Controls.Add($search,0,1);$table.Controls.Add($flow,0,2);$table.Controls.Add($add,0,3);$table.Controls.Add($buttons,0,4)
+    $buttons.Controls.AddRange(@($reset,$saveProfile,$ok,$cancel));$table.Controls.Add($note,0,0);$table.Controls.Add($search,0,1);$table.Controls.Add($flow,0,2);$table.Controls.Add($add,0,3);$table.Controls.Add($buttons,0,4)
     $dialog.Controls.Add($table);$dialog.AcceptButton=$ok;$dialog.CancelButton=$cancel
     $script:newPortName='';$answer=$dialog.ShowDialog($form)
-    if ($answer -eq 'OK') {$values=@{};foreach ($name in $script:portInputs.Keys) {$values[$name]=[int]$script:portInputs[$name].Value};Set-Ports $values $true $reset.Checked}
+    if ($answer -eq 'OK') {$values=@{};foreach ($name in $script:portInputs.Keys) {$values[$name]=[int]$script:portInputs[$name].Value};Set-Ports $values $true $reset.Checked
+        if ($saveProfile.Checked -and $script:portIdentity -and !$Demo) {
+            try {Save-PortProfile $script:profilePath $script:portIdentity $script:counts $script:customPorts}
+            catch {Write-AuditLog 'perfil-puertos' 'Cambios aplicados a la sesión pero perfil no guardado.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($dialog,'No se pudo guardar el perfil en el USB. Consulta el log.','Perfil no guardado')}
+        }
+    }
     elseif ($answer -eq 'Retry' -and $script:newPortName) {
         # A custom addition is staged and only committed if the next dialog is applied.
         $previousCustom=@($script:customPorts);$oldCounts=$script:counts.Clone()
@@ -379,7 +410,8 @@ $timer.Add_Tick({
                 $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
                 if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
                 if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN}
-                if ($job.Name -eq 'Puertos' -and !$script:reviewed -and $result.Meta.Counts) {Set-Ports $result.Meta.Counts $false}
+                if ($job.Name -eq 'Puertos' -and !$script:reviewed -and !$script:profileLoaded -and $null -ne $result.Meta.Counts) {$script:baseProposal=$result.Meta.Counts;Set-Ports $result.Meta.Counts $false}
+                Apply-PortProfile
             } catch {Write-AuditLog 'recolector' ("Falló grupo="+$job.Name) $_ 'ERROR';$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
             $job.Done=$true;$job.PS.Dispose();$changed=$true
         } elseif (([DateTime]::UtcNow-$job.Started).TotalSeconds -gt 25) {

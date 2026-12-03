@@ -1,6 +1,8 @@
 ﻿# Funciones para Windows PowerShell 5.1. No modifica licencias ni hardware.
 . (Join-Path $PSScriptRoot 'diagnostico.ps1')
 . (Join-Path $PSScriptRoot 'firmware.ps1')
+. (Join-Path $PSScriptRoot 'video.ps1')
+. (Join-Path $PSScriptRoot 'perfiles.ps1')
 function Clean($value,$fallback='N/D') {
     $text=([string]$value -replace '\s+',' ').Trim()
     if (!$text) { return $fallback }; return $text
@@ -96,7 +98,7 @@ function Get-AuditData($kind,$catalog) {
             elseif ($pc.PCSystemType -eq 2 -or @($types | Where-Object {$_ -in 8,9,10,14,31,32}).Count) {$device='Portátil'}
             elseif ($types -contains 35 -or $pc.Model -match 'mini|micro|tiny|NUC') {$device='Mini PC'}
             $rows=@((Row 'MARCA' $pc.Manufacturer),(Row 'MODELO' $pc.Model))
-            return (Result $kind $rows @{SN=(Clean $bios.SerialNumber);Device=$device;Portable=($device -in 'Portátil','Tablet')})
+            return (Result $kind $rows @{SN=(Clean $bios.SerialNumber);Device=$device;Portable=($device -in 'Portátil','Tablet');Manufacturer=(Clean $pc.Manufacturer);Model=(Clean $pc.Model);SKU=(Clean $pc.SystemSKUNumber '')})
         }
         'Licencia' {
             $os=@(Query 'Win32_OperatingSystem')[0]
@@ -201,6 +203,12 @@ function Get-AuditData($kind,$catalog) {
             $video=@(Optional 'WmiMonitorConnectionParams' 'root/wmi' | Select-Object -ExpandProperty VideoOutputTechnology -Unique)
             foreach ($t in $video) {$type=@{5='HDMI';10='DisplayPort';4='DVI';0='VGA'}[[int]$t];if ($type -and !$counts[$type]) {$counts[$type]=1}}
             if ($video.Count) {$sources+='Tecnologías de vídeo (pueden usar base/USB-C)'}
+            try {
+                $native=@(Read-VideoTargets);$nativeCounts=Get-NativeVideoCounts $native
+                foreach ($key in $nativeCounts.Keys) {$counts[$key]=[Math]::Max([int]$counts[$key],[int]$nativeCounts[$key])}
+                if ($native.Count) {$sources+='CCD: salidas del controlador; revisar tomas físicas'}
+                Write-AuditLog 'video-CCD' ("targets="+$native.Count+"; tipos="+($nativeCounts.Keys -join ',')+"; TargetNameErrors="+(@($native | Where-Object {!$_.name_valid} | ForEach-Object {$_.name_error}) -join ','))
+            } catch {Write-AuditLog 'video-CCD' 'Consulta nativa no disponible; se mantienen fuentes WMI.' $_ 'WARN'}
             $serial=@(Optional 'Win32_SerialPort' | Where-Object {$_.PNPDeviceID -match '^(PCI|ACPI)\\'})
             if ($serial.Count) {$counts['Serie RS232']=[Math]::Max([int]$counts['Serie RS232'],$serial.Count)}
             foreach ($key in @($counts.Keys)) {$counts[$key]=[Math]::Min(32,$counts[$key])}

@@ -83,11 +83,12 @@ def equipment(wmi: Wmi) -> list[Section]:
     pc = first(wmi.query('SELECT Manufacturer, Model, PCSystemType FROM Win32_ComputerSystem'))
     bios = first(wmi.optional('SELECT SerialNumber FROM Win32_BIOS'))
     chassis = wmi.optional('SELECT ChassisTypes FROM Win32_SystemEnclosure')
+    sku=first(wmi.optional('SELECT SystemSKUNumber FROM Win32_ComputerSystem')).get('SystemSKUNumber')
     rows = [Row('MARCA', clean(pc.get('Manufacturer')), 'computer'),
             Row('MODELO', clean(pc.get('Model')), 'computer'),
             Row('SN', clean(bios.get('SerialNumber')), 'barcode')]
     from .device_types import infer_device
-    sections = [Section('equipo', 'EQUIPO', rows, metadata={'device_type':infer_device(pc,chassis)})]
+    sections = [Section('equipo', 'EQUIPO', rows, metadata={'device_type':infer_device(pc,chassis),'sku':clean(sku,'')})]
     if is_portable(pc, chassis):
         try:
             sections.append(screen_section())

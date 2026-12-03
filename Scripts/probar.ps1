@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -37,6 +37,7 @@ $static=[pscustomobject]@{Capabilities=0;DesignedCapacity=50000};$full=[pscustom
 Check ((Health $static $full) -eq '80 %') 'Salud basada en máxima/diseño, independiente de carga'
 $static.Capabilities=0x40000000
 Check ((Health $static $full) -eq 'N/D') 'No interpretar capacidad relativa como absoluta'
+function Read-VideoTargets {return @()}
 function Query($class,$namespace='root/cimv2',$filter='') {return $script:fixtures[$class]}
 $script:fixtures=@{'Win32_Battery'=@()}
 $result=Get-AuditData 'Bateria' $catalog
@@ -205,4 +206,26 @@ try {
     Check ($log.Contains('calculada=') -and $log.Contains('mostrada=100%') -and $log.Contains('57167')) 'Registrar salud calculada y conservar capacidades originales'
     Check ($design.DesignedCapacity -eq 54000 -and $maximum.FullChargedCapacity -eq 57167) 'No alterar datos de batería para limitar la presentación'
 } finally {Set-AuditLogContext $null $null;if (Test-Path $folder) {Remove-Item $folder -Recurse -Force}}
+if (-not ('AuditVideoNative' -as [type])) {Add-Type -Path (Join-Path $PSScriptRoot 'display_native.cs')}
+Check ([Runtime.InteropServices.Marshal]::SizeOf([type][AuditVideoNative+PathInfo]) -eq 72 -and [Runtime.InteropServices.Marshal]::SizeOf([type][AuditVideoNative+ModeInfo]) -eq 64 -and [Runtime.InteropServices.Marshal]::SizeOf([type][AuditVideoNative+TargetName]) -eq 420) 'Estructuras CCD coinciden con ABI de Windows'
+$records=@([pscustomobject]@{adapter='GPU';target=1;technology=5;connected=$false;name_valid=$false;connector=-1},[pscustomobject]@{adapter='GPU';target=1;technology=5;connected=$false;name_valid=$false;connector=-1},[pscustomobject]@{adapter='GPU';target=2;technology=0;connected=$false;name_valid=$false;connector=-1},[pscustomobject]@{adapter='GPU';target=3;technology=11;connected=$true;name_valid=$false;connector=-1})
+$videoCounts=Get-NativeVideoCounts $records
+Check ($videoCounts['HDMI'] -eq 1 -and !$videoCounts.ContainsKey('VGA')) 'HDMI inactivo sin duplicar; no inventar VGA de ruta vacía'
+$folder=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'));$path=Join-Path $folder 'perfiles_puertos.json'
+try {
+ $id=Get-PortIdentity 'Dell Inc.' 'Latitude 5420' 'SKU1'
+ Save-PortProfile $path $id @{'HDMI'=1;'USB-A'=2} @()
+ $profile=Get-PortProfile $path $id
+ Check ($profile.counts['HDMI'] -eq 1 -and $profile.counts['USB-A'] -eq 2) 'Guardar y cargar cantidades de perfil'
+ Check ($null -eq (Get-PortProfile $path (Get-PortIdentity 'Dell Inc.' 'Latitude 5420' 'SKU2'))) 'No aplicar perfil de otra variante SKU'
+ Save-PortProfile $path $id @{'VGA'=1} @()
+ Check ((Read-PortProfiles $path).profiles.Count -eq 1 -and (Test-Path ($path+'.bak'))) 'Actualizar perfil sin duplicarlo y conservar copia'
+ $text=Get-Content $path -Raw
+ Check (!$text.Contains('checks') -and !$text.Contains('serial')) 'No guardar pruebas ni SN de otra unidad'
+ [IO.File]::WriteAllText($path,'{broken')
+ $failed=$false;try {Save-PortProfile $path $id @{'HDMI'=1} @()} catch {$failed=$true}
+ Check ($failed -and [IO.File]::ReadAllText($path) -eq '{broken') 'Conservar archivo de perfiles corrupto para diagnóstico'
+} finally {if (Test-Path $folder) {Remove-Item $folder -Recurse -Force}}
+Check ($null -eq (Get-PortIdentity 'System manufacturer' 'System Product Name')) 'No crear perfiles genéricos de equipos diferentes'
+Check ((Get-VideoModelHints (Get-PortIdentity 'Dell Inc.' 'Latitude 5420'))['HDMI'] -eq 1 -and (Get-VideoModelHints (Get-PortIdentity 'Dell Inc.' 'Latitude 5421')).Count -eq 0) 'Pista HDMI sólo para modelo exacto verificado'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

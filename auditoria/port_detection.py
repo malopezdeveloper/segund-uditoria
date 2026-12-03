@@ -1,6 +1,9 @@
 """Esquema inicial conservador: propuesta editable, nunca confirmación de funcionamiento."""
 from collections import Counter
 import re
+import logging
+from .diagnostics import error_details
+from .display_ports import native_targets,video_counts
 from .usb_ports import usb_counts
 from .ports import MAX_PER_TYPE, default_usb_counts
 
@@ -44,7 +47,7 @@ def connector_kind(record):
     return None
 
 
-def propose_ports(connectors, usb_records, adapters, monitors, serial_ports):
+def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, video_targets=()):
     inventory = Counter()
     seen = set()
     for record in connectors:
@@ -85,6 +88,8 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports):
         kind = video.get(technology)
         if kind:
             counts[kind] = max(counts.get(kind, 0), 1)
+    for kind,count in video_counts(video_targets).items():
+        counts[kind]=max(counts.get(kind,0),count)
     serial = {str(p.get('DeviceID')) for p in serial_ports
               if p.get('DeviceID') and str(p.get('PNPDeviceID') or '').upper().startswith(('ACPI\\', 'PCI\\'))}
     if serial:
@@ -94,6 +99,7 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports):
     if usb_records: sources.append('Hubs raíz USB y propiedades de conectores')
     if ethernet: sources.append('Controladores Ethernet físicos')
     if monitors: sources.append('Conexiones de vídeo comunicadas por el controlador')
+    if video_targets: sources.append('CCD: salidas publicadas por el controlador; revisar tomas físicas')
     if serial: sources.append('Controladores serie físicos; revisar si el conector está expuesto')
     return {'counts': default_usb_counts({k: min(n, MAX_PER_TYPE) for k, n in counts.items() if n}),
             'sources': sources, 'notes': ['Revisar el recuento: los datos pueden ser incompletos.',
@@ -113,4 +119,7 @@ def collect_port_proposal(wmi):
                            'ConnectorPresent, NdisPhysicalMedium FROM MSFT_NetAdapter', r'root\StandardCimv2')
     monitors = wmi.optional('SELECT InstanceName, VideoOutputTechnology FROM WmiMonitorConnectionParams', r'root\wmi')
     serial = wmi.optional('SELECT DeviceID, PNPDeviceID FROM Win32_SerialPort')
-    return propose_ports(connectors, usb, adapters, monitors, serial)
+    try: targets=native_targets()
+    except (OSError,ValueError) as exc:
+        logging.getLogger(__name__).warning('CCD no disponible: %s',error_details(exc));targets=[]
+    return propose_ports(connectors, usb, adapters, monitors, serial,targets)

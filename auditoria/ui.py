@@ -15,6 +15,7 @@ from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
 from .snapshots import save_snapshot
+from .port_profiles import ProfileStore,identity,with_model_hints
 from .device_types import DEVICE_TYPES, paint_device, device_icon
 import re
 import logging
@@ -47,7 +48,7 @@ class Block:
 
 
 class AuditWindow(QWidget):
-    def __init__(self, demo=None, snapshot_directory=None):
+    def __init__(self, demo=None, snapshot_directory=None, profile_store=None):
         super().__init__()
         self.setWindowTitle('Características del equipo')
         self.setMinimumSize(640, 480)
@@ -82,6 +83,9 @@ class AuditWindow(QWidget):
         self.device_override = None
         self.shutdown_hover = False
         self.ports = PortChecklist()
+        self.profile_store=profile_store or ProfileStore()
+        self.profile_loaded=False
+        self.profile_checked=None
         self.port_hit_rects = []
         self.port_config_rect = QRectF()
         self.registry_row_rect = QRectF()
@@ -118,9 +122,11 @@ class AuditWindow(QWidget):
             self.data[section.key] = section
             if section.key == 'puertos':
                 if section.metadata:
-                    self.ports.apply_proposal(section.metadata)
+                    if not self.profile_loaded:
+                        self.ports.apply_proposal(with_model_hints(section.metadata,self.port_identity()))
                 elif section.status == 'error':
                     self.ports.detection_state = 'error'
+        self.apply_port_profile()
         self.update()
         if not self.collector.pending:
             self.timer.stop()
@@ -322,10 +328,46 @@ class AuditWindow(QWidget):
                           for section in sections if section.key!='webcam']
         return sections
 
+    def port_identity(self):
+        equipment=self.data.get('equipo')
+        if equipment is None or equipment.status in {'loading','error'}:return None
+        values={row.label:row.value for row in equipment.rows}
+        return identity(values.get('MARCA'),values.get('MODELO'),equipment.metadata.get('sku'))
+
+    def apply_port_profile(self):
+        if self.demo or self.profile_loaded or self.ports.reviewed or self.ports.checks_edited:return
+        identifier=self.port_identity()
+        if not identifier:return
+        if identifier==self.profile_checked:
+            candidate=with_model_hints(self.ports.proposal,identifier)
+            if candidate['counts']:self.ports.apply_proposal(candidate)
+            return
+        self.profile_checked=identifier
+        try:profile=self.profile_store.load(identifier)
+        except (OSError,ValueError) as exc:
+            logging.getLogger(__name__).warning('No se pudo cargar perfil de puertos: %s',error_details(exc));return
+        if profile:
+            self.ports.configure(profile['counts'],custom_types=profile['custom_types'],manual=False)
+            self.profile_loaded=True
+            self.ports.proposal={'sources':['Perfil del técnico para este modelo/SKU; revisar la unidad'], 'counts':profile['counts']}
+            logging.getLogger(__name__).info('Perfil de puertos aplicado; modelo=%s; SKU=%s',identifier['model'],identifier['sku'] or 'N/D')
+        else:
+            candidate=with_model_hints(self.ports.proposal,identifier)
+            if candidate['counts']:self.ports.apply_proposal(candidate)
+
     def configure_ports(self):
         dialog = PortsDialog(self.ports, self)
+        identifier=self.port_identity()
+        dialog.save_profile.setEnabled(bool(identifier) and not self.demo)
+        dialog.save_profile.setChecked(bool(identifier) and not self.demo)
+        if identifier:dialog.note.setText(dialog.note.text()+'\nPerfil: '+identifier['manufacturer']+' '+identifier['model']+' | SKU: '+(identifier['sku'] or 'sin SKU; revisar variantes'))
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.ports.configure(dialog.counts, reset=dialog.reset_requested, custom_types=dialog.custom_types)
+            if dialog.save_profile.isChecked() and identifier and not self.demo:
+                try:self.profile_store.save(identifier,self.ports.counts,self.ports.custom_types)
+                except (OSError,ValueError) as exc:
+                    logging.getLogger(__name__).error('No se pudo guardar perfil de puertos: %s',error_details(exc))
+                    QMessageBox.warning(self,'Perfil no guardado','Los cambios se aplicaron a esta sesión, pero no se pudo guardar el perfil en el USB. Consulta el log.')
             self.update()
         dialog.deleteLater()
 
