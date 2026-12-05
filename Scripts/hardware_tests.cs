@@ -19,6 +19,7 @@ public static class AuditTestLog {
         if(String.IsNullOrEmpty(PathName)) return;
         string line=DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")+" session="+Session+" stage="+stage+" | "+message;
         if(error!=null) line+=" | "+error.GetType().Name+" | "+error.Message+" | HRESULT=0x"+error.HResult.ToString("X8");
+        if(error is System.ComponentModel.Win32Exception)line+=" | Win32="+((System.ComponentModel.Win32Exception)error).NativeErrorCode;
         line=Regex.Replace(line,@"(?i)\b[A-Z0-9]{5}(-[A-Z0-9]{5}){4}\b","[CLAVE OCULTA]");
         bool held=false;
         using(Mutex mutex=new Mutex(false,"SegundaAuditoriaDiagnosticLog")) {
@@ -263,8 +264,171 @@ public class WirelessTestForm:AuditTestForm {
 public static class AuditHardwareTests {
     [STAThread] public static void Run(string mode,byte[] right,byte[] left) {
         Application.EnableVisualStyles();Form form;
-        switch(mode){case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
+        switch(mode){case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
         Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){AuditTestLog.Write(mode,"Error en ventana de prueba",e.Exception);MessageBox.Show(form,"Se ha producido un error. Consulta el log del equipo.","Prueba de hardware");};
         using(form){Application.Run(form);}
+    }
+}
+
+// Read-only inventory: SetupAPI provides the present-device set; WMI enriches names/states.
+public sealed class InventoryDevice {
+    public string Category,Name,Vendor,State,Id;
+    public InventoryDevice(string category,string name,string vendor,string state,string id) {
+        Category=category;Name=String.IsNullOrWhiteSpace(name)?"Sin nombre publicado":name;
+        Vendor=vendor??"";State=state??"Sin estado publicado";Id=id??"";
+    }
+}
+public static class DeviceInventory {
+    [StructLayout(LayoutKind.Sequential)] private struct DeviceInfo {
+        public uint Size;public Guid ClassGuid;public uint DevInst;public UIntPtr Reserved;
+    }
+    [DllImport("setupapi.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    private static extern IntPtr SetupDiGetClassDevs(IntPtr classGuid,string enumerator,IntPtr parent,uint flags);
+    [DllImport("setupapi.dll",SetLastError=true)]
+    private static extern bool SetupDiEnumDeviceInfo(IntPtr set,uint index,ref DeviceInfo info);
+    [DllImport("setupapi.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+    private static extern bool SetupDiGetDeviceInstanceId(IntPtr set,ref DeviceInfo info,StringBuilder id,uint size,out uint required);
+    [DllImport("setupapi.dll",SetLastError=true)]private static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);
+
+    public static string State(object code,object status) {
+        if(code!=null) {
+            uint number=Convert.ToUInt32(code);
+            if(number==0)return "Sin error informado";
+            if(number==22)return "Deshabilitado (22)";
+            if(number==28)return "Sin controlador (28)";
+            return "Incidencia · código "+number;
+        }
+        return String.IsNullOrWhiteSpace(Convert.ToString(status))?"Sin estado publicado":Convert.ToString(status);
+    }
+    public static string Category(string kind) {
+        switch((kind??"").ToUpperInvariant()) {
+            case "MONITOR":return "Pantallas";case "KEYBOARD":return "Teclados";case "MOUSE":return "Ratones y paneles táctiles";
+            case "DISPLAY":return "Gráficas";case "NET":return "Red";case "BLUETOOTH":return "Bluetooth";
+            case "CAMERA":case "IMAGE":return "Cámaras e imagen";
+            case "MEDIA":case "AUDIOENDPOINT":return "Audio";
+            case "DISKDRIVE":case "VOLUME":case "CDROM":case "SCSIADAPTER":case "HDC":return "Almacenamiento";
+            case "USB":return "USB";case "HIDCLASS":return "Dispositivos de entrada (HID)";
+            case "SYSTEM":case "FIRMWARE":case "PROCESSOR":return "Sistema y placa";
+            case "BATTERY":return "Baterías";case "PORTS":return "Puertos serie/paralelo";
+            case "PRINTER":case "PRINTQUEUE":return "Impresión";
+            default:return String.IsNullOrWhiteSpace(kind)?"Otros / sin controlador":kind;
+        }
+    }
+    public static List<InventoryDevice> Merge(IDictionary<string,InventoryDevice> present,IEnumerable<InventoryDevice> details) {
+        Dictionary<string,InventoryDevice> result=new Dictionary<string,InventoryDevice>(present,StringComparer.OrdinalIgnoreCase);
+        foreach(InventoryDevice detail in details)if(result.ContainsKey(detail.Id))result[detail.Id]=detail;
+        return new List<InventoryDevice>(result.Values);
+    }
+    public static bool Matches(InventoryDevice item,string category,string text) {
+        if(!String.IsNullOrEmpty(category) && category!="Todos" && item.Category!=category)return false;
+        return String.IsNullOrWhiteSpace(text) || (item.Category+" "+item.Name+" "+item.Vendor+" "+item.State+" "+item.Id).IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0;
+    }
+    private static Dictionary<string,InventoryDevice> PresentDevices(Func<bool> cancelled) {
+        Dictionary<string,InventoryDevice> present=new Dictionary<string,InventoryDevice>(StringComparer.OrdinalIgnoreCase);
+        IntPtr set=SetupDiGetClassDevs(IntPtr.Zero,null,IntPtr.Zero,6); // DIGCF_PRESENT | DIGCF_ALLCLASSES
+        if(set==new IntPtr(-1))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        try {
+            for(uint index=0;!cancelled();index++) {
+                DeviceInfo info=new DeviceInfo();info.Size=(uint)Marshal.SizeOf(typeof(DeviceInfo));
+                if(!SetupDiEnumDeviceInfo(set,index,ref info)) {
+                    int error=Marshal.GetLastWin32Error();if(error==259)break;
+                    throw new System.ComponentModel.Win32Exception(error);
+                }
+                uint required;StringBuilder id=new StringBuilder(512);
+                if(!SetupDiGetDeviceInstanceId(set,ref info,id,(uint)id.Capacity,out required)) {
+                    int error=Marshal.GetLastWin32Error();
+                    if(error==122 && required>0 && required<32768) {
+                        id=new StringBuilder((int)required);
+                        if(!SetupDiGetDeviceInstanceId(set,ref info,id,(uint)id.Capacity,out required))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    } else throw new System.ComponentModel.Win32Exception(error);
+                }
+                string key=id.ToString();present[key]=new InventoryDevice("Otros / sin detalles",key,"","Presente · sin detalles WMI",key);
+            }
+        }finally{SetupDiDestroyDeviceInfoList(set);}
+        return present;
+    }
+    private static void Query(string query,Action<ManagementObject> consume,Func<bool> cancelled) {
+        using(ManagementObjectSearcher search=new ManagementObjectSearcher(new ManagementScope("root\\cimv2"),new ObjectQuery(query),new EnumerationOptions{Timeout=TimeSpan.FromSeconds(8),ReturnImmediately=false}))
+        using(ManagementObjectCollection objects=search.Get()) {
+            foreach(ManagementObject item in objects)using(item){if(cancelled())return;consume(item);}
+        }
+    }
+    public static List<InventoryDevice> Collect(Func<bool> cancelled,Action<string> progress,out int failures) {
+        failures=0;Dictionary<string,InventoryDevice> present=new Dictionary<string,InventoryDevice>(StringComparer.OrdinalIgnoreCase);
+        progress("Enumerando dispositivos presentes…");
+        try{present=PresentDevices(cancelled);}
+        catch(Exception ex){failures++;AuditTestLog.Write("inventario-presencia","No se pudo completar SetupAPI. No se suponen conectados los dispositivos históricos.",ex);}
+        List<InventoryDevice> details=new List<InventoryDevice>();
+        progress("Leyendo nombres, clases y estados…");
+        try{Query("SELECT DeviceID, Name, Manufacturer, PNPClass, Status, ConfigManagerErrorCode FROM Win32_PnPEntity",delegate(ManagementObject item){
+            string id=Convert.ToString(item["DeviceID"]);object code=item["ConfigManagerErrorCode"];
+            string state=State(code,item["Status"]);
+            details.Add(new InventoryDevice(Category(Convert.ToString(item["PNPClass"])),Convert.ToString(item["Name"]),Convert.ToString(item["Manufacturer"]),state,id));
+            if(present.ContainsKey(id) && code!=null && Convert.ToUInt32(code)!=0)AuditTestLog.Write("inventario-dispositivo","Incidencia de dispositivo presente; id="+id+"; estado="+state);
+        },cancelled);}catch(Exception ex){failures++;AuditTestLog.Write("inventario-PnP","No se pudieron completar los detalles WMI. Se conservan las identidades presentes.",ex);}
+        List<InventoryDevice> rows=Merge(present,details);
+        // Physical RAM and board components are not always represented individually in PnP.
+        string[] queries={"SELECT DeviceID, Name, Manufacturer FROM Win32_Processor","SELECT DeviceLocator, BankLabel, Capacity, Manufacturer, PartNumber FROM Win32_PhysicalMemory","SELECT Product, Manufacturer, SerialNumber FROM Win32_BaseBoard","SELECT Name, Manufacturer, SMBIOSBIOSVersion FROM Win32_BIOS"};
+        for(int i=0;i<queries.Length && !cancelled();i++) {
+            int source=i;progress("Leyendo componentes internos…");
+            try{Query(queries[i],delegate(ManagementObject item){
+                if(source==0)rows.Add(new InventoryDevice("Procesador",Convert.ToString(item["Name"]),Convert.ToString(item["Manufacturer"]),"Informado por WMI",Convert.ToString(item["DeviceID"])));
+                else if(source==1) {
+                    double bytes=Convert.ToDouble(item["Capacity"]??0);string capacity=bytes>0?(bytes/1073741824.0).ToString("0.##")+" GB":"Capacidad no publicada";
+                    rows.Add(new InventoryDevice("Módulos RAM",capacity+" | "+Convert.ToString(item["PartNumber"]).Trim(),Convert.ToString(item["Manufacturer"]),"Informado por WMI",Convert.ToString(item["DeviceLocator"])+" | "+Convert.ToString(item["BankLabel"])));
+                } else if(source==2)rows.Add(new InventoryDevice("Placa base",Convert.ToString(item["Product"]),Convert.ToString(item["Manufacturer"]),"Informada por WMI",Convert.ToString(item["SerialNumber"])));
+                else rows.Add(new InventoryDevice("BIOS / UEFI",Convert.ToString(item["Name"]),Convert.ToString(item["Manufacturer"]),"Informada por WMI",Convert.ToString(item["SMBIOSBIOSVersion"])));
+            },cancelled);}catch(Exception ex){failures++;AuditTestLog.Write("inventario-componentes","Consulta parcial: "+queries[i],ex);}
+        }
+        rows.Sort(delegate(InventoryDevice a,InventoryDevice b){int value=StringComparer.CurrentCultureIgnoreCase.Compare(a.Category,b.Category);return value!=0?value:StringComparer.CurrentCultureIgnoreCase.Compare(a.Name,b.Name);});
+        AuditTestLog.Write("inventario","Lectura finalizada; presentes PnP="+present.Count+"; filas="+rows.Count+"; fuentes fallidas="+failures+". Detección no equivale a prueba funcional.");
+        return rows;
+    }
+}
+public sealed class InventoryForm:AuditTestForm {
+    private readonly ComboBox categories=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=240};
+    private readonly TextBox search=new TextBox{Width=280};
+    private readonly ListView list=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,GridLines=true,HideSelection=false,ShowItemToolTips=true};
+    private readonly Label summary=new Label{Dock=DockStyle.Bottom,Height=70,Padding=new Padding(8)};
+    private List<InventoryDevice> data=new List<InventoryDevice>();private volatile bool closing;private bool busy;private int failures;
+    public InventoryForm():base("Inventario de dispositivos y componentes") {
+        Size=new Size(1100,700);MinimumSize=new Size(650,430);
+        FlowLayoutPanel controls=new FlowLayoutPanel{Dock=DockStyle.Top,Height=100,Padding=new Padding(8),AutoScroll=true};
+        controls.Controls.Add(new Label{Text="Categoría:",AutoSize=true,Margin=new Padding(5,8,2,0)});controls.Controls.Add(categories);
+        controls.Controls.Add(new Label{Text="Buscar:",AutoSize=true,Margin=new Padding(8,8,2,0)});controls.Controls.Add(search);
+        controls.Controls.Add(ActionButton("Actualizar",RefreshInventory));controls.Controls.Add(ActionButton("Cerrar",Close));
+        categories.Items.Add("Todos");categories.SelectedIndex=0;
+        list.Columns.Add("Categoría",185);list.Columns.Add("Dispositivo / componente",350);list.Columns.Add("Fabricante",170);list.Columns.Add("Estado informado",210);list.Columns.Add("Identificador / ubicación",420);
+        list.BackColor=Color.FromArgb(16,26,40);list.ForeColor=Color.WhiteSmoke;list.Font=new Font("Segoe UI",10);
+        Controls.Add(list);Controls.Add(summary);Controls.Add(controls);
+        search.TextChanged+=delegate{Filter();};categories.SelectedIndexChanged+=delegate{Filter();};
+        Shown+=delegate{RefreshInventory();};FormClosing+=delegate{closing=true;};
+        FormClosed+=delegate{AuditTestLog.Write("inventario","Lista cerrada por el técnico.");};
+        list.DoubleClick+=delegate{if(list.SelectedItems.Count>0)MessageBox.Show(this,list.SelectedItems[0].ToolTipText,"Detalles del dispositivo");};
+    }
+    private void Ui(Action action){if(!closing && IsHandleCreated)try{BeginInvoke((Action)delegate{if(!closing && !IsDisposed)action();});}catch(InvalidOperationException){}}
+    private void RefreshInventory() {
+        if(busy)return;busy=true;summary.Text="Consultando hardware… Puedes cerrar esta ventana sin detener la auditoría.";
+        Thread worker=new Thread(delegate(){
+            try{int errors;List<InventoryDevice> result=DeviceInventory.Collect(delegate{return closing;},delegate(string stage){Ui(delegate{summary.Text=stage;});},out errors);
+                Ui(delegate{
+                    failures=errors;data=result;string selected=Convert.ToString(categories.SelectedItem);
+                    categories.BeginUpdate();categories.Items.Clear();categories.Items.Add("Todos");
+                    SortedSet<string> kinds=new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);foreach(InventoryDevice row in data)kinds.Add(row.Category);
+                    foreach(string kind in kinds)categories.Items.Add(kind);categories.SelectedItem=selected;
+                    if(categories.SelectedIndex<0)categories.SelectedIndex=0;categories.EndUpdate();busy=false;Filter();
+                });
+            }catch(Exception ex){AuditTestLog.Write("inventario","Error inesperado de lectura",ex);Ui(delegate{busy=false;failures++;Filter();});}
+        });worker.IsBackground=true;worker.Start();
+    }
+    private void Filter() {
+        string category=Convert.ToString(categories.SelectedItem);list.BeginUpdate();
+        try{list.Items.Clear();foreach(InventoryDevice row in data)if(DeviceInventory.Matches(row,category,search.Text)) {
+            ListViewItem item=new ListViewItem(new string[]{row.Category,row.Name,row.Vendor,row.State,row.Id});
+            item.ToolTipText=row.Category+"\r\n"+row.Name+"\r\n"+row.Vendor+"\r\n"+row.State+"\r\n"+row.Id;
+            if(row.State.StartsWith("Incidencia")||row.State.StartsWith("Sin controlador")||row.State.StartsWith("Deshabilitado"))item.ForeColor=Color.Orange;
+            list.Items.Add(item);
+        }}finally{list.EndUpdate();}
+        if(!busy)summary.Text=list.Items.Count+" mostrados / "+data.Count+" filas. "+(failures>0?"LECTURA PARCIAL: "+failures+" fuente(s) fallidas. Consulta el log.\r\n":"\r\n")+"Incluye dispositivos lógicos e integrados publicados por Windows. Un dispositivo detectado no confirma funcionamiento ni identifica todas las tomas físicas.";
     }
 }

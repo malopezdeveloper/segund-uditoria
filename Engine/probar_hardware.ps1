@@ -18,3 +18,18 @@ foreach ($right in @($true,$false)) {
 $bad=$false;try {[void][ChannelAudio]::CreateWave([byte[]]@(1),$true)} catch {$bad=$true}
 if (!$bad) {throw 'No se rechazó PCM inválido'}
 Write-Output 'Compilación del auxiliar Windows y separación de canales correctas. Falta prueba física de pantalla, audio, teclado, webcam y radio.'
+
+# Pure inventory rules: historical devices must never enter the present-device list.
+$present=New-Object 'Collections.Generic.Dictionary[string,InventoryDevice]' ([StringComparer]::OrdinalIgnoreCase)
+$present.Add('USB\MOUSE1',(New-Object InventoryDevice('Otros','USB\MOUSE1','','Presente','USB\MOUSE1')))
+$present.Add('PCI\UNKNOWN',(New-Object InventoryDevice('Otros','PCI\UNKNOWN','','Presente','PCI\UNKNOWN')))
+$details=New-Object 'Collections.Generic.List[InventoryDevice]'
+$details.Add((New-Object InventoryDevice('Ratones','Ratón de prueba','Fabricante','Sin error informado','usb\mouse1')))
+$details.Add((New-Object InventoryDevice('Teclados','Teclado histórico','','Sin error informado','USB\OLD')))
+$merged=[DeviceInventory]::Merge($present,$details)
+if($merged.Count -ne 2 -or @($merged | Where-Object {$_.Name -eq 'Teclado histórico'}).Count) {throw 'Inventario mezcla hardware histórico o pierde el dispositivo sin controlador'}
+$mouse=$merged | Where-Object {$_.Name -eq 'Ratón de prueba'}
+if(!$mouse -or ![DeviceInventory]::Matches($mouse,'Todos','RATÓN') -or [DeviceInventory]::Matches($mouse,'Red','ratón')) {throw 'Filtro de inventario incorrecto'}
+if([DeviceInventory]::State(22,'OK') -ne 'Deshabilitado (22)' -or [DeviceInventory]::State(28,'OK') -ne 'Sin controlador (28)') {throw 'Estado de incidencia incorrecto'}
+if([DeviceInventory]::Category('MONITOR') -ne 'Pantallas') {throw 'Categoría de pantalla incorrecta'}
+Write-Output 'Inventario: unión por ID, exclusión de históricos, conservación de dispositivos sin detalles y filtros correctos.'

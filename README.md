@@ -259,3 +259,15 @@ Una interfaz Ethernet detectada sin forma de conector publicada sigue siendo una
 Se han ejecutado **176 pruebas Python y 71 comprobaciones PowerShell** en Linux. El auxiliar C# se ha compilado contra las referencias de .NET Framework 4.8 y se ha comprobado con muestras PCM que el canal opuesto contiene ceros. No se ha ejecutado la interfaz WinForms ni los controladores reales desde Linux.
 
 En Windows puede ejecutarse `powershell -NoProfile -File Engine/probar_hardware.ps1` para validar la compilación del auxiliar y sus muestras estéreo sin abrir cámaras ni reproducir sonido. Después prueba los seis botones en un equipo de auditoría, incluidos cierre de webcam, Esc en colores y cambio de salida de audio. Para incorporar estos cambios al EXE, vuelve a ejecutar `Engine/compilar.cmd` y copia el paquete completo generado al USB.
+
+## Inventario de dispositivos
+
+El botón **Dispositivos**, con icono de lista, está centrado debajo del SN inferior en Python/EXE y PowerShell. Se oculta en modo foto. Abre una lista desplazable con **desplegable de categorías**, buscador, recuento y botón Actualizar. Haz doble clic en una fila para consultar sus detalles completos.
+
+Incluye los dispositivos PnP presentes que Windows publique: pantallas, ratón, teclado, HID, gráficas, red, audio, cámaras, USB, controladores e integrados de placa, entre otros. Añade componentes que no siempre aparecen individualmente en PnP: módulos RAM, procesador, placa base y BIOS/UEFI. Se muestra nombre, fabricante, estado informado e identificador/ubicación. El inventario incluye también dispositivos lógicos, por lo que su número de filas no equivale al número de piezas físicas.
+
+SetupAPI enumera los dispositivos presentes; WMI aporta sus detalles. Los dispositivos históricos de WMI no se incluyen si no están en el conjunto presente. Un dispositivo presente sin detalles/controlador conserva una fila con su identificador. Los errores parciales se indican en la ventana y se registran en el log del SN en `snapshoot`, incluidos los códigos de incidencias de dispositivos presentes. No se modifican controladores ni dispositivos.
+
+La lectura se ejecuta en segundo plano sólo al pulsar el botón o Actualizar. Al conectar/desconectar hardware, pulsa Actualizar para renovar la instantánea. El inventario incluye almacenamiento USB conectado; la sección principal ALMACENAMIENTO continúa excluyéndolo para la foto de salida. Detectar hardware no certifica que funcione ni permite enumerar componentes pasivos o conectores que Windows/firmware no publiquen.
+
+Validación: 176 pruebas Python y 71 comprobaciones PowerShell, compilación del auxiliar en C# 5 contra .NET Framework 4.8 y pruebas puras de unión por ID, exclusión de históricos, conservación de filas sin detalles, estados y filtros. `Engine/probar_hardware.ps1` incluye esas pruebas para Windows. La ventana nativa y la enumeración real de hardware siguen pendientes de validación en Windows. Recompila el EXE con `Engine/compilar.cmd`; para PowerShell copia Scripts completo.

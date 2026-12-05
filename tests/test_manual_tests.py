@@ -66,13 +66,15 @@ class NativeTestLaunchTests(unittest.TestCase):
         w=AuditWindow(sections(True));w.resize(1366,768);w.show();self.app.processEvents()
         try:
             self.assertEqual([mode for mode,_ in w.test_rects],[m for m,_ in MODES])
+            inventory=next(r for mode,r in w.test_rects if mode=='inventario')
+            self.assertEqual(inventory.center().x(),w.width()/2)
             with patch.object(w.manual_tests,'start') as start:
                 for mode,rect in w.test_rects:
                     QTest.mouseClick(w,Qt.MouseButton.LeftButton,pos=rect.center().toPoint())
                     start.assert_called_with(mode)
             w.set_photo_mode(True);self.app.processEvents()
             self.assertEqual(w.test_rects,[])
-            w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),6)
+            w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),7)
         finally:w.close()
 
     def test_controls_have_no_overlaps_even_on_small_screen(self):

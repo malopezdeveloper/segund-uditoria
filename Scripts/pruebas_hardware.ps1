@@ -1,6 +1,6 @@
 ﻿# Pruebas manuales compartidas por EXE y PowerShell. No modificar configuración de hardware.
 param(
- [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth')][string]$Mode,
+ [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth','inventario')][string]$Mode,
  [Parameter(Mandatory=$true)][string]$LogPath,
  [string]$SessionId='manual'
 )

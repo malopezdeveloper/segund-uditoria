@@ -70,6 +70,7 @@ function Button($g,$label,$r,$kind,$value='') {
         $g.DrawRectangle($pen,($r.X+4),($r.Y+5),12,8);$g.DrawLine($pen,($r.X+10),($r.Y+13),($r.X+10),($r.Y+17));$g.DrawLine($pen,($r.X+6),($r.Y+17),($r.X+14),($r.Y+17));$pen.Dispose()
         $textRect=Rect ($r.X+18) $r.Y ($r.Width-18) $r.Height
     }
+    if ($kind -eq 'test-inventario') {$textRect=Rect ($r.X+20) $r.Y ($r.Width-20) $r.Height}
     Text $g $label 12 ([Drawing.Color]::WhiteSmoke) $textRect $true $true
     Hit $kind $value $r
 }
@@ -371,7 +372,8 @@ $panel.Add_Paint({
         Hit 'power' '' $power
         $modes=@('pantalla','audio','teclado','webcam','wifi','bluetooth')
         $labels=@('▣ Pantalla','♫ Audio','⌨ Teclado','◉ Webcam','Wi-Fi','Bluetooth')
-        $available=$w-32-129-15;$leftW=[Math]::Min(340,$available*0.62);$rightW=[Math]::Min(200,$available-$leftW-5)
+        $inventory=Rect (($w-128)/2) ($h-29) 128 23
+        $leftW=[Math]::Min(340,$inventory.X-21);$rightW=[Math]::Min(200,$w-16-$inventory.Right-129-15)
         $x=16
         for ($i=0;$i -lt 6;$i++) {
             $bw=($leftW-15)/4
@@ -381,6 +383,10 @@ $panel.Add_Paint({
             if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
             $x+=$bw+5
         }
+        Button $g 'Dispositivos' $inventory 'test-inventario'
+        $pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,1)
+        $g.DrawRectangle($pen,($inventory.X+5),($inventory.Y+5),12,13)
+        foreach ($dy in @(8,11,14)) {$g.DrawLine($pen,($inventory.X+7),($inventory.Y+$dy),($inventory.X+15),($inventory.Y+$dy))};$pen.Dispose()
         $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
     }

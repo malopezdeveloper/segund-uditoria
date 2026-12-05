@@ -40,3 +40,5 @@ Descarga el repositorio completo para tener los nuevos lanzadores. Las pruebas d
 La compilación incluye `pruebas_hardware.ps1`, `hardware_tests.cs` y `diagnostico.ps1` como datos internos tanto en `--onedir` como en `--onefile`. Sólo se ejecutan al pulsar una prueba. En modo archivo único se leen desde el paquete temporal, pero los logs y fotos siempre se guardan junto al EXE real, en `snapshoot`.
 
 Los equipos auditados requieren Windows PowerShell 5.1 y los componentes de Windows para WinForms, voz y DirectShow. No se añaden OpenCV, Qt Multimedia ni runtimes Python al PC cliente. `probar_hardware.ps1` comprueba compilación y separación estéreo en Windows sin utilizar dispositivos. La cámara, sonido y conectores reales requieren prueba física.
+
+El auxiliar empaquetado incluye también el inventario de dispositivos (SetupAPI + WMI), accesible con el botón Dispositivos bajo el SN. No requiere dependencias adicionales. `probar_hardware.ps1` valida sus reglas de presencia, unión de datos y búsqueda sin consultar hardware.
