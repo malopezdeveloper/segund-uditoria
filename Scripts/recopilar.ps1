@@ -2,6 +2,7 @@
 . (Join-Path $PSScriptRoot 'diagnostico.ps1')
 . (Join-Path $PSScriptRoot 'firmware.ps1')
 . (Join-Path $PSScriptRoot 'video.ps1')
+. (Join-Path $PSScriptRoot 'red_puertos.ps1')
 . (Join-Path $PSScriptRoot 'perfiles.ps1')
 function Clean($value,$fallback='N/D') {
     $text=([string]$value -replace '\s+',' ').Trim()
@@ -198,8 +199,12 @@ function Get-AuditData($kind,$catalog) {
                 if ($type -and !$seen.ContainsKey($id)) {$seen[$id]=$true;$counts[$type]=1+[int]$counts[$type]}
             }
             if ($counts.Count) {$sources+='Conectores externos del firmware'}
-            $network=@(Optional 'MSFT_NetAdapter' 'root/StandardCimv2' 'HardwareInterface=True AND Virtual=False AND ConnectorPresent=True' | Where-Object {$_.NdisPhysicalMedium -eq 14 -and $_.PnPDeviceID -match '^(PCI|ACPI)\\'})
-            if ($network.Count -and !$counts['RJ45']) {$counts['Ethernet (tipo N/D)']=$network.Count;$sources+='Controladores Ethernet físicos'}
+            $network=@(Optional 'MSFT_NetAdapter' 'root/StandardCimv2')
+            $legacy=@(Optional 'Win32_NetworkAdapter')
+            $pnpNet=@(Optional 'Win32_PnPEntity' 'root/cimv2' "PNPClass='Net' OR ConfigManagerErrorCode=28")
+            $lanCount=Get-EthernetCount $network $legacy $pnpNet
+            $unknown=[Math]::Max(0,$lanCount-[int]$counts['RJ45'])
+            if ($unknown) {$counts['Ethernet (tipo N/D)']=$unknown;$sources+='Controladores Ethernet físicos'}
             $video=@(Optional 'WmiMonitorConnectionParams' 'root/wmi' | Select-Object -ExpandProperty VideoOutputTechnology -Unique)
             foreach ($t in $video) {$type=@{5='HDMI';10='DisplayPort';4='DVI';0='VGA'}[[int]$t];if ($type -and !$counts[$type]) {$counts[$type]=1}}
             if ($video.Count) {$sources+='Tecnologías de vídeo (pueden usar base/USB-C)'}

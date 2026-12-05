@@ -1,0 +1,81 @@
+"""Launch isolated native tests without blocking hardware collection or painting."""
+import logging
+import os
+from pathlib import Path
+import sys
+from PySide6.QtCore import QObject, QProcess, Signal
+from .snapshots import application_directory
+
+MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
+       ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'))
+
+
+def helper_path():
+    root=Path(sys._MEIPASS)/'manual_tests' if getattr(sys,'frozen',False) else application_directory()/'Scripts'
+    return root/'pruebas_hardware.ps1'
+
+
+def command(mode, log_path, session):
+    if mode not in dict(MODES):raise ValueError('Prueba desconocida')
+    executable=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
+    return str(executable), ['-NoProfile','-STA','-WindowStyle','Hidden','-ExecutionPolicy','Bypass',
+        '-File',str(helper_path()),'-Mode',mode,'-LogPath',str(log_path),'-SessionId',session]
+
+
+class ManualTests(QObject):
+    failed=Signal(str)
+    changed=Signal()
+    def __init__(self,parent,session_log):
+        super().__init__(parent)
+        self.session_log=session_log
+        self.process=None
+        self.stopping=False
+        self.mode=None
+
+    @property
+    def running(self):return self.process is not None
+
+    def start(self,mode):
+        if self.running:
+            self.failed.emit('Cierra la prueba actual antes de abrir otra.');return
+        if sys.platform!='win32':
+            self.failed.emit('Las pruebas de hardware requieren Windows.');return
+        if not self.session_log or not self.session_log.path:
+            self.failed.emit('No se puede iniciar la prueba sin un log de diagnóstico. Revisa permisos.');return
+        if not helper_path().is_file():
+            logging.error('Falta el auxiliar de pruebas: %s',helper_path())
+            self.failed.emit('Falta el auxiliar de pruebas. Copia Scripts completo o vuelve a compilar el EXE.');return
+        executable,args=command(mode,self.session_log.path,self.session_log.session)
+        process=QProcess(self);self.process=process;self.mode=mode
+        process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        process.errorOccurred.connect(lambda error:self._error(process,error))
+        process.finished.connect(lambda code,status:self._finished(process,code,status))
+        logging.info('Iniciando prueba manual: %s',mode)
+        process.start(executable,args);self.changed.emit()
+
+    def _error(self,process,error):
+        logging.error('Prueba %s: %s',self.mode,process.errorString())
+        if error==QProcess.ProcessError.FailedToStart:
+            self.failed.emit('No se pudo iniciar la prueba. Consulta el log del equipo.')
+            self._release(process)
+
+    def _finished(self,process,code,status):
+        # Do not log stdout: it may include speech/camera or user-specific data.
+        if (code or status==QProcess.ExitStatus.CrashExit) and not self.stopping:
+            logging.error('Prueba %s terminó con código=%s estado=%s',self.mode,code,status)
+            self.failed.emit('La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.')
+        else:logging.info('Prueba manual cerrada: %s',self.mode)
+        self._release(process)
+
+    def _release(self,process):
+        if self.process is process:
+            self.process=None;self.mode=None
+        process.deleteLater();self.changed.emit()
+
+    def stop(self):
+        self.stopping=True
+        process=self.process
+        if process and process.state()!=QProcess.ProcessState.NotRunning:
+            logging.warning('Cierre de auditoría con prueba abierta: %s',self.mode)
+            process.terminate()
+            if not process.waitForFinished(700):process.kill();process.waitForFinished(700)

@@ -14,6 +14,7 @@ from .ports_dialog import PortsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
+from .manual_tests import ManualTests, MODES
 from .snapshots import save_snapshot
 from .port_profiles import ProfileStore,identity,with_model_hints
 from .device_types import DEVICE_TYPES, paint_device, device_icon
@@ -48,7 +49,7 @@ class Block:
 
 
 class AuditWindow(QWidget):
-    def __init__(self, demo=None, snapshot_directory=None, profile_store=None):
+    def __init__(self, demo=None, snapshot_directory=None, profile_store=None, session_log=None):
         super().__init__()
         self.setWindowTitle('Características del equipo')
         self.setMinimumSize(640, 480)
@@ -59,6 +60,11 @@ class AuditWindow(QWidget):
                              for key, title in TITLES.items()}
         self.last_font_size = 0
         self.last_blocks = []
+        self.session_log=session_log
+        self.manual_tests=ManualTests(self,session_log)
+        self.manual_tests.failed.connect(lambda message: QMessageBox.warning(self,'Pruebas de hardware',message))
+        self.manual_tests.changed.connect(self.sync_test_state)
+        self.test_rects=[]
         self.photo_mode = False
         self.snapshot_directory = snapshot_directory
         self.last_snapshot = None
@@ -107,6 +113,7 @@ class AuditWindow(QWidget):
         self.blink_timer.setInterval(650)
         self.blink_timer.timeout.connect(self.blink_photo_button)
         self.blink_timer.start()
+        self.sync_test_state()
         self.collector = None if self.demo else Collector()
         if self.collector:
             self.ports.detection_state = 'pending'
@@ -127,9 +134,15 @@ class AuditWindow(QWidget):
                 elif section.status == 'error':
                     self.ports.detection_state = 'error'
         self.apply_port_profile()
+        self.sync_test_state()
         self.update()
         if not self.collector.pending:
             self.timer.stop()
+
+    def sync_test_state(self):
+        if self.session_log and not self.manual_tests.running:
+            self.session_log.set_serial(self.serial_number())
+        self.update()
 
     def sizeHint(self):
         return QSize(1366, 768)
@@ -160,6 +173,7 @@ class AuditWindow(QWidget):
         self.timer.stop()
         self.blink_timer.stop()
         self.snapshot_timer.stop()
+        self.manual_tests.stop()
         self.internet.stop()
         self.editor_hide_timer.stop()
         self.label_editor.hide()
@@ -197,8 +211,16 @@ class AuditWindow(QWidget):
         if hover != self.shutdown_hover:
             self.shutdown_hover = hover
             self.update(self.shutdown_rect.adjusted(-9,-9,9,9).toAlignedRect())
+        test_hover=next((mode for mode,rect in self.test_rects if rect.contains(point)),None)
+        tips={'pantalla':'Pantalla completa: cualquier tecla cambia de color; Esc vuelve a la auditoría.',
+              'audio':'Escuchar canal derecho e izquierdo en la salida de sonido predeterminada.',
+              'teclado':'Ver las teclas pulsadas y escribir sin guardar el texto.',
+              'webcam':'Abrir vista en directo; cerrar libera la cámara.',
+              'wifi':'Consultar adaptador y redes; conectar desde el panel de Windows.',
+              'bluetooth':'Consultar adaptador; buscar y emparejar desde el panel de Windows.'}
+        self.setToolTip(tips.get(test_hover,''))
         port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
-        if port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
+        if test_hover or port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.schedule_editor_hide()
             self.editor_suppressed = False
@@ -227,6 +249,10 @@ class AuditWindow(QWidget):
         if self.photo_mode:
             event.accept()
             return
+        if event.button() == Qt.MouseButton.LeftButton:
+            for mode,rect in self.test_rects:
+                if rect.contains(event.position()):
+                    self.manual_tests.start(mode);event.accept();return
         if event.button() == Qt.MouseButton.LeftButton and self.photo_button_rect.contains(event.position()):
             self.set_photo_mode(True)
             event.accept()
@@ -422,7 +448,7 @@ class AuditWindow(QWidget):
 
     def blink_photo_button(self):
         self.photo_blink = not self.photo_blink
-        self.update(self.photo_button_rect.toAlignedRect())
+        self.update()
 
     def increase_section_font(self, key):
         previous = dict(self.font_steps)
@@ -675,6 +701,7 @@ class AuditWindow(QWidget):
                     self.paint_row(p,row,rect,section_size,widths,label_w)
                     y+=line_h
         self.photo_button_rect=QRectF()
+        self.test_rects=[]
         if not self.photo_mode:
             self.paint_controls(p,margin)
         p.end()
@@ -798,11 +825,28 @@ class AuditWindow(QWidget):
 
     def paint_controls(self,p,margin):
         rect=QRectF(margin,self.height()-26,self.width()-2*margin,23)
-        p.setFont(font(11,False));p.setPen(MUTED)
-        p.drawText(rect,Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,
-                   'ESC · Salir    F11 · Ventana    F8 · Modo foto')
-        width=115
-        self.photo_button_rect=QRectF(rect.right()-width,rect.y(),width,22)
+        # Four test buttons at left, radio tests at right, photo at far right.
+        gap=5
+        available=rect.width()-115-3*gap
+        left_width=min(340,available*.62)
+        right_width=min(200,available-left_width-gap)
+        widths=[(left_width-3*gap)/4]*4+[(right_width-gap)/2]*2
+        x=rect.x()
+        for i,(mode,label) in enumerate(MODES):
+            if i==4:x=rect.right()-115-2*gap-right_width
+            button=QRectF(x,rect.y(),widths[i],22)
+            self.test_rects.append((mode,button))
+            active=self.manual_tests.mode==mode
+            red=mode=='pantalla' and self.photo_blink
+            p.setPen(QPen(QColor('#ff4c61') if red else BORDER,1))
+            p.setBrush(QColor('#9a243d') if red else QColor('#234052') if active else QColor('#1b344a'))
+            p.drawRoundedRect(button,4,4);p.setFont(font(10));p.setPen(INK)
+            if mode=='pantalla':
+                draw_icon(p,'screen',QRectF(button.x()+4,button.y()+4,14,14),INK)
+                p.drawText(button.adjusted(16,0,0,0),Qt.AlignmentFlag.AlignCenter,'Pantalla')
+            else:p.drawText(button,Qt.AlignmentFlag.AlignCenter,label)
+            x+=widths[i]+gap
+        self.photo_button_rect=QRectF(rect.right()-115,rect.y(),115,22)
         p.setPen(QPen(CYAN if self.photo_blink else BORDER,1));p.setBrush(QColor('#28665e') if self.photo_blink else QColor('#1b344a'))
         p.drawRoundedRect(self.photo_button_rect,5,5)
         p.setFont(font(11));p.setPen(INK)

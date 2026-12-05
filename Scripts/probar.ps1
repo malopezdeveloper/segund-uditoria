@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','red_puertos.ps1','pruebas_hardware.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -228,4 +228,22 @@ try {
 } finally {if (Test-Path $folder) {Remove-Item $folder -Recurse -Force}}
 Check ($null -eq (Get-PortIdentity 'System manufacturer' 'System Product Name')) 'No crear perfiles genéricos de equipos diferentes'
 Check ((Get-VideoModelHints (Get-PortIdentity 'Dell Inc.' 'Latitude 5420'))['HDMI'] -eq 1 -and (Get-VideoModelHints (Get-PortIdentity 'Dell Inc.' 'Latitude 5421')).Count -eq 0) 'Pista HDMI sólo para modelo exacto verificado'
+
+$msft=[pscustomobject]@{InterfaceGuid='{1234}';NdisMedium=0;ConnectorPresent=$false}
+$legacy=[pscustomobject]@{GUID='1234';PNPDeviceID='PCI\ETH1';AdapterTypeID=0;NetEnabled=$false}
+$pnp=[pscustomobject]@{DeviceID='PCI\ETH1';CompatibleID=@('PCI\CC_020000')}
+Check ((Get-EthernetCount @($msft) @($legacy) @($pnp)) -eq 1) 'LAN deshabilitada sin ConnectorPresent se deduplica entre tres proveedores'
+Check ((Get-EthernetCount @() @() @($pnp)) -eq 1) 'LAN sin controlador identificada por clase PCI Ethernet'
+$reject=@([pscustomobject]@{PnPDeviceID='USB\DOCK';NdisPhysicalMedium=14},[pscustomobject]@{PnPDeviceID='PCI\WIFI';NdisPhysicalMedium=9;NdisMedium=0},[pscustomobject]@{PnPDeviceID='PCI\FAKE';NdisPhysicalMedium=14;Virtual=$true})
+Check ((Get-EthernetCount $reject @() @()) -eq 0) 'Excluir LAN de base USB, Wi-Fi y adaptadores virtuales'
+$folder=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+try {
+ $old=Initialize-AuditLog $folder;$context=$script:AuditLogContext
+ Write-AuditLog 'temprano' 'incidente previo al SN'
+ Set-AuditSerial 'SERIAL/TEST'
+ Check (!$old.Equals($context.Path) -and !(Test-Path -LiteralPath $old) -and (Split-Path (Split-Path $context.Path) -Leaf) -eq 'snapshoot') 'Log SN y fecha dentro de snapshoot, conserva contexto compartido'
+ Write-AuditLog 'tardio' 'incidente después del SN'
+ $text=Get-Content -LiteralPath $context.Path -Raw
+ Check ($text -match 'incidente previo' -and $text -match 'incidente después') 'Conservar incidencias antes y después de detectar SN'
+} finally {Set-AuditLogContext $null $null;if (Test-Path $folder) {Remove-Item $folder -Recurse -Force}}
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

@@ -35,7 +35,10 @@ def main():
                '--distpath', str(destination), '--workpath', str(work), '--specpath', str(work),
                '--paths', str(ROOT), '--hidden-import', 'win32timezone',
                '--hidden-import', 'win32com.client', '--hidden-import', 'pythoncom',
-               '--hidden-import', 'pywintypes', str(ROOT / 'main.py')]
+               '--hidden-import', 'pywintypes']
+    for name in ('pruebas_hardware.ps1','hardware_tests.cs','diagnostico.ps1'):
+        command += ['--add-data',str(ROOT/'Scripts'/name)+os.pathsep+'manual_tests']
+    command.append(str(ROOT/'main.py'))
     log_path = ENGINE / 'compilacion.log'
     with log_path.open('w', encoding='utf-8') as log:
         process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

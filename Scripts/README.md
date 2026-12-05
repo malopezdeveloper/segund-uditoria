@@ -78,7 +78,7 @@ El botón de **apagado** está a la derecha del SN inferior, con volumen, textur
 
 ## Validación
 
-**64 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
+**71 comprobaciones ejecutadas con PowerShell 7.4 en Linux**, con consultas y métricas de fuente simuladas: sintaxis, activación, claves genéricas/ambigüedad, selección de edición, salud/unidades/asociación de baterías, RAM/SSD, webcam, puertos, anotaciones y geometría. No requieren Pester ni Python.
 
 **Pendiente de validar en Windows PowerShell 5.1:** dibujo real WinForms/GDI+, diálogos y ratón, lectura CIM/WMI con hardware, resolución/DPI, ping y apagado. No se ha ejecutado la interfaz Windows en Linux ni se afirma equivalencia visual exacta con Python. Antes de usarla en producción, abre `demo.cmd` y después `sn.cmd` en un equipo de prueba.
 
@@ -92,9 +92,9 @@ Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIE
 
 La interfaz muestra **NO RECUPERADA**; añade **ERROR DE LECTURA** o **DATOS NO VÁLIDOS** cuando corresponde. No afirma que la clave no exista físicamente ni confunde recuperación con activación.
 
-`diagnostico.ps1` crea **SegundaAuditoria-PowerShell.log junto a sn.ps1**. Registra la sesión, entorno, consultas CIM fallidas, códigos de error disponibles, estados de WMI/MSDM, origen de recuperación, tiempos agotados y errores de interfaz, captura, ping o apagado. No guarda las claves completas ni la tabla binaria; oculta claves en los mensajes de excepción.
+`diagnostico.ps1` crea **snapshoot/SN_fecha_hora_sesion.log junto a sn.ps1**. Registra la sesión, entorno, consultas CIM fallidas, códigos de error disponibles, estados de WMI/MSDM, origen de recuperación, tiempos agotados y errores de interfaz, captura, ping o apagado. No guarda las claves completas ni la tabla binaria; oculta claves en los mensajes de excepción.
 
-Los runspaces comparten el log mediante un mutex; se conservan hasta dos copias rotadas de 2 MB. Si el directorio no permite escribir, se usa `%TEMP%\SegundaAuditoria\SegundaAuditoria-PowerShell.log`. Si falla también esa ubicación, aparece un aviso. Los logs se excluyen del repositorio. Antes de compartirlos, revisa nombres de usuario y rutas que puedan figurar en los errores.
+Los runspaces y las pruebas comparten el log mediante un mutex y un contexto de sesión. Cada sesión conserva su propio archivo sin rotación. Si el directorio no permite escribir, se usa `%TEMP%\SegundaAuditoria\snapshoot\SN_fecha_hora_sesion.log`. Si falla también esa ubicación, aparece un aviso. Los logs se excluyen del repositorio. Antes de compartirlos, revisa nombres de usuario y rutas que puedan figurar en los errores.
 
 Las pruebas generan tablas de firmware simuladas y logs temporales que se eliminan al terminar; no consultan el firmware real. La interfaz y la API nativa siguen pendientes de validación con hardware Windows.
 
@@ -121,3 +121,38 @@ La opción está activada por defecto cuando hay una identidad de modelo válida
 Python y PowerShell comparten el formato JSON, pero cada una lo busca junto a su propio ejecutable/script. Si las ejecutas desde carpetas diferentes, copia también el JSON para compartir el catálogo. Las cantidades nunca se transfieren por SN. Los perfiles genéricos como System Product Name se rechazan para evitar mezclar equipos distintos.
 
 El archivo se actualiza mediante temporal y sustitución, conservando `.bak` y un bloqueo de escritura `.lock`. Un JSON corrupto no se sobrescribe: se informa en el log y se mantiene la detección. Si queda un `.lock` de una sesión que terminó inesperadamente, cierra las aplicaciones y retíralo antes de volver a guardar. Los perfiles del USB, copias y temporales quedan fuera de Git. La aplicación no descarga catálogos ni requiere Internet para usar perfiles.
+
+## Pruebas manuales de salida
+
+Los botones **Pantalla, Audio, Teclado y Webcam** están abajo a la izquierda; **Wi-Fi y Bluetooth**, abajo a la derecha. Todos se ocultan en modo foto. Se abre una prueba cada vez en un proceso independiente, de modo que un controlador lento no bloquee el dibujo ni la recogida de datos de auditoría. Cierra la prueba actual antes de abrir otra.
+
+| Botón | Funcionamiento |
+| --- | --- |
+| Pantalla | Icono de monitor con parpadeo rojo. Comienza en negro, cubriendo el monitor desde el que se pulsa. Cada pulsación cambia entre blanco, rojo, verde, azul y negro, con transición de 500 ms. Mantener una tecla no avanza repetidamente. Esc cierra la prueba y vuelve a la auditoría. |
+| Audio | Voz «canal derecho» sólo en el canal derecho y «canal izquierdo» sólo en el izquierdo. Permite repetir y abrir la selección de salida de Windows. Utiliza la salida predeterminada; desactiva Audio mono para valorar estéreo. La voz española se utiliza si está instalada, con aviso en log si se usa otra voz. |
+| Teclado | Teclado virtual: amarillo mientras se pulsa, verde tras observar la tecla. Cuadro de escritura para comprobar caracteres y distribución. Sólo observa teclas mientras la ventana tiene el foco. No guarda el texto. Las teclas Fn o combinaciones reservadas al firmware/sistema pueden no llegar a la aplicación. |
+| Webcam | Ventana pequeña en directo con selector de cámaras DirectShow. Cerrar o cambiar de cámara libera la anterior. Incluye acceso a permisos de cámara. No graba vídeo ni guarda fotogramas. Una cámara ocupada, sin permisos o incompatible muestra una incidencia y deja diagnóstico. |
+| Wi-Fi | Consulta adaptador, enlace y redes mediante Windows. «Conectar a una red» abre la configuración Wi-Fi de Windows para elegir red e introducir credenciales. Actualizar vuelve a consultar. Algunas versiones de Windows requieren permisos de ubicación para mostrar redes. |
+| Bluetooth | Consulta dispositivos/adaptadores publicados, estado y código de error. «Buscar / emparejar» abre la configuración Bluetooth de Windows; la búsqueda, selección y emparejamiento se completan allí. Actualizar consulta el nuevo estado. |
+
+Detectar un dispositivo o terminar una reproducción **no marca PASS**: el técnico debe comprobar el resultado físico. Los checks de conectores conservan su comportamiento manual. La prueba de colores facilita inspeccionar píxeles, pero no los detecta automáticamente.
+
+Las dos versiones comparten `Scripts/pruebas_hardware.ps1` y `Scripts/hardware_tests.cs`, con WinForms, DirectShow y la síntesis de voz de Windows. El EXE incluye estos auxiliares: no necesita Python en el PC auditado. Se requiere **Windows PowerShell 5.1**, .NET Framework y los controladores/permisos de Windows. Si una política corporativa impide ejecutar auxiliares o compilar C#, la prueba lo notificará y conservará el diagnóstico; no se modifica esa política.
+
+### Incidencias en snapshoot
+
+Cada sesión crea **`snapshoot/SN_fecha_hora_sesion.log`** junto al EXE/main.py o junto a sn.ps1. Si aún no se conoce el SN, comienza como `SN_NO_DISPONIBLE_…`; al recibirlo se cambia el nombre conservando las incidencias iniciales. Los trabajadores y pruebas comparten el mismo log; no se renombra mientras una prueba externa lo esté utilizando. Las sesiones no se sobrescriben ni rotan.
+
+Se registran fallos de lectura, tiempos agotados, códigos de error disponibles y aperturas/cierres de pruebas. Se ocultan las claves Windows completas; no se registran el texto del teclado, imágenes, SSID ni dispositivos cercanos. Si la ubicación del USB no permite escribir, se intenta `%TEMP%/SegundaAuditoria/snapshoot`; el log indica la ubicación alternativa. Los archivos permanecen fuera de Git.
+
+### Detección LAN reforzada
+
+Se cruzan **MSFT_NetAdapter, Win32_NetworkAdapter y dispositivos PnP**. No se exige cable conectado, adaptador habilitado ni `ConnectorPresent=True`. Se reconoce también la clase PCI Ethernet cuando falta un controlador. Las identidades PnP/GUID se deduplican entre fuentes; se excluyen Wi-Fi, virtuales y adaptadores de bases USB. Cada descarte registra fuente, identificador y motivo.
+
+Una interfaz Ethernet detectada sin forma de conector publicada sigue siendo una propuesta de tipo desconocido; no se supone RJ45 frente a fibra u otra toma. Para HDMI/VGA se conservan CCD/SMBIOS/WMI y los perfiles revisados por modelo/SKU. No se inventan salidas que Windows no publique: Configurar sigue disponible para esos modelos.
+
+### Validación de estas pruebas
+
+Se han ejecutado **176 pruebas Python y 71 comprobaciones PowerShell** en Linux. El auxiliar C# se ha compilado contra las referencias de .NET Framework 4.8 y se ha comprobado con muestras PCM que el canal opuesto contiene ceros. No se ha ejecutado la interfaz WinForms ni los controladores reales desde Linux.
+
+En Windows puede ejecutarse `powershell -NoProfile -File Engine/probar_hardware.ps1` para validar la compilación del auxiliar y sus muestras estéreo sin abrir cámaras ni reproducir sonido. Después prueba los seis botones en un equipo de auditoría, incluidos cierre de webcam, Esc en colores y cambio de salida de audio. Para incorporar estos cambios al EXE, vuelve a ejecutar `Engine/compilar.cmd` y copia el paquete completo generado al USB.

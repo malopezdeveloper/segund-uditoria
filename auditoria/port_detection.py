@@ -5,6 +5,7 @@ import logging
 from .diagnostics import error_details
 from .display_ports import native_targets,video_counts
 from .usb_ports import usb_counts
+from .network_ports import ethernet_count
 from .ports import MAX_PER_TYPE, default_usb_counts
 
 USB_FAMILY = {'USB (tipo N/D)', 'USB-A', 'USB-C', 'USB-C/Thunderbolt', 'USB-B', 'miniUSB', 'microUSB'}
@@ -47,7 +48,7 @@ def connector_kind(record):
     return None
 
 
-def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, video_targets=()):
+def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, video_targets=(), legacy_adapters=(), pnp_devices=()):
     inventory = Counter()
     seen = set()
     for record in connectors:
@@ -73,14 +74,10 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, vid
             if n: counts[kind] = n
             remaining -= n
         if remaining: counts['USB (tipo N/D)'] = remaining
-    ethernet = {str(a.get('InterfaceGuid') or a.get('PnPDeviceID') or a.get('InterfaceIndex')) for a in adapters
-                if a.get('HardwareInterface') and not a.get('Virtual') and a.get('ConnectorPresent')
-                and a.get('NdisPhysicalMedium') == 14
-                and str(a.get('PnPDeviceID') or '').upper().startswith(('PCI\\', 'ACPI\\'))}
+    ethernet=ethernet_count(adapters,legacy_adapters,pnp_devices)
     if ethernet:
-        unknown = max(0, len(ethernet) - inventory['RJ45'])
-        if unknown:
-            counts['Ethernet (tipo N/D)'] = unknown
+        unknown=max(0,ethernet-inventory['RJ45'])
+        if unknown:counts['Ethernet (tipo N/D)']=unknown
     video = {5: 'HDMI', 10: 'DisplayPort', 4: 'DVI', 0: 'VGA'}
     # A connection may traverse MST/dock/USB-C. Suggest at least one per reported technology,
     # not one physical socket per monitor, and never count internal LVDS/eDP panels.
@@ -116,10 +113,12 @@ def collect_port_proposal(wmi):
     except (OSError, ValueError):
         usb = []
     adapters = wmi.optional('SELECT InterfaceGuid, InterfaceIndex, PnPDeviceID, HardwareInterface, Virtual, '
-                           'ConnectorPresent, NdisPhysicalMedium FROM MSFT_NetAdapter', r'root\StandardCimv2')
+                           'ConnectorPresent, NdisPhysicalMedium, NdisMedium, InterfaceType, Name FROM MSFT_NetAdapter', r'root\StandardCimv2')
+    legacy=wmi.optional('SELECT GUID, PNPDeviceID, PhysicalAdapter, AdapterTypeID, Name FROM Win32_NetworkAdapter')
+    devices=wmi.optional("SELECT DeviceID, Name, CompatibleID FROM Win32_PnPEntity WHERE PNPClass='Net' OR ConfigManagerErrorCode=28")
     monitors = wmi.optional('SELECT InstanceName, VideoOutputTechnology FROM WmiMonitorConnectionParams', r'root\wmi')
     serial = wmi.optional('SELECT DeviceID, PNPDeviceID FROM Win32_SerialPort')
     try: targets=native_targets()
     except (OSError,ValueError) as exc:
         logging.getLogger(__name__).warning('CCD no disponible: %s',error_details(exc));targets=[]
-    return propose_ports(connectors, usb, adapters, monitors, serial,targets)
+    return propose_ports(connectors, usb, adapters, monitors, serial,targets,legacy,devices)

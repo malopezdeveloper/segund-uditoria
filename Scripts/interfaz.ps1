@@ -8,6 +8,7 @@ public class AuditPanel : Panel {
 }
 '@ -ReferencedAssemblies @('System.Windows.Forms','System.Drawing')
 try {[void][AuditDpi]::SetProcessDPIAware()} catch {}
+$script:manualProcess=$null;$script:manualMode='';$script:manualStarted=$null
 $script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
 $script:counts=@{};$script:checks=@{};$script:portKeys=@{};$script:customPorts=@();$script:reviewed=$false
 $script:profilePath=Join-Path $PSScriptRoot 'perfiles_puertos.json';$script:profileLoaded=$false;$script:profileChecked=$false;$script:portIdentity=$null;$script:baseProposal=$null
@@ -47,10 +48,29 @@ function Text($g,$text,$size,$color,$r,$bold=$true,$center=$false) {
 }
 function Fill($g,$r,$color) {$b=New-Object Drawing.SolidBrush($color);try {$g.FillRectangle($b,$r)} finally {$b.Dispose()}}
 function Border($g,$r,$color,$width=1) {$p=New-Object Drawing.Pen($color,[single]$width);try {$g.DrawRectangle($p,$r.X,$r.Y,$r.Width,$r.Height)} finally {$p.Dispose()}}
+function Start-ManualTest($mode) {
+    if ($script:manualProcess -and !$script:manualProcess.HasExited) {return}
+    Set-AuditSerial $script:sn
+    try {
+        $helper=Join-Path $PSScriptRoot 'pruebas_hardware.ps1'
+        if (!(Test-Path -LiteralPath $helper)) {throw 'Falta pruebas_hardware.ps1. Copia Scripts completo.'}
+        # Windows paths cannot contain double quotes; quoted arguments preserve USB paths with spaces.
+        $arguments='-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$helper+'" -Mode '+$mode+' -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession
+        $script:manualProcess=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        $script:manualMode=$mode;Write-AuditLog $mode 'Prueba manual iniciada en ventana independiente.'
+    } catch {Write-AuditLog $mode 'No se pudo iniciar prueba.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'No se pudo iniciar la prueba. Consulta el log del equipo.','Prueba de hardware')}
+}
 function Hit($kind,$value,$r) {$script:hits+=@{Kind=$kind;Value=$value;Rect=$r}}
 function Button($g,$label,$r,$kind,$value='') {
-    Fill $g $r ([Drawing.ColorTranslator]::FromHtml('#1b344a'));Border $g $r ([Drawing.Color]::SlateGray)
-    Text $g $label 12 ([Drawing.Color]::WhiteSmoke) $r $true $true
+    $buttonColor='#1b344a';if ($kind -eq 'test-pantalla' -and $script:blink) {$buttonColor='#9a243d'}
+    Fill $g $r ([Drawing.ColorTranslator]::FromHtml($buttonColor));Border $g $r ([Drawing.Color]::SlateGray)
+    $textRect=$r
+    if ($kind -eq 'test-pantalla') {
+        $label='Pantalla';$pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,1.3)
+        $g.DrawRectangle($pen,($r.X+4),($r.Y+5),12,8);$g.DrawLine($pen,($r.X+10),($r.Y+13),($r.X+10),($r.Y+17));$g.DrawLine($pen,($r.X+6),($r.Y+17),($r.X+14),($r.Y+17));$pen.Dispose()
+        $textRect=Rect ($r.X+18) $r.Y ($r.Width-18) $r.Height
+    }
+    Text $g $label 12 ([Drawing.Color]::WhiteSmoke) $textRect $true $true
     Hit $kind $value $r
 }
 function Device {
@@ -349,7 +369,18 @@ $panel.Add_Paint({
         $g.DrawArc($pen,($power.X+11),($power.Y+11),26,26,-50,280)
         $g.DrawLine($pen,($power.X+24),($power.Y+7),($power.X+24),($power.Y+24));$pen.Dispose()
         Hit 'power' '' $power
-        Text $g 'ESC · Salir   F11 · Ventana   F8 · Modo foto' 11 $script:muted (Rect 16 ($h-27) 450 23) $false
+        $modes=@('pantalla','audio','teclado','webcam','wifi','bluetooth')
+        $labels=@('▣ Pantalla','♫ Audio','⌨ Teclado','◉ Webcam','Wi-Fi','Bluetooth')
+        $available=$w-32-129-15;$leftW=[Math]::Min(340,$available*0.62);$rightW=[Math]::Min(200,$available-$leftW-5)
+        $x=16
+        for ($i=0;$i -lt 6;$i++) {
+            $bw=($leftW-15)/4
+            if ($i -ge 4) {$bw=($rightW-5)/2;if ($i -eq 4) {$x=$w-16-129-10-$rightW}}
+            $testRect=Rect $x ($h-29) $bw 23
+            Button $g $labels[$i] $testRect ('test-'+$modes[$i])
+            if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
+            $x+=$bw+5
+        }
         $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
     }
@@ -372,6 +403,7 @@ $panel.Add_MouseClick({
     if (!$hit) {return}
     switch ($hit.Kind) {
         'photo' {Set-Photo $true}
+        {$_ -like 'test-*'} {Start-ManualTest ($hit.Kind.Substring(5))}
         'configure' {[void](Show-PortDialog)}
         'port' {if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
         'plus' {
@@ -402,6 +434,11 @@ $panel.Add_MouseClick({
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=120;$script:ticks=0
 $timer.Add_Tick({
     if ($script:closing) {return};$changed=$false;$script:ticks++
+    if ($script:manualProcess -and $script:manualProcess.HasExited) {
+        $code=$script:manualProcess.ExitCode;Write-AuditLog $script:manualMode ("Prueba cerrada; código="+$code) $null $(if ($code -eq 0) {'INFO'} else {'ERROR'})
+        if ($code -ne 0) {[void][Windows.Forms.MessageBox]::Show($form,'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.','Prueba de hardware')}
+        $script:manualProcess.Dispose();$script:manualProcess=$null;Set-AuditSerial $script:sn
+    }
     if ($script:ticks % 6 -eq 0 -and !$script:photo) {$script:blink=!$script:blink;$changed=$true}
     foreach ($job in $script:jobs) {
         if ($job.Done) {continue}
@@ -409,7 +446,7 @@ $timer.Add_Tick({
             try {
                 $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
                 if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
-                if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN}
+                if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN;if (!$script:manualProcess -or $script:manualProcess.HasExited) {Set-AuditSerial $script:sn}}
                 if ($job.Name -eq 'Puertos' -and !$script:reviewed -and !$script:profileLoaded -and $null -ne $result.Meta.Counts) {$script:baseProposal=$result.Meta.Counts;Set-Ports $result.Meta.Counts $false}
                 Apply-PortProfile
             } catch {Write-AuditLog 'recolector' ("Falló grupo="+$job.Name) $_ 'ERROR';$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
@@ -437,9 +474,9 @@ $form.Add_KeyDown({
     elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {Apply-FullScreen $form ([Windows.Forms.Screen]::FromControl($form).Bounds)}}
 })
 $panel.Add_Resize({$panel.Invalidate()})
-$form.Add_FormClosing({$script:closing=$true;Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
+$form.Add_FormClosing({$script:closing=$true;if ($script:manualProcess -and !$script:manualProcess.HasExited) {try {[void]$script:manualProcess.CloseMainWindow();if (!$script:manualProcess.WaitForExit(700)) {$script:manualProcess.Kill()};Write-AuditLog $script:manualMode 'Cerrada prueba al cerrar auditoría.'} catch {Write-AuditLog 'cierre' 'Error cerrando prueba.' $_ 'WARN'}};Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
 if ($Demo) {
-    $script:sn='DEMO123';$device='Sobremesa';if ($Portatil) {$device='Portátil'}
+    $script:sn='DEMO123';Set-AuditSerial $script:sn;$device='Sobremesa';if ($Portatil) {$device='Portátil'}
     $script:data.Equipo=Result 'Equipo' @((Row 'MARCA' 'Dell Inc.'),(Row 'MODELO' 'MODELO DE DEMOSTRACIÓN')) @{SN='DEMO123';Device=$device;Portable=[bool]$Portatil}
     $script:data.Licencia=Result 'Licencia' @((Row 'WINDOWS' '11 Pro | OEM_DM | ACTIVADO' 'good'),(Row 'CLAVE OEM' 'ABCDE-12345-FGHIJ-67890-KLMNO'))
     $script:data.RAM=Result 'RAM' @((Row 'RAM TOTAL' '16 GB'),(Row 'RAM 1' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'),(Row 'RAM 2' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'))
@@ -449,9 +486,9 @@ if ($Demo) {
     Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false
 } else {
     $worker=@'
-param($kind,$helper,$catalogPath,$logPath,$sessionId)
+param($kind,$helper,$catalogPath,$logPath,$sessionId,$logContext)
 . $helper
-Set-AuditLogContext $logPath $sessionId
+Set-AuditLogContext $logPath $sessionId $logContext
 try {
  $catalog=Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
  Get-AuditData $kind $catalog
@@ -461,7 +498,7 @@ try {
 }
 '@
     foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos')) {
-        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession)
+        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
         $script:jobs+=[pscustomobject]@{Name=$name;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
     }
 }

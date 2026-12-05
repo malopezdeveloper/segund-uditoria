@@ -34,3 +34,9 @@ Los CMD usan `lanzar.ps1` y `python_runtime.ps1` para comprobar los intérpretes
 Si sólo tienes el gestor `py`, instala un runtime con **`py install 3.12`** y vuelve a ejecutar `compilar.cmd`; también puedes instalar Python x64 desde python.org. Se imprime la versión y ruta seleccionadas. Si `.venv` no puede arrancar o no es compatible, se conserva como `.venv.incompatible-<fecha>` y se crea otro con el intérprete seleccionado.
 
 Descarga el repositorio completo para tener los nuevos lanzadores. Las pruebas de detección y selección se pueden ejecutar con `powershell -NoProfile -File Engine/probar_runtime.ps1 -PythonPath C:\ruta\python.exe`. La ejecución de los CMD y la creación real del EXE requieren Windows.
+
+## Auxiliares para pruebas manuales
+
+La compilación incluye `pruebas_hardware.ps1`, `hardware_tests.cs` y `diagnostico.ps1` como datos internos tanto en `--onedir` como en `--onefile`. Sólo se ejecutan al pulsar una prueba. En modo archivo único se leen desde el paquete temporal, pero los logs y fotos siempre se guardan junto al EXE real, en `snapshoot`.
+
+Los equipos auditados requieren Windows PowerShell 5.1 y los componentes de Windows para WinForms, voz y DirectShow. No se añaden OpenCV, Qt Multimedia ni runtimes Python al PC cliente. `probar_hardware.ps1` comprueba compilación y separación estéreo en Windows sin utilizar dispositivos. La cámara, sonido y conectores reales requieren prueba física.

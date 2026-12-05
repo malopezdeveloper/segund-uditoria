@@ -150,14 +150,14 @@ Para revisar incidencias, conserva los logs:
 
 | Versión | Log junto a la aplicación |
 | --- | --- |
-| Python / EXE | `SegundaAuditoria.log` |
-| PowerShell | `SegundaAuditoria-PowerShell.log` |
+| Python / EXE | `snapshoot/SN_fecha_hora_sesion.log` |
+| PowerShell | `snapshoot/SN_fecha_hora_sesion.log` |
 
 Registran sesión, fecha, proceso/hilo cuando corresponde, versión de entorno, etapa, consulta/proveedor, error/HRESULT o código Win32 cuando está disponible, estado vacío/error/tabla inválida, método de recuperación y tiempos agotados. También registran fallos de captura, ping y apagado. **No se vuelcan claves completas ni el contenido binario de MSDM**; se ocultan claves en mensajes y excepciones. El filtro no sustituye una revisión de datos personales antes de compartir el log.
 
-Si la ubicación principal no permite escribir, se usa `%TEMP%\SegundaAuditoria` con el mismo nombre de log y se deja constancia del cambio. Si tampoco es posible allí, aparece un aviso. Hay rotación con dos copias previas; los logs y sus copias quedan excluidos de Git. En Python la rotación es a 1 MB y en PowerShell a 2 MB; los runspaces PowerShell comparten un bloqueo de escritura.
+Si la ubicación principal no permite escribir, se usa `%TEMP%\SegundaAuditoria\snapshoot` y se deja constancia del cambio. Si tampoco es posible allí, aparece un aviso. Cada sesión conserva su propio archivo sin rotación; los logs quedan excluidos de Git. Los escritores de ambas versiones y sus auxiliares coordinan el acceso mediante un mutex Windows.
 
-Validados 162 tests de Python y 64 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
+Validados 176 tests de Python y 71 comprobaciones PowerShell con datos de firmware y errores simulados. La lectura nativa real de MSDM y las políticas del firmware deben comprobarse en Windows; una tabla no expuesta no prueba por sí sola que nunca existiera una clave en la placa.
 
 ## Estructura
 
@@ -166,7 +166,7 @@ Validados 162 tests de Python y 64 comprobaciones PowerShell con datos de firmwa
 | `main.py` | Entrada de la aplicación |
 | `auditoria/` | Interfaz PySide6, reglas y detección Windows |
 | `Engine/` | Preparación del entorno y compilación del EXE |
-| `Scripts/sn.cmd`, `Scripts/sn.ps1` | Versión PowerShell anterior, conservada sin cambios |
+| `Scripts/sn.cmd`, `Scripts/sn.ps1` | Versión PowerShell actual con interfaz WinForms |
 | `tests/` | Pruebas de comparación de licencias, formatos, errores y ajuste visual |
 
 La versión PowerShell se sigue ejecutando desde `Scripts/sn.cmd`, con `sn.ps1` en esa misma carpeta.
@@ -181,7 +181,7 @@ Una coincidencia de cinco caracteres no prueba que la clave almacenada haya orig
 
 Los datos dependen de Windows y del firmware. No se deduce SSD/HDD sólo a partir de SCSI o de un tamaño. Las capacidades absolutas de batería se presentan en Wh con hasta tres decimales (1 Wh = 1000 mWh); no se inventan unidades absolutas para valores relativos. Los mA se estiman a partir de potencia y voltaje. En equipos con varias baterías, los detalles de telemetría se mantienen separados si no existe una identidad inequívoca.
 
-Los errores de aplicación se registran en `SegundaAuditoria.log`, junto al EXE (o en la carpeta temporal si no se puede escribir allí). No se vuelcan claves ni inventarios en los registros. La UI y los formatos se prueban con datos ficticios; la detección real, velocidad y compilación deben validarse en Windows. No se ha generado ni probado un EXE Windows desde Linux.
+Los errores de aplicación se registran por sesión y SN en `snapshoot/SN_fecha_hora_sesion.log`, junto al EXE (o en la carpeta temporal si no se puede escribir allí). No se vuelcan claves ni inventarios en los registros. La UI y los formatos se prueban con datos ficticios; la detección real, velocidad y compilación deben validarse en Windows. No se ha generado ni probado un EXE Windows desde Linux.
 
 ### Pruebas de desarrollo
 
@@ -224,3 +224,38 @@ La opción está activada por defecto cuando hay una identidad de modelo válida
 Python y PowerShell comparten el formato JSON, pero cada una lo busca junto a su propio ejecutable/script. Si las ejecutas desde carpetas diferentes, copia también el JSON para compartir el catálogo. Las cantidades nunca se transfieren por SN. Los perfiles genéricos como System Product Name se rechazan para evitar mezclar equipos distintos.
 
 El archivo se actualiza mediante temporal y sustitución, conservando `.bak` y un bloqueo de escritura `.lock`. Un JSON corrupto no se sobrescribe: se informa en el log y se mantiene la detección. Si queda un `.lock` de una sesión que terminó inesperadamente, cierra las aplicaciones y retíralo antes de volver a guardar. Los perfiles del USB, copias y temporales quedan fuera de Git. La aplicación no descarga catálogos ni requiere Internet para usar perfiles.
+
+## Pruebas manuales de salida
+
+Los botones **Pantalla, Audio, Teclado y Webcam** están abajo a la izquierda; **Wi-Fi y Bluetooth**, abajo a la derecha. Todos se ocultan en modo foto. Se abre una prueba cada vez en un proceso independiente, de modo que un controlador lento no bloquee el dibujo ni la recogida de datos de auditoría. Cierra la prueba actual antes de abrir otra.
+
+| Botón | Funcionamiento |
+| --- | --- |
+| Pantalla | Icono de monitor con parpadeo rojo. Comienza en negro, cubriendo el monitor desde el que se pulsa. Cada pulsación cambia entre blanco, rojo, verde, azul y negro, con transición de 500 ms. Mantener una tecla no avanza repetidamente. Esc cierra la prueba y vuelve a la auditoría. |
+| Audio | Voz «canal derecho» sólo en el canal derecho y «canal izquierdo» sólo en el izquierdo. Permite repetir y abrir la selección de salida de Windows. Utiliza la salida predeterminada; desactiva Audio mono para valorar estéreo. La voz española se utiliza si está instalada, con aviso en log si se usa otra voz. |
+| Teclado | Teclado virtual: amarillo mientras se pulsa, verde tras observar la tecla. Cuadro de escritura para comprobar caracteres y distribución. Sólo observa teclas mientras la ventana tiene el foco. No guarda el texto. Las teclas Fn o combinaciones reservadas al firmware/sistema pueden no llegar a la aplicación. |
+| Webcam | Ventana pequeña en directo con selector de cámaras DirectShow. Cerrar o cambiar de cámara libera la anterior. Incluye acceso a permisos de cámara. No graba vídeo ni guarda fotogramas. Una cámara ocupada, sin permisos o incompatible muestra una incidencia y deja diagnóstico. |
+| Wi-Fi | Consulta adaptador, enlace y redes mediante Windows. «Conectar a una red» abre la configuración Wi-Fi de Windows para elegir red e introducir credenciales. Actualizar vuelve a consultar. Algunas versiones de Windows requieren permisos de ubicación para mostrar redes. |
+| Bluetooth | Consulta dispositivos/adaptadores publicados, estado y código de error. «Buscar / emparejar» abre la configuración Bluetooth de Windows; la búsqueda, selección y emparejamiento se completan allí. Actualizar consulta el nuevo estado. |
+
+Detectar un dispositivo o terminar una reproducción **no marca PASS**: el técnico debe comprobar el resultado físico. Los checks de conectores conservan su comportamiento manual. La prueba de colores facilita inspeccionar píxeles, pero no los detecta automáticamente.
+
+Las dos versiones comparten `Scripts/pruebas_hardware.ps1` y `Scripts/hardware_tests.cs`, con WinForms, DirectShow y la síntesis de voz de Windows. El EXE incluye estos auxiliares: no necesita Python en el PC auditado. Se requiere **Windows PowerShell 5.1**, .NET Framework y los controladores/permisos de Windows. Si una política corporativa impide ejecutar auxiliares o compilar C#, la prueba lo notificará y conservará el diagnóstico; no se modifica esa política.
+
+### Incidencias en snapshoot
+
+Cada sesión crea **`snapshoot/SN_fecha_hora_sesion.log`** junto al EXE/main.py o junto a sn.ps1. Si aún no se conoce el SN, comienza como `SN_NO_DISPONIBLE_…`; al recibirlo se cambia el nombre conservando las incidencias iniciales. Los trabajadores y pruebas comparten el mismo log; no se renombra mientras una prueba externa lo esté utilizando. Las sesiones no se sobrescriben ni rotan.
+
+Se registran fallos de lectura, tiempos agotados, códigos de error disponibles y aperturas/cierres de pruebas. Se ocultan las claves Windows completas; no se registran el texto del teclado, imágenes, SSID ni dispositivos cercanos. Si la ubicación del USB no permite escribir, se intenta `%TEMP%/SegundaAuditoria/snapshoot`; el log indica la ubicación alternativa. Los archivos permanecen fuera de Git.
+
+### Detección LAN reforzada
+
+Se cruzan **MSFT_NetAdapter, Win32_NetworkAdapter y dispositivos PnP**. No se exige cable conectado, adaptador habilitado ni `ConnectorPresent=True`. Se reconoce también la clase PCI Ethernet cuando falta un controlador. Las identidades PnP/GUID se deduplican entre fuentes; se excluyen Wi-Fi, virtuales y adaptadores de bases USB. Cada descarte registra fuente, identificador y motivo.
+
+Una interfaz Ethernet detectada sin forma de conector publicada sigue siendo una propuesta de tipo desconocido; no se supone RJ45 frente a fibra u otra toma. Para HDMI/VGA se conservan CCD/SMBIOS/WMI y los perfiles revisados por modelo/SKU. No se inventan salidas que Windows no publique: Configurar sigue disponible para esos modelos.
+
+### Validación de estas pruebas
+
+Se han ejecutado **176 pruebas Python y 71 comprobaciones PowerShell** en Linux. El auxiliar C# se ha compilado contra las referencias de .NET Framework 4.8 y se ha comprobado con muestras PCM que el canal opuesto contiene ceros. No se ha ejecutado la interfaz WinForms ni los controladores reales desde Linux.
+
+En Windows puede ejecutarse `powershell -NoProfile -File Engine/probar_hardware.ps1` para validar la compilación del auxiliar y sus muestras estéreo sin abrir cámaras ni reproducir sonido. Después prueba los seis botones en un equipo de auditoría, incluidos cierre de webcam, Esc en colores y cambio de salida de audio. Para incorporar estos cambios al EXE, vuelve a ejecutar `Engine/compilar.cmd` y copia el paquete completo generado al USB.

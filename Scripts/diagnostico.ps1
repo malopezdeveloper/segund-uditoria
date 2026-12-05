@@ -2,8 +2,13 @@
 function Protect-LogText($value) {
     return ([string]$value -replace '(?i)\b[A-Z0-9]{5}(-[A-Z0-9]{5}){4}\b','[CLAVE OCULTA]')
 }
-function Set-AuditLogContext($path,$session) {$script:AuditLogPath=$path;$script:AuditSession=$session}
+function Set-AuditLogContext($path,$session,$context=$null) {
+    $script:AuditLogPath=$path;$script:AuditSession=$session
+    if ($context) {$script:AuditLogContext=$context}
+    else {$script:AuditLogContext=[hashtable]::Synchronized(@{Path=$path;Session=$session})}
+}
 function Write-AuditLog($stage,$message,$errorRecord=$null,$level='INFO') {
+    if ($script:AuditLogContext) {$script:AuditLogPath=$script:AuditLogContext.Path}
     if (!$script:AuditLogPath) {return}
     $detail=''
     if ($errorRecord) {
@@ -20,17 +25,18 @@ function Write-AuditLog($stage,$message,$errorRecord=$null,$level='INFO') {
         $mutex=New-Object Threading.Mutex($false,'SegundaAuditoriaDiagnosticLog')
         try {$locked=$mutex.WaitOne(2000)} catch [Threading.AbandonedMutexException] {$locked=$true}
         if (!$locked) {return}
-        if ((Test-Path -LiteralPath $script:AuditLogPath) -and (Get-Item -LiteralPath $script:AuditLogPath).Length -gt 2MB) {
-            if (Test-Path -LiteralPath ($script:AuditLogPath+'.1')) {Move-Item -LiteralPath ($script:AuditLogPath+'.1') -Destination ($script:AuditLogPath+'.2') -Force}
-            Move-Item -LiteralPath $script:AuditLogPath -Destination ($script:AuditLogPath+'.1') -Force
-        }
-        [IO.File]::AppendAllText($script:AuditLogPath,$line+[Environment]::NewLine,(New-Object Text.UTF8Encoding($false)))
+        if ($script:AuditLogContext) {$script:AuditLogPath=$script:AuditLogContext.Path}
+        $stream=New-Object IO.FileStream($script:AuditLogPath,[IO.FileMode]::Append,[IO.FileAccess]::Write,[IO.FileShare]::ReadWrite)
+        $writer=New-Object IO.StreamWriter($stream,(New-Object Text.UTF8Encoding($false)))
+        try {$writer.WriteLine($line)} finally {$writer.Dispose();$stream.Dispose()}
     } catch {Write-Verbose 'No se pudo escribir el diagnóstico.'}
     finally {if ($locked) {$mutex.ReleaseMutex()};if ($mutex) {$mutex.Dispose()}}
 }
 function Initialize-AuditLog($directory) {
     $session=[Guid]::NewGuid().ToString('N').Substring(0,12)
-    $paths=@((Join-Path $directory 'SegundaAuditoria-PowerShell.log'),(Join-Path ([IO.Path]::GetTempPath()) 'SegundaAuditoria/SegundaAuditoria-PowerShell.log'))
+    $script:AuditLogStamp=(Get-Date -Format 'yyyyMMdd_HHmmss_fff')+'_'+$session
+    $name='SN_NO_DISPONIBLE_'+$script:AuditLogStamp+'.log'
+    $paths=@((Join-Path $directory ('snapshoot/'+$name)),(Join-Path ([IO.Path]::GetTempPath()) ('SegundaAuditoria/snapshoot/'+$name)))
     foreach ($path in $paths) {
         try {
             [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
@@ -42,4 +48,23 @@ function Initialize-AuditLog($directory) {
         } catch {}
     }
     return $null
+}
+
+function Set-AuditSerial($serial) {
+    if (!$script:AuditLogContext) {return}
+    $serial=([string]$serial).Trim()
+    if (!$serial -or $serial -in @('N/D','CONSULTANDO…','NO DISPONIBLE')) {return}
+    $safe=($serial -replace '[<>:"/\\|?*\x00-\x1f]','_').Trim(' ','.')
+    if ($safe.Length -gt 100) {$safe=$safe.Substring(0,100)}
+    if (!$safe) {return}
+    $target=Join-Path ([IO.Path]::GetDirectoryName($script:AuditLogContext.Path)) ($safe+'_'+$script:AuditLogStamp+'.log')
+    if ($target -eq $script:AuditLogContext.Path) {return}
+    $mutex=New-Object Threading.Mutex($false,'SegundaAuditoriaDiagnosticLog');$locked=$false
+    try {
+        try {$locked=$mutex.WaitOne(2000)} catch [Threading.AbandonedMutexException] {$locked=$true}
+        if (!$locked) {return}
+        [IO.File]::Move($script:AuditLogContext.Path,$target)
+        $script:AuditLogContext.Path=$target;$script:AuditLogPath=$target
+    } catch {Write-AuditLog 'log-SN' 'No se pudo cambiar el nombre del log; se conserva el anterior.' $_ 'WARN'}
+    finally {if ($locked) {$mutex.ReleaseMutex()};$mutex.Dispose()}
 }
