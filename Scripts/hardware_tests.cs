@@ -264,7 +264,7 @@ public class WirelessTestForm:AuditTestForm {
 public static class AuditHardwareTests {
     [STAThread] public static void Run(string mode,byte[] right,byte[] left) {
         Application.EnableVisualStyles();Form form;
-        switch(mode){case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
+        switch(mode){case "microfono":form=new MicrophoneTestForm();break;case "avanzada":form=new AdvancedAuditForm();break;case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
         Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){AuditTestLog.Write(mode,"Error en ventana de prueba",e.Exception);MessageBox.Show(form,"Se ha producido un error. Consulta el log del equipo.","Prueba de hardware");};
         using(form){Application.Run(form);}
     }

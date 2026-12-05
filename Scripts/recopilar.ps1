@@ -3,6 +3,7 @@
 . (Join-Path $PSScriptRoot 'firmware.ps1')
 . (Join-Path $PSScriptRoot 'video.ps1')
 . (Join-Path $PSScriptRoot 'red_puertos.ps1')
+. (Join-Path $PSScriptRoot 'smart.ps1')
 . (Join-Path $PSScriptRoot 'perfiles.ps1')
 function Clean($value,$fallback='N/D') {
     $text=([string]$value -replace '\s+',' ').Trim()
@@ -128,17 +129,26 @@ function Get-AuditData($kind,$catalog) {
             };return (Result $kind $rows)
         }
         'Discos' {
-            $disks=@(Query 'Win32_DiskDrive' | Sort-Object Index);$media=@(Optional 'MSFT_PhysicalDisk' 'root/Microsoft/Windows/Storage');$buses=@(Optional 'MSFT_Disk' 'root/Microsoft/Windows/Storage');$rows=@();$n=0
+            $disks=@(Query 'Win32_DiskDrive' | Sort-Object Index);$media=@(Optional 'MSFT_PhysicalDisk' 'root/Microsoft/Windows/Storage');$buses=@(Optional 'MSFT_Disk' 'root/Microsoft/Windows/Storage');$rows=@();$internal=@();$n=0
             foreach ($disk in $disks) {
                 $matched=@($media | Where-Object { $_.SerialNumber -and $disk.SerialNumber -and $_.SerialNumber.Trim() -eq $disk.SerialNumber.Trim() })
                 if ($matched.Count -ne 1) {$matched=@($media | Where-Object {[string]$_.DeviceId -eq [string]$disk.Index -and $_.FriendlyName -eq $disk.Model})}
                 if (Is-UsbDisk $disk $buses $matched) {continue};$n++
                 $type='Tipo N/D';if ($matched.Count -eq 1) {switch (([string]$matched[0].MediaType).ToUpperInvariant()) {'3' {$type='HDD'} 'HDD' {$type='HDD'} '4' {$type='SSD'} 'SSD' {$type='SSD'} '5' {$type='SCM'}}}
-                $capacity='N/D';if (NumberOK $disk.Size) {$capacity='{0:0} GB' -f ($disk.Size/1e9)}
-                # Size can legitimately exceed Int32; do not use the battery sentinel range.
-                if ($disk.Size -gt 0) {$capacity='{0:0} GB' -f ($disk.Size/1e9)}
+                $capacity='N/D';if ($disk.Size -gt 0) {$capacity='{0:0} GB' -f ($disk.Size/1e9)}
                 $rows+=Row "DISCO $n" "$type | $(Clean $disk.Model) | $capacity | SN: $(Clean $disk.SerialNumber)"
-            };if (!$rows.Count) {$rows=@(Row 'DISCOS' 'NO DISPONIBLES' 'warning')};return (Result $kind $rows)
+                $internal+=@{Disk=$disk;Physical=$matched}
+            }
+            if (!$rows.Count) {return (Result $kind @((Row 'DISCOS' 'NO DISPONIBLES' 'warning')))}
+            # Parent can display identities before optional SMART queries complete.
+            Write-Information -MessageData (Result $kind $rows) -InformationAction Continue
+            $prediction=@(Optional 'MSStorageDriver_FailurePredictStatus' 'root/wmi');$reliability=@(Optional 'MSFT_StorageReliabilityCounter' 'root/Microsoft/Windows/Storage')
+            $detailed=@()
+            for ($i=0;$i -lt $internal.Count;$i++) {
+                $detailed+=$rows[$i];$smart=Get-SmartSummary $internal[$i].Disk $internal[$i].Physical $prediction $reliability
+                $detailed+=Row ($rows[$i].Label+' SMART') $smart.Text $(if ($smart.Warning) {'warning'} else {'normal'})
+            }
+            return (Result $kind $detailed)
         }
         'Bateria' {
             $batteries=@(Query 'Win32_Battery');if (!$batteries.Count) {return (Result $kind @())}

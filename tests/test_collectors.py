@@ -42,6 +42,15 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(collector.poll(),[])
         self.assertFalse(collector.pending)
 
+    def test_smart_timeout_preserves_disk_identities(self):
+        collector=Collector();collector.pending={'discos'}
+        collector.queue.put(('section','discos',Section('discos','DISCOS',[Row('DISCO 1','SSD | SN: INTERNAL')],'loading')))
+        collector.poll();collector.started=monotonic()-TIMEOUT-1
+        result=collector.poll()[0]
+        self.assertIn('INTERNAL',result.rows[0].value)
+        self.assertEqual(result.status,'error')
+        self.assertIn('SMART',result.rows[-1].label)
+
     def test_query_error_visible(self):
         collector=Collector()
         class Context:
@@ -112,6 +121,6 @@ class CollectorTests(unittest.TestCase):
                 if 'FROM MSFT_Disk' in q:return [{'Number':2,'BusType':7}]
                 return []
         for section in disks(Provider()):
-            self.assertEqual(len(section.rows),1)
+            self.assertEqual(len([r for r in section.rows if r.label=='DISCO 1']),1)
             self.assertEqual(section.rows[0].label,'DISCO 1')
             self.assertIn('Internal',section.rows[0].value)

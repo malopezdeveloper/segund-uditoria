@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','red_puertos.ps1','pruebas_hardware.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -133,7 +133,7 @@ Check (Is-UsbDisk ([pscustomobject]@{Index=2;InterfaceType='SCSI'}) @([pscustomo
 Check (!(Is-UsbDisk ([pscustomobject]@{Index=0;Model='Disco USB de nombre comercial';InterfaceType='SCSI'}) @() @())) 'No excluir disco por nombre o conexión desconocida'
 $script:fixtures=@{'Win32_DiskDrive'=@([pscustomobject]@{Index=0;InterfaceType='USB';Model='Flash';Size=64000000000},[pscustomobject]@{Index=1;InterfaceType='SCSI';Model='Internal';Size=512000000000})}
 $result=Get-AuditData 'Discos' $catalog
-Check ($result.Rows.Count -eq 1 -and $result.Rows[0].Label -eq 'DISCO 1' -and $result.Rows[0].Value -match 'Internal') 'Renumerar discos tras excluir almacenamiento USB'
+Check (@($result.Rows | Where-Object {$_.Label -match '^DISCO [0-9]+$'}).Count -eq 1 -and $result.Rows[0].Label -eq 'DISCO 1' -and $result.Rows[0].Value -match 'Internal') 'Renumerar discos tras excluir almacenamiento USB'
 $tokens=$null;$errors=$null
 $firmwareAst=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'firmware.ps1'),[ref]$tokens,[ref]$errors)
 $bridge=$firmwareAst.Find({param($node) $node -is [System.Management.Automation.Language.StringConstantExpressionAst] -and $node.Value.Contains('public static class AuditFirmwareRead')},$true)
@@ -246,4 +246,16 @@ try {
  $text=Get-Content -LiteralPath $context.Path -Raw
  Check ($text -match 'incidente previo' -and $text -match 'incidente después') 'Conservar incidencias antes y después de detectar SN'
 } finally {Set-AuditLogContext $null $null;if (Test-Path $folder) {Remove-Item $folder -Recurse -Force}}
+
+$disk=[pscustomobject]@{PNPDeviceID='SCSI\DISK1_0';Index=0}
+$physical=@([pscustomobject]@{DeviceId='7';HealthStatus=0})
+$counters=@([pscustomobject]@{DeviceId='0';Wear=99},[pscustomobject]@{DeviceId='7';Wear=12;Temperature=34;ReadErrorsUncorrected=2})
+$pred=@([pscustomobject]@{InstanceName='SCSI\DISK1_0_0';Active=$true;PredictFailure=$true},[pscustomobject]@{InstanceName='SCSI\DISK1_1_0';Active=$true;PredictFailure=$false})
+$smart=Get-SmartSummary $disk $physical $pred $counters
+Check ($smart.Warning -and $smart.Text -match 'SMART: ALERTA' -and $smart.Text -match 'Desgaste: 12 %' -and $smart.Text -notmatch '99') 'SMART asocia por PNP y DeviceId, conserva sufijos del disco y advierte errores'
+$smart=Get-SmartSummary $disk @() @() @()
+Check ($smart.Text -eq 'SMART: N/D' -and !$smart.Warning) 'SMART ausente nunca se supone sano'
+$pred[0].Active=$false
+$smart=Get-SmartSummary $disk $physical $pred @()
+Check ($smart.Text -match 'SMART: N/D' -and $smart.Text -match 'Estado proveedor: correcto') 'SMART inactivo no se confunde con salud del proveedor'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

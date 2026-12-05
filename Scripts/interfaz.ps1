@@ -310,7 +310,7 @@ $panel.Add_Paint({
     $notice='';if ($Demo) {$notice='DEMO · DATOS FICTICIOS'} elseif (@($script:jobs | Where-Object {!$_.Done}).Count) {$notice='CONSULTANDO…'} elseif (@($script:data.Values | Where-Object {$_.Error}).Count) {$notice='LECTURA CON INCIDENCIAS'}
     if ($notice) {Text $g $notice 11 ([Drawing.Color]::Orange) (Rect ($w-325) 14 255 25)}
     $snSize=[Math]::Min(90,$h*.07);$snText='SN: '+$script:sn
-    while ($snSize -gt 1 -and (Measure-Text $g $snText $snSize) -gt $w-150) {$snSize--}
+    while ($snSize -gt 1 -and (Measure-Text $g $snText $snSize) -gt $w-380) {$snSize--}
     Text $g $snText $snSize ([Drawing.Color]::WhiteSmoke) (Rect 70 52 ($w-140) $snH) $true $true
     Text $g $snText $snSize ([Drawing.Color]::WhiteSmoke) (Rect 70 $bottom ($w-140) $snH) $true $true
     $layout=Best-Layout $g $area;$script:lastLayout=$layout
@@ -387,6 +387,8 @@ $panel.Add_Paint({
         $pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,1)
         $g.DrawRectangle($pen,($inventory.X+5),($inventory.Y+5),12,13)
         foreach ($dy in @(8,11,14)) {$g.DrawLine($pen,($inventory.X+7),($inventory.Y+$dy),($inventory.X+15),($inventory.Y+$dy))};$pen.Dispose()
+        Button $g '● Micrófono' (Rect 16 ($bottom+$snH/2-24) 160 23) 'test-microfono'
+        Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
         $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
     }
@@ -448,6 +450,10 @@ $timer.Add_Tick({
     if ($script:ticks % 6 -eq 0 -and !$script:photo) {$script:blink=!$script:blink;$changed=$true}
     foreach ($job in $script:jobs) {
         if ($job.Done) {continue}
+        if ($job.Name -eq 'Discos' -and $job.PS.Streams.Information.Count -gt 0) {
+            $early=$job.PS.Streams.Information[$job.PS.Streams.Information.Count-1].MessageData
+            if ($early.Kind -eq 'Discos') {$script:data.Discos=$early;$changed=$true}
+        }
         if ($job.Handle.IsCompleted) {
             try {
                 $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
@@ -459,7 +465,12 @@ $timer.Add_Tick({
             $job.Done=$true;$job.PS.Dispose();$changed=$true
         } elseif (([DateTime]::UtcNow-$job.Started).TotalSeconds -gt 25) {
             Write-AuditLog 'timeout' ("grupo="+$job.Name+'; límite=25s') $null 'ERROR'
-            $script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE · tiempo agotado' 'warning');Meta=@{};Error=$true}
+            if ($job.Name -eq 'Discos' -and $script:data.ContainsKey('Discos')) {
+                $old=$script:data.Discos
+                $script:data.Discos=[pscustomobject]@{Kind='Discos';Rows=@($old.Rows)+@((Row 'SMART' 'N/D · tiempo agotado' 'warning'));Meta=@{};Error=$true}
+            } else {
+                $script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE · tiempo agotado' 'warning');Meta=@{};Error=$true}
+            }
             if ($job.Name -eq 'Equipo') {$script:sn='N/D'}
             try {[void]$job.PS.BeginStop($null,$null)} catch {}; $job.Done=$true;$changed=$true
         }

@@ -271,3 +271,53 @@ SetupAPI enumera los dispositivos presentes; WMI aporta sus detalles. Los dispos
 La lectura se ejecuta en segundo plano sólo al pulsar el botón o Actualizar. Al conectar/desconectar hardware, pulsa Actualizar para renovar la instantánea. El inventario incluye almacenamiento USB conectado; la sección principal ALMACENAMIENTO continúa excluyéndolo para la foto de salida. Detectar hardware no certifica que funcione ni permite enumerar componentes pasivos o conectores que Windows/firmware no publiquen.
 
 Validación: 176 pruebas Python y 71 comprobaciones PowerShell, compilación del auxiliar en C# 5 contra .NET Framework 4.8 y pruebas puras de unión por ID, exclusión de históricos, conservación de filas sin detalles, estados y filtros. `Engine/probar_hardware.ps1` incluye esas pruebas para Windows. La ventana nativa y la enumeración real de hardware siguen pendientes de validación en Windows. Recompila el EXE con `Engine/compilar.cmd`; para PowerShell copia Scripts completo.
+
+## Micrófono, SMART y Auditoría avanzada
+
+Cambios disponibles en Python/EXE y PowerShell. **Micrófono** y **Auditoría avanzada** están abajo a la izquierda, junto al SN inferior. Desaparecen en modo foto. El botón Dispositivos permanece centrado debajo del SN.
+
+### Grabación temporal de micrófono
+
+Abre Micrófono, pulsa **Grabar**, habla y pulsa **Detener / Reproducir**. La grabación se limita a **15 segundos**, puede repetirse y se descarta al volver a grabar o cerrar la ventana. Se usa MCI waveaudio con la entrada/salida predeterminada de Windows; los botones de entrada y privacidad permiten cambiar de micrófono y revisar permisos. No se guarda WAV en el USB ni audio en el log. El controlador de Windows administra la captura temporal; no se ejecuta una grabación sin pulsar Grabar.
+
+Los fallos de apertura, grabación, reproducción o cierre quedan en el log. Escuchar la voz requiere valoración del técnico: no se asigna PASS por completar una grabación.
+
+### SMART por disco
+
+Bajo cada DISCO se añade una línea **DISCO n SMART** con los datos que publique el controlador:
+
+- Predicción de fallo (`MSStorageDriver_FailurePredictStatus`), asociada por identificador PNP.
+- Estado del proveedor de almacenamiento, separado de la predicción SMART.
+- Desgaste consumido, temperatura, horas y errores no corregidos de lectura/escritura (`MSFT_StorageReliabilityCounter`), asociados al disco físico por DeviceId e identidad del disco.
+
+**N/D significa no disponible**, también en NVMe/RAID/controladores que no expongan esos datos o cuando falten permisos. No equivale a sano. Desgaste es desgaste consumido, no salud restante. Un estado correcto del proveedor no se presenta como lectura SMART satisfactoria. Una alerta o errores no corregidos se resaltan y registran; los contadores pueden reflejar incidencias históricas.
+
+Se muestra primero la identificación del disco. Si SMART tarda demasiado, se conserva esa información y se indica el tiempo agotado. Los USB continúan excluidos de ALMACENAMIENTO. La consulta del panel avanzado permite pedir los contadores disponibles a las herramientas de almacenamiento de Windows; tampoco instala herramientas ni modifica atributos SMART.
+
+### Opciones del panel avanzado
+
+| Área | Herramientas y alcance |
+| --- | --- |
+| SSD/HDD | Consulta SMART/fiabilidad y prueba de escritura/lectura de **64 MiB** en una carpeta elegida por el técnico. Usa un archivo con nombre único y lo elimina. No escribe en disco físico ni sobrescribe archivos existentes. |
+| RAM | Muestra de **32 MiB**, cuatro patrones y cancelación. Acceso a Diagnóstico de memoria de Windows; su ventana permite elegir cuándo reiniciar. No se fuerza un reinicio. |
+| CPU/refrigeración | Carga de **30 segundos**, máximo cuatro hilos y aproximadamente medio tiempo activo por hilo; cancelable. Consulta aparte de temperaturas ACPI disponibles; no se supone que sean CPU/GPU ni se inventan RPM. No hay regulación térmica propia: observar ventilador y cancelar ante anomalías. |
+| GPU | Patrón visual GDI animado de hasta 60 s, DxDiag y carga **WinSAT D3D de 5 s** si ese componente está disponible y es compatible. El patrón GDI no es estrés 3D; WinSAT no certifica estabilidad prolongada y puede requerir permisos/controladores. |
+| Micrófono | Grabación y reproducción temporal con valoración humana. |
+| Ratón/touchpad | Superficie de trazado, contadores de clic izquierdo/derecho/central y rueda; acceso a gestos de Windows. |
+| Táctil/lápiz | Cuadrícula, marcas e identificadores táctiles recibidos por WM_TOUCH. El lápiz se revisa visualmente mediante las entradas que publique el controlador. |
+| Puertos | Inventario, pantallas y sonido para acompañar la prueba física de cada toma con cables y periféricos. Confirmación manual, no recuento automático de tomas funcionales. |
+| Batería/cargador | Consulta de alimentación, carga y opciones de energía. Desconectar/conectar y comprobar autonomía son acciones manuales. |
+| Wi-Fi/Bluetooth | Abre los comprobadores existentes y los paneles de conexión/emparejamiento de Windows. La transmisión real se comprueba usando una red/periférico. |
+| Fn, brillo, tapa y suspensión | Teclado, configuración de pantalla y opciones de energía; revisión manual. No se cambia la política de tapa ni se fuerza suspensión. |
+| Seguridad/gestión | TPM, Secure Boot, `dsregcmd /status` y señales locales de inscripción. Sin inscripción, desvinculación ni consultas de Autopilot en nube. **No certifica ausencia de MDM/Autopilot**. El informe detallado se muestra en pantalla, no se vuelca al log. |
+| Inspección física | Guía para carcasa, bisagras, tornillos, conectores, pantalla, ruidos y batería hinchada, con valoración manual. |
+
+Cada área comienza en **PENDIENTE**. Selecciona **OK (manual), INCIDENCIA o NO APLICA**, añade una observación opcional y pulsa **Registrar valoración** para escribirla en el log del SN. Terminar una consulta o detectar un dispositivo no cambia por sí solo el resultado. Las valoraciones del panel se conservan mientras permanece abierto; al cerrarlo, quedan en el log de esa sesión.
+
+No se guarda el texto del teclado ni el audio. Los logs conservan solicitudes, cancelaciones, errores y valoraciones manuales, con ocultación de claves Windows. Para pruebas de archivo/CPU/RAM se admite cancelación. Una consulta de Windows ya iniciada puede tardar hasta su límite en terminar; cerrar el panel espera la limpieza. Un cierre forzado o fallo eléctrico puede dejar un archivo `audit-test-*.tmp` en la carpeta elegida: puede eliminarse después de cerrar la prueba. WinSAT, DxDiag y el diagnóstico de memoria pueden generar sus propios informes de Windows.
+
+### Verificación
+
+**185 pruebas Python y 75 comprobaciones PowerShell** superadas en Linux. Ambos archivos C# compilan juntos en C# 5 contra .NET Framework 4.8. Se han ejecutado las reglas puras de canales de audio/inventario y las pruebas acotadas de memoria, archivo, cancelación y limpieza de `Engine/probar_hardware.ps1` mediante la DLL de validación. No se han ejecutado micrófono, WinForms, sensores, WinSAT ni detección real en Windows desde Linux.
+
+Para usarlo, vuelve a compilar con `Engine/compilar.cmd` y copia el paquete completo al USB. La compilación incluye `advanced_tests.cs` además del auxiliar existente. En PowerShell copia **Scripts completo**, incluidos `smart.ps1` y `advanced_tests.cs`.

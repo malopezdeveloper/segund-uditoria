@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, QProcess, Signal
 from .snapshots import application_directory
 
 MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
-       ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'))
+       ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('microfono','Micrófono'),('avanzada','Auditoría avanzada'))
 
 
 def helper_path():

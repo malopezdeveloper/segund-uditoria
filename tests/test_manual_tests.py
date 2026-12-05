@@ -74,7 +74,7 @@ class NativeTestLaunchTests(unittest.TestCase):
                     start.assert_called_with(mode)
             w.set_photo_mode(True);self.app.processEvents()
             self.assertEqual(w.test_rects,[])
-            w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),7)
+            w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),len(MODES))
         finally:w.close()
 
     def test_controls_have_no_overlaps_even_on_small_screen(self):

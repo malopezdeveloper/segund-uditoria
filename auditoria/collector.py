@@ -19,6 +19,7 @@ class Collector:
         self.pending = set(COLLECTORS)
         self.timed_out = set()
         self.threads = []
+        self.last_sections = {}
 
     def start(self):
         self.started = monotonic()
@@ -54,13 +55,18 @@ class Collector:
             if kind == 'done':
                 self.pending.discard(name)
             else:
+                self.last_sections[name]=section
                 changed.append(section)
         if monotonic() - self.started >= TIMEOUT:
             for name in sorted(self.pending):
                 logging.getLogger(__name__).error('Recolector agotó tiempo: grupo=%s; límite=%ss',name,TIMEOUT)
                 self.timed_out.add(name)
-                changed.append(Section(name, TITLES[name], [Row(TITLES[name],
-                                'NO DISPONIBLE · tiempo agotado', 'warning', 'warning')], 'error'))
+                cached=self.last_sections.get(name)
+                if name=='discos' and cached and cached.rows:
+                    changed.append(Section(name,TITLES[name],cached.rows+[Row('SMART','N/D · tiempo agotado','disk','warning')],'error'))
+                else:
+                    changed.append(Section(name, TITLES[name], [Row(TITLES[name],
+                                    'NO DISPONIBLE · tiempo agotado', 'warning', 'warning')], 'error'))
                 if name == 'equipo':
                     changed.append(Section('pantalla', 'PANTALLA', [], 'hidden'))
             self.pending.clear()

@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path (Join-Path $root 'Scripts/hardware_tests.cs') -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core
+Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -33,3 +33,18 @@ if(!$mouse -or ![DeviceInventory]::Matches($mouse,'Todos','RATÓN') -or [DeviceI
 if([DeviceInventory]::State(22,'OK') -ne 'Deshabilitado (22)' -or [DeviceInventory]::State(28,'OK') -ne 'Sin controlador (28)') {throw 'Estado de incidencia incorrecto'}
 if([DeviceInventory]::Category('MONITOR') -ne 'Pantallas') {throw 'Categoría de pantalla incorrecta'}
 Write-Output 'Inventario: unión por ID, exclusión de históricos, conservación de dispositivos sin detalles y filtros correctos.'
+
+# Bounded advanced-test logic: no microphone, load test, reboot or network actions.
+if([AdvancedChecks]::Names.Length -ne 14 -or [AdvancedChecks]::ValidResult('PENDIENTE') -or ![AdvancedChecks]::ValidResult('INCIDENCIA')) {throw 'Catálogo/valoración avanzada incorrectos'}
+$cancelled=[Func[bool]]{return $true};$continue=[Func[bool]]{return $false}
+if([AdvancedChecks]::MemoryProbe($cancelled) -notmatch 'cancelada') {throw 'La prueba de RAM no respeta cancelación'}
+if([AdvancedChecks]::MemoryProbe($continue) -notmatch 'sin diferencias') {throw 'La muestra RAM no terminó correctamente'}
+$folder=Join-Path ([IO.Path]::GetTempPath()) ('audit-unit-'+[Guid]::NewGuid().ToString('N'))
+try {
+ [void][IO.Directory]::CreateDirectory($folder)
+ $sentinel=Join-Path $folder 'conservar.txt';[IO.File]::WriteAllText($sentinel,'no sobrescribir')
+ if([AdvancedChecks]::FileProbe($folder,$continue) -notmatch 'sin diferencias') {throw 'La prueba temporal de disco no terminó'}
+ if([AdvancedChecks]::FileProbe($folder,$cancelled) -notmatch 'cancelada') {throw 'La prueba temporal no respeta cancelación'}
+ if([IO.File]::ReadAllText($sentinel) -ne 'no sobrescribir' -or @(Get-ChildItem $folder).Count -ne 1) {throw 'No se limpiaron temporales o se alteró otro archivo'}
+} finally {if(Test-Path $folder){Remove-Item $folder -Recurse -Force}}
+Write-Output 'Auditoría avanzada: catálogo, valoración explícita, memoria acotada, archivo único, cancelación y limpieza correctos.'

@@ -12,6 +12,7 @@ from time import monotonic
 from dataclasses import replace
 from .diagnostics import error_details
 from .firmware import recover_oem
+from .smart import summary as smart_summary
 from .model import (ND, Row, Section, clean, ram_rows, disk_rows, license_rows,
                     is_portable, battery_detail, battery_health, is_usb_disk)
 
@@ -163,10 +164,18 @@ def disks(wmi: Wmi):
     buses = wmi.optional('SELECT Number, BusType FROM MSFT_Disk',r'root\Microsoft\Windows\Storage')
     raw = [disk for disk in raw if not is_usb_disk(disk,buses=buses)]
     yield Section('discos', 'ALMACENAMIENTO', disk_rows(raw, []), 'loading')
-    physical = wmi.optional('SELECT DeviceId, FriendlyName, SerialNumber, MediaType, BusType FROM MSFT_PhysicalDisk',
+    physical = wmi.optional('SELECT DeviceId, FriendlyName, SerialNumber, MediaType, BusType, HealthStatus FROM MSFT_PhysicalDisk',
                             r'root\Microsoft\Windows\Storage')
     raw = [disk for disk in raw if not is_usb_disk(disk,physical,buses)]
-    yield Section('discos', 'ALMACENAMIENTO', disk_rows(raw, physical))
+    yield Section('discos', 'ALMACENAMIENTO', disk_rows(raw, physical), 'loading')
+    predictions=wmi.optional('SELECT InstanceName, Active, PredictFailure, Reason FROM MSStorageDriver_FailurePredictStatus',r'root\wmi')
+    counters=wmi.optional('SELECT DeviceId, Temperature, Wear, PowerOnHours, ReadErrorsUncorrected, WriteErrorsUncorrected FROM MSFT_StorageReliabilityCounter',r'root\Microsoft\Windows\Storage')
+    rows=[]
+    for row,disk in zip(disk_rows(raw,physical),sorted(raw,key=lambda d:int(d.get('Index') or 0))):
+        text,warning=smart_summary(disk,physical,predictions,counters)
+        rows.append(row)
+        rows.append(Row(row.label+' SMART',text,'disk','warning' if warning else 'normal'))
+    yield Section('discos','ALMACENAMIENTO',rows or disk_rows(raw,physical))
 
 
 def match_instance(rows: list[dict], name: str) -> dict:

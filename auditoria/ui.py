@@ -212,7 +212,9 @@ class AuditWindow(QWidget):
             self.shutdown_hover = hover
             self.update(self.shutdown_rect.adjusted(-9,-9,9,9).toAlignedRect())
         test_hover=next((mode for mode,rect in self.test_rects if rect.contains(point)),None)
-        tips={'inventario':'Inventario de dispositivos presentes y componentes internos publicados por Windows.',
+        tips={'microfono':'Grabar temporalmente tu voz y reproducirla; no se guarda en el log.',
+              'avanzada':'Abrir las pruebas y valoraciones de auditoría avanzada.',
+              'inventario':'Inventario de dispositivos presentes y componentes internos publicados por Windows.',
               'pantalla':'Pantalla completa: cualquier tecla cambia de color; Esc vuelve a la auditoría.',
               'audio':'Escuchar canal derecho e izquierdo en la salida de sonido predeterminada.',
               'teclado':'Ver las teclas pulsadas y escribir sin guardar el texto.',
@@ -749,7 +751,7 @@ class AuditWindow(QWidget):
         while size>1:
             f=font(size);f.setFamily('Consolas')
             metrics=QFontMetricsF(f)
-            if metrics.horizontalAdvance(text)<=top.width()-112 and metrics.height()<=min(top.height(),bottom.height())-6:
+            if metrics.horizontalAdvance(text)<=top.width()-340 and metrics.height()<=min(top.height(),bottom.height())-6:
                 break
             size-=1
         self.last_sn_rects=[QRectF(top),QRectF(bottom)]
@@ -860,6 +862,13 @@ class AuditWindow(QWidget):
             p.drawLine(QPointF(icon.x()+3,icon.y()+dy),QPointF(icon.x()+4,icon.y()+dy))
             p.drawLine(QPointF(icon.x()+6,icon.y()+dy),QPointF(icon.right()-2,icon.y()+dy))
         p.setFont(font(10));p.drawText(inventory.adjusted(24,0,0,0),Qt.AlignmentFlag.AlignCenter,'Dispositivos')
+        for mode,label,button in (
+                ('microfono','● Micrófono',QRectF(rect.x(),self.last_sn_rects[-1].center().y()-24,160,22)),
+                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22))):
+            self.test_rects.append((mode,button))
+            p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode==mode else QColor('#1b344a'))
+            p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(INK)
+            p.drawText(button,Qt.AlignmentFlag.AlignCenter,label)
         self.photo_button_rect=QRectF(rect.right()-photo_width,rect.y(),photo_width,22)
         p.setPen(QPen(CYAN if self.photo_blink else BORDER,1));p.setBrush(QColor('#28665e') if self.photo_blink else QColor('#1b344a'))
         p.drawRoundedRect(self.photo_button_rect,5,5)

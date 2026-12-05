@@ -1,6 +1,6 @@
 ﻿# Pruebas manuales compartidas por EXE y PowerShell. No modificar configuración de hardware.
 param(
- [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth','inventario')][string]$Mode,
+ [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth','inventario','microfono','avanzada')][string]$Mode,
  [Parameter(Mandatory=$true)][string]$LogPath,
  [string]$SessionId='manual'
 )
@@ -9,12 +9,13 @@ $ErrorActionPreference='Stop'
 Set-AuditLogContext $LogPath $SessionId
 try {
  if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {throw 'Las pruebas requieren Windows PowerShell -STA.'}
- Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management,System.Speech
- Add-Type -Path (Join-Path $PSScriptRoot 'hardware_tests.cs') -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core
+ Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
+ Add-Type -Path @((Join-Path $PSScriptRoot 'hardware_tests.cs'),(Join-Path $PSScriptRoot 'advanced_tests.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core
  [AuditTestLog]::PathName=$LogPath;[AuditTestLog]::Session=$SessionId
  Write-AuditLog $Mode 'Prueba manual iniciada. No supone PASS automático.'
  $right=$null;$left=$null
  if ($Mode -eq 'audio') {
+  Add-Type -AssemblyName System.Speech
   $synth=New-Object System.Speech.Synthesis.SpeechSynthesizer
   try {
    $spanish=@($synth.GetInstalledVoices() | Where-Object {$_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq 'es'})
