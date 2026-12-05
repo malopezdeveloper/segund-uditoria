@@ -258,4 +258,22 @@ Check ($smart.Text -eq 'SMART: N/D' -and !$smart.Warning) 'SMART ausente nunca s
 $pred[0].Active=$false
 $smart=Get-SmartSummary $disk $physical $pred @()
 Check ($smart.Text -match 'SMART: N/D' -and $smart.Text -match 'Estado proveedor: correcto') 'SMART inactivo no se confunde con salud del proveedor'
+
+# Context must reuse the visible data, manual label and port flags without new queries.
+$contextFunctions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-AdvancedContext','Device'},$false)
+foreach ($fn in $contextFunctions) {. ([scriptblock]::Create($fn.Extent.Text))}
+$script:catalog=$catalog;$script:sn='SN-CONTEXTO';$script:deviceOverride='Portátil';$script:net='ok'
+$script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS';RAM='RAM';Discos='DISCOS';Bateria='BATERÍA';Pantalla='PANTALLA'}
+$script:customLabel='CMAR';$script:customLabelKey='ABC'
+$script:data.Licencia=(Result 'Licencia' @((Row 'CLAVE REGISTRO' 'ABC' 'normal' $true)))
+Set-Ports @{'USB-A'=1;'HDMI'=1} $true $true
+$context=Get-AdvancedContext
+$equipment=$context.sections | Where-Object {$_.key -eq 'equipo'} | Select-Object -First 1
+Check ($context.serial -eq 'SN-CONTEXTO' -and @($equipment.rows | Where-Object {$_.label -eq 'MODELO' -and $_.value -eq 'MODELO'}).Count -eq 1) 'Contexto avanzado conserva filas individuales y SN de pantalla principal'
+$licence=$context.sections | Where-Object {$_.key -eq 'licencia'} | Select-Object -First 1
+Check ($licence.rows[0].label -eq 'CLAVE CMAR' -and $script:data.Licencia.Rows[0].Label -eq 'CLAVE REGISTRO') 'Contexto aplica etiqueta manual sin modificar datos originales'
+$ports=$context.sections | Where-Object {$_.key -eq 'puertos'} | Select-Object -First 1
+Check (@($ports.rows | Where-Object {$_.value -eq 'Desmarcado'}).Count -eq 2) 'Contexto no convierte puertos desmarcados en aprobados'
+$roundtrip=$context | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json
+Check ($roundtrip.sections.Count -gt 1 -and $roundtrip.device -eq 'Portátil' -and @($roundtrip.sections | Where-Object {$_.key -eq 'bateria'}).Count -eq 0) 'Contexto JSON conserva secciones y oculta batería ausente'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

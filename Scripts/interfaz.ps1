@@ -48,6 +48,35 @@ function Text($g,$text,$size,$color,$r,$bold=$true,$center=$false) {
 }
 function Fill($g,$r,$color) {$b=New-Object Drawing.SolidBrush($color);try {$g.FillRectangle($b,$r)} finally {$b.Dispose()}}
 function Border($g,$r,$color,$width=1) {$p=New-Object Drawing.Pen($color,[single]$width);try {$g.DrawRectangle($p,$r.X,$r.Y,$r.Width,$r.Height)} finally {$p.Dispose()}}
+function Get-AdvancedContext {
+    $sections=@();$mapping=@{Equipo='equipo';Licencia='licencia';RAM='ram';Discos='discos';Bateria='bateria';Pantalla='pantalla';Webcam='webcam'}
+    foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Pantalla','Webcam')) {
+        $rows=@()
+        $source=Lines $name
+        # Pantalla already includes webcam in this interface; retain that single presentation.
+        if ($name -eq 'Webcam') {continue}
+        foreach ($row in $source) {
+            $label=[string]$row.Label
+            if ($row.Editable -and $row.Value -eq $script:customLabelKey -and $script:customLabel) {$label='CLAVE '+$script:customLabel}
+            $rows+=@{label=$label;value=[string]$row.Value;tone=[string]$row.Tone}
+        }
+        if (!$rows.Count) {continue}
+        $status='ready';if (!$script:data.ContainsKey($name) -and $name -ne 'Pantalla') {$status='loading'} elseif ($script:data.ContainsKey($name) -and $script:data[$name].Error) {$status='error'}
+        $sections+=@{key=$mapping[$name];title=$script:titles[$name];status=$status;rows=@($rows)}
+    }
+    # Split the displayed webcam rows into their own card without querying hardware again.
+    $screen=$sections | Where-Object {$_.key -eq 'pantalla'} | Select-Object -First 1
+    if ($screen) {
+        $camera=@($screen.rows | Where-Object {$_.label -match '^WEBCAM'})
+        $screen.rows=@($screen.rows | Where-Object {$_.label -notmatch '^WEBCAM'})
+        if ($camera.Count) {$sections+=@{key='webcam';title='WEBCAM';status='ready';rows=@($camera)}}
+    }
+    $ports=@();foreach ($port in (Ports)) {$ports+=@{label=$port.Name;value=$(if ($script:checks[$port.Key]) {'Marcado'} else {'Desmarcado'});tone='normal'}}
+    $ports+=@{label='Checks';value='Estado manual de la pantalla principal; no equivale a prueba automática.';tone='info'}
+    $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
+    $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
+    return @{version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections)}
+}
 function Start-ManualTest($mode) {
     if ($script:manualProcess -and !$script:manualProcess.HasExited) {return}
     Set-AuditSerial $script:sn
@@ -56,7 +85,19 @@ function Start-ManualTest($mode) {
         if (!(Test-Path -LiteralPath $helper)) {throw 'Falta pruebas_hardware.ps1. Copia Scripts completo.'}
         # Windows paths cannot contain double quotes; quoted arguments preserve USB paths with spaces.
         $arguments='-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$helper+'" -Mode '+$mode+' -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession
-        $script:manualProcess=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        if ($mode -eq 'avanzada') {
+            $json=Get-AdvancedContext | ConvertTo-Json -Depth 10 -Compress
+            $bytes=[Text.Encoding]::UTF8.GetBytes($json)
+            if ($bytes.Length -gt 2MB) {throw 'El resumen de auditoría es demasiado grande.'}
+            $start=New-Object Diagnostics.ProcessStartInfo
+            $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe";$start.Arguments=$arguments+' -SnapshotStdin'
+            $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true
+            $script:manualProcess=New-Object Diagnostics.Process;$script:manualProcess.StartInfo=$start
+            [void]$script:manualProcess.Start()
+            $script:manualProcess.StandardInput.WriteLine([Convert]::ToBase64String($bytes));$script:manualProcess.StandardInput.Close()
+        } else {
+            $script:manualProcess=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        }
         $script:manualMode=$mode;Write-AuditLog $mode 'Prueba manual iniciada en ventana independiente.'
     } catch {Write-AuditLog $mode 'No se pudo iniciar prueba.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'No se pudo iniciar la prueba. Consulta el log del equipo.','Prueba de hardware')}
 }

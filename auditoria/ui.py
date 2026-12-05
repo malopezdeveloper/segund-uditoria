@@ -15,6 +15,7 @@ from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
 from .manual_tests import ManualTests, MODES
+from .audit_context import window_context
 from .snapshots import save_snapshot
 from .port_profiles import ProfileStore,identity,with_model_hints
 from .device_types import DEVICE_TYPES, paint_device, device_icon
@@ -62,6 +63,7 @@ class AuditWindow(QWidget):
         self.last_blocks = []
         self.session_log=session_log
         self.manual_tests=ManualTests(self,session_log)
+        self.manual_tests.context_provider=lambda:window_context(self)
         self.manual_tests.failed.connect(lambda message: QMessageBox.warning(self,'Pruebas de hardware',message))
         self.manual_tests.changed.connect(self.sync_test_state)
         self.test_rects=[]

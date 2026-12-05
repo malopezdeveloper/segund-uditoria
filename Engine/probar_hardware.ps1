@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core
+Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -35,7 +35,7 @@ if([DeviceInventory]::Category('MONITOR') -ne 'Pantallas') {throw 'Categoría de
 Write-Output 'Inventario: unión por ID, exclusión de históricos, conservación de dispositivos sin detalles y filtros correctos.'
 
 # Bounded advanced-test logic: no microphone, load test, reboot or network actions.
-if([AdvancedChecks]::Names.Length -ne 14 -or [AdvancedChecks]::ValidResult('PENDIENTE') -or ![AdvancedChecks]::ValidResult('INCIDENCIA')) {throw 'Catálogo/valoración avanzada incorrectos'}
+if([AdvancedChecks]::Names.Length -ne 18 -or [AdvancedChecks]::ValidResult('PENDIENTE') -or ![AdvancedChecks]::ValidResult('INCIDENCIA')) {throw 'Catálogo/valoración avanzada incorrectos'}
 $cancelled=[Func[bool]]{return $true};$continue=[Func[bool]]{return $false}
 if([AdvancedChecks]::MemoryProbe($cancelled) -notmatch 'cancelada') {throw 'La prueba de RAM no respeta cancelación'}
 if([AdvancedChecks]::MemoryProbe($continue) -notmatch 'sin diferencias') {throw 'La muestra RAM no terminó correctamente'}
@@ -48,3 +48,12 @@ try {
  if([IO.File]::ReadAllText($sentinel) -ne 'no sobrescribir' -or @(Get-ChildItem $folder).Count -ne 1) {throw 'No se limpiaron temporales o se alteró otro archivo'}
 } finally {if(Test-Path $folder){Remove-Item $folder -Recurse -Force}}
 Write-Output 'Auditoría avanzada: catálogo, valoración explícita, memoria acotada, archivo único, cancelación y limpieza correctos.'
+
+# Context parsing is independent of UI/hardware and never requires a temporary JSON file.
+$json=@{version=1;serial='SN-PRUEBA';device='Portátil';sections=@(@{key='equipo';title='EQUIPO';status='ready';rows=@(@{label='MARCA';value='Fabricante ñ';tone='normal'})})} | ConvertTo-Json -Depth 8 -Compress
+$context=[AuditContext]::ParseBase64([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)))
+if($context.Serial -ne 'SN-PRUEBA' -or $context.Find('equipo','MARCA') -ne 'Fabricante ñ') {throw 'No se conservan SN/Unicode en el contexto'}
+for($index=0;$index -lt [AdvancedChecks]::Names.Length;$index++) {if([AuditContext]::RelatedKeys($index).Length -eq 0){throw 'Área sin correspondencia de datos'}}
+$invalid=$false;try {[void][AuditContext]::ParseBase64([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"version":2}')))} catch {$invalid=$true}
+if(!$invalid){throw 'No se rechazó versión de contexto incompatible'}
+Write-Output 'Contexto avanzado: JSON limitado, versión, Unicode, SN y correspondencia con 18 áreas correctos.'

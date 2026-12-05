@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 from PySide6.QtCore import QObject, QProcess, Signal
 from .snapshots import application_directory
+from .audit_context import encode_context
 
 MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
        ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('microfono','Micrófono'),('avanzada','Auditoría avanzada'))
@@ -30,6 +31,7 @@ class ManualTests(QObject):
         self.session_log=session_log
         self.process=None
         self.stopping=False
+        self.context_provider=None
         self.mode=None
 
     @property
@@ -46,7 +48,19 @@ class ManualTests(QObject):
             logging.error('Falta el auxiliar de pruebas: %s',helper_path())
             self.failed.emit('Falta el auxiliar de pruebas. Copia Scripts completo o vuelve a compilar el EXE.');return
         executable,args=command(mode,self.session_log.path,self.session_log.session)
+        payload=None
+        if mode=='avanzada' and self.context_provider:
+            try:payload=encode_context(self.context_provider())
+            except (ValueError,TypeError) as exc:
+                logging.error('No se pudo preparar el resumen avanzado: %s',type(exc).__name__)
+                self.failed.emit('No se pudo preparar el resumen de datos. Consulta el log.');return
+            args.append('-SnapshotStdin')
         process=QProcess(self);self.process=process;self.mode=mode
+        if payload is not None:
+            def send_context():
+                process.write(payload)
+                process.closeWriteChannel()
+            process.started.connect(send_context)
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.errorOccurred.connect(lambda error:self._error(process,error))
         process.finished.connect(lambda code,status:self._finished(process,code,status))

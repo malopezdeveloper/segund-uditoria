@@ -321,3 +321,17 @@ No se guarda el texto del teclado ni el audio. Los logs conservan solicitudes, c
 **185 pruebas Python y 75 comprobaciones PowerShell** superadas en Linux. Ambos archivos C# compilan juntos en C# 5 contra .NET Framework 4.8. Se han ejecutado las reglas puras de canales de audio/inventario y las pruebas acotadas de memoria, archivo, cancelación y limpieza de `Engine/probar_hardware.ps1` mediante la DLL de validación. No se han ejecutado micrófono, WinForms, sensores, WinSAT ni detección real en Windows desde Linux.
 
 Para usarlo, vuelve a compilar con `Engine/compilar.cmd` y copia el paquete completo al USB. La compilación incluye `advanced_tests.cs` además del auxiliar existente. En PowerShell copia **Scripts completo**, incluidos `smart.ps1` y `advanced_tests.cs`.
+
+## Distribución de Auditoría avanzada
+
+El panel se abre maximizado y comienza con **Resumen del equipo**: tarjetas de equipo, Windows/licencias, RAM, discos/SMART, batería, pantalla, webcam y puertos/conexión según los datos disponibles. La cabecera mantiene el SN, marca/modelo y el contador de valoraciones e incidencias.
+
+El menú lateral contiene **18 áreas**. Cada una separa datos del componente, botones de pruebas, instrucciones y resultados. Se incluyen accesos específicos a Equipo/Windows, Pantalla, Webcam y Teclado/audio, además de las 14 áreas anteriores. Las tarjetas llevan a las pruebas relacionadas. El audio por canales conserva las frases de voz en cada lado, con síntesis bajo demanda. CPU y GPU permiten consultar su identificación.
+
+Los datos se toman de la pantalla principal **al abrir** el panel: se conservan las etiquetas manuales de licencia, los checks marcados/desmarcados y el estado del ping. No se repiten consultas de hardware para construir ese resumen. Se indica la hora de la instantánea; para incorporar datos recibidos después en la principal, cierra y vuelve a abrir Auditoría avanzada. Las áreas sin datos publicados lo indican; no se suponen ausentes ni aprobadas.
+
+El resumen se transmite al auxiliar por entrada estándar en memoria, limitado a 2 MiB; no se escribe un JSON temporal ni se incluyen claves en los argumentos del proceso o en el log. El compilador incluye `audit_context.cs`. Copia Scripts completo para PowerShell o recompila el EXE.
+
+Las salidas de las pruebas, observaciones y valoraciones se conservan al cambiar de sección mientras el panel permanece abierto. Los resultados que terminan en segundo plano se guardan en su área original. Los checks existentes no se convierten en resultados OK automáticos. Las valoraciones registradas siguen quedando en el log del SN.
+
+Validación: **189 pruebas Python y 79 comprobaciones PowerShell**; los tres archivos C# compilan juntos en C# 5 contra .NET Framework 4.8. Se han verificado el contexto, Unicode, SN, etiquetas y estados manuales, correspondencia de las 18 áreas y las pruebas puras anteriores. La distribución WinForms y sus controles reales siguen pendientes de prueba visual en Windows; no se afirma haber renderizado esa ventana desde Linux.
