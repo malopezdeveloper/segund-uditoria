@@ -99,7 +99,22 @@ function Start-ManualTest($mode) {
             $script:manualProcess=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
         }
         $script:manualMode=$mode;Write-AuditLog $mode 'Prueba manual iniciada en ventana independiente.'
-    } catch {Write-AuditLog $mode 'No se pudo iniciar prueba.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'No se pudo iniciar la prueba. Consulta el log del equipo.','Prueba de hardware')}
+    } catch {if ($script:manualProcess) {try {if (!$script:manualProcess.HasExited) {$script:manualProcess.Kill()}} catch {};try {$script:manualProcess.Dispose()} catch {};$script:manualProcess=$null};Write-AuditLog $mode 'No se pudo iniciar prueba.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'No se pudo iniciar la prueba. Consulta el log del equipo.','Prueba de hardware')}
+}
+$script:reportProcess=$null;$script:closeAfterReport=$false
+function Start-FullReport {
+    if ($Demo -or ($script:reportProcess -and !$script:reportProcess.HasExited)) {return}
+    try {
+        $json=Get-AdvancedContext | ConvertTo-Json -Depth 10 -Compress;$bytes=[Text.Encoding]::UTF8.GetBytes($json)
+        if ($bytes.Length -gt 2MB) {throw 'Resumen demasiado grande.'}
+        $start=New-Object Diagnostics.ProcessStartInfo
+        $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+        $start.Arguments='-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'pruebas_hardware.ps1')+'" -Mode informe -SnapshotStdin -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession+' -ReportDirectory "'+(Join-Path $PSScriptRoot 'snapshoot')+'"'
+        $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true
+        $script:reportProcess=New-Object Diagnostics.Process;$script:reportProcess.StartInfo=$start
+        [void]$script:reportProcess.Start();$script:reportProcess.StandardInput.WriteLine([Convert]::ToBase64String($bytes));$script:reportProcess.StandardInput.Close()
+        Write-AuditLog 'informe-completo' 'Generación solicitada después de la captura.'
+    } catch {if ($script:reportProcess) {try {if (!$script:reportProcess.HasExited) {$script:reportProcess.Kill()}} catch {};try {$script:reportProcess.Dispose()} catch {};$script:reportProcess=$null};Write-AuditLog 'informe-completo' 'No se pudo iniciar informe.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'La foto se ha guardado, pero no se pudo iniciar el informe. Consulta el log.','Informe completo')}
 }
 function Hit($kind,$value,$r) {$script:hits+=@{Kind=$kind;Value=$value;Rect=$r}}
 function Button($g,$label,$r,$kind,$value='') {
@@ -308,7 +323,7 @@ $snapshotTimer.Interval=180
 $snapshotTimer.Add_Tick({
     $snapshotTimer.Stop()
     if (!$script:photo -or $script:closing) {return}
-    try {$script:lastSnapshot=Save-AuditSnapshot $panel $script:sn (Join-Path $PSScriptRoot 'snapshoot')}
+    try {$script:lastSnapshot=Save-AuditSnapshot $panel $script:sn (Join-Path $PSScriptRoot 'snapshoot');Start-FullReport}
     catch {
         Write-AuditLog 'captura' 'No se pudo guardar la captura.' $_ 'ERROR'
         [Windows.Forms.Cursor]::Show()
@@ -349,6 +364,7 @@ $panel.Add_Paint({
     $deviceRect=Rect ($w-64) 6 48 44;Fill $g $deviceRect ([Drawing.ColorTranslator]::FromHtml('#172a37'));Draw-Device $g (Device) $deviceRect
     if (!$script:photo) {Hit 'device' '' $deviceRect}
     $notice='';if ($Demo) {$notice='DEMO · DATOS FICTICIOS'} elseif (@($script:jobs | Where-Object {!$_.Done}).Count) {$notice='CONSULTANDO…'} elseif (@($script:data.Values | Where-Object {$_.Error}).Count) {$notice='LECTURA CON INCIDENCIAS'}
+    if ($script:reportProcess -and !$script:reportProcess.HasExited -and !$script:photo) {$notice='GENERANDO INFORME · ESPERA ANTES DE SALIR'}
     if ($notice) {Text $g $notice 11 ([Drawing.Color]::Orange) (Rect ($w-325) 14 255 25)}
     $snSize=[Math]::Min(90,$h*.07);$snText='SN: '+$script:sn
     while ($snSize -gt 1 -and (Measure-Text $g $snText $snSize) -gt $w-380) {$snSize--}
@@ -482,7 +498,14 @@ $panel.Add_MouseClick({
 })
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=120;$script:ticks=0
 $timer.Add_Tick({
-    if ($script:closing) {return};$changed=$false;$script:ticks++
+    if ($script:closing) {return}
+    if ($script:reportProcess -and $script:reportProcess.HasExited) {
+        $reportCode=$script:reportProcess.ExitCode;Write-AuditLog 'informe-completo' ("Finalizado; código="+$reportCode)
+        if ($reportCode -ne 0) {[void][Windows.Forms.MessageBox]::Show($form,'No se pudo completar el informe. Consulta el log de incidencias.','Informe completo')}
+        $script:reportProcess.Dispose();$script:reportProcess=$null
+        if ($script:closeAfterReport) {$form.Close();return}
+    }
+    $changed=$false;$script:ticks++
     if ($script:manualProcess -and $script:manualProcess.HasExited) {
         $code=$script:manualProcess.ExitCode;Write-AuditLog $script:manualMode ("Prueba cerrada; código="+$code) $null $(if ($code -eq 0) {'INFO'} else {'ERROR'})
         if ($code -ne 0) {[void][Windows.Forms.MessageBox]::Show($form,'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.','Prueba de hardware')}
@@ -499,7 +522,7 @@ $timer.Add_Tick({
             try {
                 $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
                 if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
-                if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN;if (!$script:manualProcess -or $script:manualProcess.HasExited) {Set-AuditSerial $script:sn}}
+                if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN;if ((!$script:manualProcess -or $script:manualProcess.HasExited) -and (!$script:reportProcess -or $script:reportProcess.HasExited)) {Set-AuditSerial $script:sn}}
                 if ($job.Name -eq 'Puertos' -and !$script:reviewed -and !$script:profileLoaded -and $null -ne $result.Meta.Counts) {$script:baseProposal=$result.Meta.Counts;Set-Ports $result.Meta.Counts $false}
                 Apply-PortProfile
             } catch {Write-AuditLog 'recolector' ("Falló grupo="+$job.Name) $_ 'ERROR';$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
@@ -532,7 +555,9 @@ $form.Add_KeyDown({
     elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {Apply-FullScreen $form ([Windows.Forms.Screen]::FromControl($form).Bounds)}}
 })
 $panel.Add_Resize({$panel.Invalidate()})
-$form.Add_FormClosing({$script:closing=$true;if ($script:manualProcess -and !$script:manualProcess.HasExited) {try {[void]$script:manualProcess.CloseMainWindow();if (!$script:manualProcess.WaitForExit(700)) {$script:manualProcess.Kill()};Write-AuditLog $script:manualMode 'Cerrada prueba al cerrar auditoría.'} catch {Write-AuditLog 'cierre' 'Error cerrando prueba.' $_ 'WARN'}};Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
+$form.Add_FormClosing({param($sender,$eventArgs)
+if ($script:reportProcess -and !$script:reportProcess.HasExited) {$eventArgs.Cancel=$true;$script:closeAfterReport=$true;Set-Photo $false;$panel.Invalidate();return}
+$script:closing=$true;if ($script:reportProcess -and !$script:reportProcess.HasExited) {Write-AuditLog 'informe-completo' 'Cierre durante generación: informe puede estar incompleto.';try {$script:reportProcess.Kill()} catch {}};if ($script:manualProcess -and !$script:manualProcess.HasExited) {try {[void]$script:manualProcess.CloseMainWindow();if (!$script:manualProcess.WaitForExit(700)) {$script:manualProcess.Kill()};Write-AuditLog $script:manualMode 'Cerrada prueba al cerrar auditoría.'} catch {Write-AuditLog 'cierre' 'Error cerrando prueba.' $_ 'WARN'}};Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
 if ($Demo) {
     $script:sn='DEMO123';Set-AuditSerial $script:sn;$device='Sobremesa';if ($Portatil) {$device='Portátil'}
     $script:data.Equipo=Result 'Equipo' @((Row 'MARCA' 'Dell Inc.'),(Row 'MODELO' 'MODELO DE DEMOSTRACIÓN')) @{SN='DEMO123';Device=$device;Portable=[bool]$Portatil}

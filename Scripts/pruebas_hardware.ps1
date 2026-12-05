@@ -1,9 +1,10 @@
 ﻿# Pruebas manuales compartidas por EXE y PowerShell. No modificar configuración de hardware.
 param(
- [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth','inventario','microfono','avanzada')][string]$Mode,
+ [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth','inventario','microfono','avanzada','informe')][string]$Mode,
  [Parameter(Mandatory=$true)][string]$LogPath,
  [string]$SessionId='manual',
- [switch]$SnapshotStdin
+ [switch]$SnapshotStdin,
+ [string]$ReportDirectory
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'diagnostico.ps1')
@@ -11,11 +12,11 @@ Set-AuditLogContext $LogPath $SessionId
 try {
  if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {throw 'Las pruebas requieren Windows PowerShell -STA.'}
  $encodedSnapshot=$null
- if ($Mode -eq 'avanzada' -and $SnapshotStdin) {$encodedSnapshot=[Console]::In.ReadLine()}
+ if ($Mode -in @('avanzada','informe') -and $SnapshotStdin) {$encodedSnapshot=[Console]::In.ReadLine()}
  Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
- Add-Type -Path @((Join-Path $PSScriptRoot 'hardware_tests.cs'),(Join-Path $PSScriptRoot 'advanced_tests.cs'),(Join-Path $PSScriptRoot 'audit_context.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+ Add-Type -Path @((Join-Path $PSScriptRoot 'hardware_tests.cs'),(Join-Path $PSScriptRoot 'advanced_tests.cs'),(Join-Path $PSScriptRoot 'audit_context.cs'),(Join-Path $PSScriptRoot 'component_info.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
  [AuditTestLog]::PathName=$LogPath;[AuditTestLog]::Session=$SessionId
- if ($Mode -eq 'avanzada' -and $SnapshotStdin) {
+ if ($Mode -in @('avanzada','informe') -and $SnapshotStdin) {
   try {[AuditContext]::Current=[AuditContext]::ParseBase64($encodedSnapshot);Write-AuditLog 'avanzada-contexto' 'Resumen de pantalla principal recibido sin archivo temporal.'}
   catch {Write-AuditLog 'avanzada-contexto' 'No se pudo recibir el resumen; el panel mostrará que faltan datos.' $_ 'WARN'}
  }
@@ -37,7 +38,10 @@ try {
    $right=$waves[0];$left=$waves[1]
   } finally {$synth.Dispose()}
  }
- [AuditHardwareTests]::Run($Mode,$right,$left)
+ if ($Mode -eq 'informe') {
+  if (!$ReportDirectory) {throw 'Falta directorio del informe.'}
+  [void][FullAuditReport]::Write([AuditContext]::Current,$ReportDirectory)
+ } else {[AuditHardwareTests]::Run($Mode,$right,$left)}
  Write-AuditLog $Mode 'Ventana de prueba cerrada.'
  exit 0
 } catch {

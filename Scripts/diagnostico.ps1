@@ -51,6 +51,7 @@ function Initialize-AuditLog($directory) {
 }
 
 function Set-AuditSerial($serial) {
+    if (($script:reportProcess -and !$script:reportProcess.HasExited) -or ($script:manualProcess -and !$script:manualProcess.HasExited)) {return}
     if (!$script:AuditLogContext) {return}
     $serial=([string]$serial).Trim()
     if (!$serial -or $serial -in @('N/D','CONSULTANDO…','NO DISPONIBLE')) {return}

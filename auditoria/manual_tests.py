@@ -17,7 +17,7 @@ def helper_path():
 
 
 def command(mode, log_path, session):
-    if mode not in dict(MODES):raise ValueError('Prueba desconocida')
+    if mode not in dict(MODES) and mode!='informe':raise ValueError('Prueba desconocida')
     executable=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
     return str(executable), ['-NoProfile','-STA','-WindowStyle','Hidden','-ExecutionPolicy','Bypass',
         '-File',str(helper_path()),'-Mode',mode,'-LogPath',str(log_path),'-SessionId',session]
@@ -32,6 +32,7 @@ class ManualTests(QObject):
         self.process=None
         self.stopping=False
         self.context_provider=None
+        self.report_directory=None
         self.mode=None
 
     @property
@@ -49,12 +50,14 @@ class ManualTests(QObject):
             self.failed.emit('Falta el auxiliar de pruebas. Copia Scripts completo o vuelve a compilar el EXE.');return
         executable,args=command(mode,self.session_log.path,self.session_log.session)
         payload=None
-        if mode=='avanzada' and self.context_provider:
+        if mode in ('avanzada','informe') and self.context_provider:
             try:payload=encode_context(self.context_provider())
             except (ValueError,TypeError) as exc:
                 logging.error('No se pudo preparar el resumen avanzado: %s',type(exc).__name__)
                 self.failed.emit('No se pudo preparar el resumen de datos. Consulta el log.');return
             args.append('-SnapshotStdin')
+        if mode=='informe':
+            args += ['-ReportDirectory',str(self.report_directory or application_directory()/'snapshoot')]
         process=QProcess(self);self.process=process;self.mode=mode
         if payload is not None:
             def send_context():
@@ -77,7 +80,7 @@ class ManualTests(QObject):
         # Do not log stdout: it may include speech/camera or user-specific data.
         if (code or status==QProcess.ExitStatus.CrashExit) and not self.stopping:
             logging.error('Prueba %s terminó con código=%s estado=%s',self.mode,code,status)
-            self.failed.emit('La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.')
+            self.failed.emit('No se pudo completar el informe del equipo. Consulta el log de incidencias en snapshoot.' if self.mode=='informe' else 'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.')
         else:logging.info('Prueba manual cerrada: %s',self.mode)
         self._release(process)
 

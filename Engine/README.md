@@ -37,7 +37,7 @@ Descarga el repositorio completo para tener los nuevos lanzadores. Las pruebas d
 
 ## Auxiliares para pruebas manuales
 
-La compilación incluye `pruebas_hardware.ps1`, `hardware_tests.cs`, `advanced_tests.cs`, `audit_context.cs` y `diagnostico.ps1` como datos internos tanto en `--onedir` como en `--onefile`. Sólo se ejecutan al pulsar una prueba. En modo archivo único se leen desde el paquete temporal, pero los logs y fotos siempre se guardan junto al EXE real, en `snapshoot`.
+La compilación incluye `pruebas_hardware.ps1`, `hardware_tests.cs`, `advanced_tests.cs`, `audit_context.cs`, `component_info.cs` y `diagnostico.ps1` como datos internos tanto en `--onedir` como en `--onefile`. Sólo se ejecutan al pulsar una prueba. En modo archivo único se leen desde el paquete temporal, pero los logs y fotos siempre se guardan junto al EXE real, en `snapshoot`.
 
 Los equipos auditados requieren Windows PowerShell 5.1 y los componentes de Windows para WinForms, voz y DirectShow. No se añaden OpenCV, Qt Multimedia ni runtimes Python al PC cliente. `probar_hardware.ps1` comprueba compilación y separación estéreo en Windows sin utilizar dispositivos. La cámara, sonido y conectores reales requieren prueba física.
 
@@ -46,3 +46,5 @@ El auxiliar empaquetado incluye también el inventario de dispositivos (SetupAPI
 El auxiliar nativo se compila con ambos archivos C# en una misma llamada a Add-Type. El paquete permite grabación temporal de micrófono y Auditoría avanzada sin dependencias externas adicionales. `probar_hardware.ps1` también valida RAM de muestra y escritura/lectura temporal de 64 MiB dentro de un directorio temporal de prueba que se elimina. No ejecuta micrófono, carga CPU/GPU ni reinicios. Las pruebas físicas deben validarse en Windows.
 
 Auditoría avanzada recibe la instantánea de pantalla por entrada estándar, sin archivos temporales. Add-Type compila los tres C# y referencia System.Runtime.Serialization/System.Xml de .NET Framework. No se añade una dependencia de terceros.
+
+`component_info.cs` añade las fichas por componente y el informe completo de hardware al guardar una foto. El paquete incluye los cuatro C#; la generación del informe se ejecuta en un proceso separado y escribe junto al EXE real.

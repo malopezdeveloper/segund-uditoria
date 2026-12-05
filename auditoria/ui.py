@@ -66,6 +66,12 @@ class AuditWindow(QWidget):
         self.manual_tests.context_provider=lambda:window_context(self)
         self.manual_tests.failed.connect(lambda message: QMessageBox.warning(self,'Pruebas de hardware',message))
         self.manual_tests.changed.connect(self.sync_test_state)
+        self.close_after_report=False
+        self.reporter=ManualTests(self,session_log)
+        self.reporter.context_provider=lambda:window_context(self)
+        self.reporter.report_directory=snapshot_directory
+        self.reporter.failed.connect(lambda message: QMessageBox.warning(self,'Informe completo',message))
+        self.reporter.changed.connect(self.sync_test_state)
         self.test_rects=[]
         self.photo_mode = False
         self.snapshot_directory = snapshot_directory
@@ -142,7 +148,8 @@ class AuditWindow(QWidget):
             self.timer.stop()
 
     def sync_test_state(self):
-        if self.session_log and not self.manual_tests.running:
+        if self.close_after_report and not self.reporter.running:QTimer.singleShot(0,self.close)
+        if self.session_log and not self.manual_tests.running and not self.reporter.running:
             self.session_log.set_serial(self.serial_number())
         self.update()
 
@@ -172,9 +179,15 @@ class AuditWindow(QWidget):
             super().keyPressEvent(event)
 
     def closeEvent(self, event):
+        if self.reporter.running:
+            self.close_after_report=True
+            self.set_photo_mode(False)
+            event.ignore()
+            return
         self.timer.stop()
         self.blink_timer.stop()
         self.snapshot_timer.stop()
+        self.reporter.stop()
         self.manual_tests.stop()
         self.internet.stop()
         self.editor_hide_timer.stop()
@@ -446,6 +459,7 @@ class AuditWindow(QWidget):
         self.repaint()
         try:
             self.last_snapshot = save_snapshot(self.grab(),self.serial_number(),self.snapshot_directory)
+            if not self.demo and not self.reporter.running:self.reporter.start('informe')
         except (OSError,ValueError) as exc:
             logging.getLogger(__name__).error('Guardado de captura fallido: %s',error_details(exc))
             QMessageBox.warning(self,'No se pudo guardar la captura',
@@ -954,6 +968,7 @@ class AuditWindow(QWidget):
         paint_device(p,self.current_device(),self.device_rect.adjusted(7,7,-7,-7),CYAN)
         # Keep collection incidents and demo data explicit without the former completion badge.
         badge,color=self.collection_badge()
+        if self.reporter.running and not self.photo_mode:badge,color='GENERANDO INFORME · ESPERA ANTES DE SALIR',TONES['warning']
         if self.demo or badge!='DATOS RECOPILADOS':
             p.setFont(font(11));p.setPen(color)
             p.drawText(QRectF(self.width()-margin-340,14,280,28),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,badge)

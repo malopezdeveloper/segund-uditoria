@@ -335,3 +335,21 @@ El resumen se transmite al auxiliar por entrada estándar en memoria, limitado a
 Las salidas de las pruebas, observaciones y valoraciones se conservan al cambiar de sección mientras el panel permanece abierto. Los resultados que terminan en segundo plano se guardan en su área original. Los checks existentes no se convierten en resultados OK automáticos. Las valoraciones registradas siguen quedando en el log del SN.
 
 Validación: **189 pruebas Python y 79 comprobaciones PowerShell**; los tres archivos C# compilan juntos en C# 5 contra .NET Framework 4.8. Se han verificado el contexto, Unicode, SN, etiquetas y estados manuales, correspondencia de las 18 áreas y las pruebas puras anteriores. La distribución WinForms y sus controles reales siguen pendientes de prueba visual en Windows; no se afirma haber renderizado esa ventana desde Linux.
+
+## Un componente, su información y su prueba
+
+Auditoría avanzada organiza **21 fichas**: almacenamiento, RAM, procesador, gráfica, teclado, ratón, touchpad, pantalla, táctil/lápiz, webcam, micrófono, audio/altavoces, batería, cargador, Wi-Fi, Bluetooth, puertos, placa/BIOS, Windows/licencia, seguridad y carcasa/bisagras. Cada ficha reúne la información publicada y sus pruebas automáticas o manuales. Se mantienen independientes las valoraciones de teclado/audio, ratón/touchpad y batería/cargador.
+
+La identificación se amplía al abrir cada ficha en segundo plano: propiedades WMI, fabricante, nombre/modelo, identificadores, controlador y SN cuando se publique. Pantalla incluye EDID (`WmiMonitorID`) y número de serie si el monitor lo proporciona. **DeviceID/PNP no se convierten en SN**. Windows puede publicar apuntadores genéricos, controladores compartidos de audio o ningún dato del cargador: se indica esa limitación y se confirma con la prueba física. Los datos se almacenan en memoria mientras el panel permanece abierto y pueden actualizarse con el botón correspondiente.
+
+### Informe completo junto a la foto
+
+Al entrar en **Modo foto**, después de guardar la PNG, se solicita un informe de inventario en segundo plano (excepto DEMO). Queda junto a la aplicación, en `snapshoot`, como **`SN_yyyy-MM-dd_HH-mm-ss_fff.log`**, usando la fecha/hora de creación del informe. No sobrescribe archivos. Si ya hay un informe generándose, no se inicia otro simultáneo para la misma ventana.
+
+Incluye el resumen visible, propiedades publicadas de los 21 componentes, SMART/fiabilidad disponible, dispositivos PnP, inventario de dispositivos presentes y controladores. Los datos históricos de la consulta PnP completa se identifican como tales, separados del inventario presente. El informe incluye también almacenamiento USB conectado; la fotografía principal mantiene la exclusión de USB. No ejecuta pruebas de carga, grabaciones ni cambios en el sistema.
+
+El archivo indica EN CURSO y termina con **FIN DEL INFORME** al completar la lectura. Los proveedores fallidos se anotan como ERROR/N/D; un informe finalizado puede contener fuentes no disponibles y no certifica que los componentes funcionen. Puede tardar más que la captura si hay controladores lentos. La pantalla avisa durante su creación y el cierre normal espera a que termine. Un cierre forzado o apagón puede dejarlo incompleto.
+
+Este informe de inventario **es distinto del log de incidencias**, que se mantiene. Contiene datos completos y las licencias que muestra la aplicación; no debe compartirse sin revisar su contenido. No contiene audio ni texto de la prueba de teclado. Los `.log` siguen excluidos de Git. Si todavía no hay SN, se intenta leer BIOS; si tampoco se puede, se usa `SN_NO_DISPONIBLE`.
+
+Validación: **192 pruebas Python y 79 comprobaciones PowerShell**; compilan los cuatro C# contra .NET Framework 4.8. Se comprueba la solicitud del informe al guardar foto, la espera al cierre, el catálogo por componente y el nombre del archivo. La enumeración completa, informe real y GUI necesitan validación en Windows. Recompila el EXE con `Engine/compilar.cmd` o copia Scripts completo, incluido `component_info.cs`.

@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -57,3 +57,12 @@ for($index=0;$index -lt [AdvancedChecks]::Names.Length;$index++) {if([AuditConte
 $invalid=$false;try {[void][AuditContext]::ParseBase64([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"version":2}')))} catch {$invalid=$true}
 if(!$invalid){throw 'No se rechazó versión de contexto incompatible'}
 Write-Output 'Contexto avanzado: JSON limitado, versión, Unicode, SN y correspondencia con 18 áreas correctos.'
+
+$keys=@([ComponentInfo]::All | ForEach-Object {$_.Key})
+if($keys.Count -ne 21 -or @($keys | Select-Object -Unique).Count -ne 21) {throw 'Componentes duplicados o ausentes'}
+foreach($key in @('keyboard','screen','camera','audio','microphone','mouse','touchpad','battery','charger')) {if($keys -notcontains $key){throw "Falta componente $key"}}
+if([ComponentInfo]::ContextKeys('keyboard').Length -ne 0) {throw 'No atribuir datos/SN del PC al teclado'}
+$date=[DateTime]::new(2026,12,5,21,30,40,123)
+if([FullAuditReport]::FileName('SN/123',$date) -ne 'SN_123_2026-12-05_21-30-40_123.log') {throw 'Nombre de informe incorrecto'}
+if([FullAuditReport]::SafeSerial('N/D') -ne 'SN_NO_DISPONIBLE') {throw 'SN desconocido incorrecto'}
+Write-Output 'Componentes separados, correspondencia de datos y nombre SN/fecha/hora del informe correctos.'
