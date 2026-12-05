@@ -59,28 +59,65 @@ public class AuditTestForm:Form {
     }
     protected void OpenSettings(string uri) {Process.Start(new ProcessStartInfo(uri){UseShellExecute=true});}
 }
-public class PixelTestForm:Form {
-    protected override bool IsInputKey(Keys keyData){return true;}
-    private static readonly Color[] Colors={Color.Black,Color.White,Color.Red,Color.Lime,Color.Blue};
-    private int index;private Color from=Color.Black,to=Color.Black;private readonly Stopwatch watch=new Stopwatch();
+// Pure colour progression shared by the renderer and regression checks.
+public static class PixelPattern {
+    public static readonly int[] Colors={unchecked((int)0xff000000),unchecked((int)0xffffffff),unchecked((int)0xffff0000),unchecked((int)0xff00ff00),unchecked((int)0xff0000ff)};
+    public static int Next(int index){return (index+1)%Colors.Length;}
+    public static int Interpolate(int from,int to,double elapsedMs) {
+        double t=Math.Max(0,Math.Min(1,elapsedMs/500.0));int value=unchecked((int)0xff000000);
+        foreach(int shift in new int[]{16,8,0}){int a=(from>>shift)&255,b=(to>>shift)&255;value|=((int)(a+(b-a)*t))<<shift;}
+        return value;
+    }
+}
+public class PixelTestForm:Form,IMessageFilter {
+    private int index;private int from=PixelPattern.Colors[0],target=PixelPattern.Colors[0],current=PixelPattern.Colors[0];
+    private readonly Stopwatch watch=new Stopwatch();
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
-    private readonly HashSet<Keys> held=new HashSet<Keys>();private bool cursorHidden;
+    private bool cursorHidden,filterInstalled,help=true;
     public PixelTestForm() {
-        Text="Prueba de pantalla · Cualquier tecla: color · Esc: volver";
+        Text="Prueba de pantalla · Tecla o clic: color · Esc: volver";
         FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;Bounds=Screen.FromPoint(Cursor.Position).Bounds;TopMost=true;
         BackColor=Color.Black;DoubleBuffered=true;KeyPreview=true;
-        timer.Interval=16;timer.Tick+=delegate {double t=Math.Min(1,watch.Elapsed.TotalMilliseconds/500.0);
-            BackColor=Color.FromArgb((int)(from.R+(to.R-from.R)*t),(int)(from.G+(to.G-from.G)*t),(int)(from.B+(to.B-from.B)*t));
-            if(t>=1)timer.Stop();};
-        KeyDown+=delegate(object sender,KeyEventArgs e){e.Handled=true;
-            if(e.KeyCode==Keys.Escape){Close();return;}if(!held.Add(e.KeyCode))return;
-            index=(index+1)%Colors.Length;from=BackColor;to=Colors[index];watch.Restart();timer.Start();};
-        KeyPress+=delegate(object sender,KeyPressEventArgs e){e.Handled=true;};
-        KeyUp+=delegate(object sender,KeyEventArgs e){held.Remove(e.KeyCode);};
-        Deactivate+=delegate{held.Clear();if(cursorHidden){Cursor.Show();cursorHidden=false;}};
-        Activated+=delegate{if(!cursorHidden){Cursor.Hide();cursorHidden=true;}};
-        Shown+=delegate{if(!cursorHidden){Cursor.Hide();cursorHidden=true;}Activate();AuditTestLog.Write("pantalla","Prueba visual iniciada; no confirma ausencia de píxeles defectuosos.");};
-        FormClosed+=delegate{timer.Dispose();if(cursorHidden)Cursor.Show();AuditTestLog.Write("pantalla","Prueba visual cerrada por el técnico.");};
+        SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);
+        timer.Interval=16;timer.Tick+=delegate{
+            current=PixelPattern.Interpolate(from,target,watch.Elapsed.TotalMilliseconds);Invalidate();
+            if(watch.Elapsed.TotalMilliseconds>=500){current=target;timer.Stop();watch.Stop();Invalidate();AuditTestLog.Write("pantalla","Color aplicado: "+Color.FromArgb(current).Name);}
+        };
+        MouseDown+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Left){Activate();Focus();Advance();}else if(e.Button==MouseButtons.Right)Close();};
+        Activated+=delegate{HidePointer();};Deactivate+=delegate{ShowPointer();};
+        Shown+=delegate{
+            Application.AddMessageFilter(this);filterInstalled=true;
+            // Focus the test after the modal/standalone window has finished opening.
+            BeginInvoke((Action)delegate{if(IsDisposed || Disposing)return;Activate();Focus();BringToFront();HidePointer();Invalidate();});
+            AuditTestLog.Write("pantalla","Prueba visual abierta; tecla o clic avanza, Esc/clic derecho vuelve. No es detección automática de píxeles.");
+        };
+        FormClosed+=delegate{if(filterInstalled){Application.RemoveMessageFilter(this);filterInstalled=false;}timer.Dispose();ShowPointer();AuditTestLog.Write("pantalla","Prueba visual cerrada; filtro de teclado retirado.");};
+    }
+    private void HidePointer(){if(!cursorHidden){Cursor.Hide();cursorHidden=true;}}
+    private void ShowPointer(){if(cursorHidden){Cursor.Show();cursorHidden=false;}}
+    private void Advance(){
+        help=false;from=current;index=PixelPattern.Next(index);target=PixelPattern.Colors[index];watch.Restart();timer.Start();Invalidate();
+        AuditTestLog.Write("pantalla","Cambio solicitado: "+Color.FromArgb(target).Name+"; transición=500ms");
+    }
+    // Local to this application's message loop, and only while this test has focus.
+    // Capturing before WinForms key preprocessing also handles Tab/arrows on an empty Form.
+    public bool PreFilterMessage(ref Message message) {
+        if(IsDisposed || !Visible || (Form.ActiveForm!=this && !ContainsFocus))return false;
+        if(message.Msg!=0x0100 && message.Msg!=0x0104)return false; // KEYDOWN / SYSKEYDOWN
+        Keys key=(Keys)((int)message.WParam)&Keys.KeyCode;
+        if(key==Keys.Escape){Close();return true;}
+        // Bit 30 distinguishes a new press from Windows auto-repeat; no key-up dependency.
+        if((((long)message.LParam)&(1L<<30))==0)Advance();
+        return true;
+    }
+    protected override void OnPaintBackground(PaintEventArgs e){e.Graphics.Clear(Color.FromArgb(current));}
+    protected override void OnPaint(PaintEventArgs e){
+        e.Graphics.Clear(Color.FromArgb(current));
+        if(help)using(Font hint=new Font("Segoe UI",14,FontStyle.Bold)) {
+            Rectangle area=new Rectangle(16,Math.Max(16,ClientSize.Height-100),Math.Max(1,ClientSize.Width-32),80);
+            TextRenderer.DrawText(e.Graphics,"PRUEBA DE PANTALLA\r\nPulsa una tecla o haz clic para cambiar de color · ESC / clic derecho: volver",hint,area,Color.White,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.WordBreak);
+        }
+        base.OnPaint(e);
     }
 }
 public class AudioTestForm:AuditTestForm {

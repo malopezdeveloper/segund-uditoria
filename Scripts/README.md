@@ -250,3 +250,11 @@ El archivo indica EN CURSO y termina con **FIN DEL INFORME** al completar la lec
 Este informe de inventario **es distinto del log de incidencias**, que se mantiene. Contiene datos completos y las licencias que muestra la aplicación; no debe compartirse sin revisar su contenido. No contiene audio ni texto de la prueba de teclado. Los `.log` siguen excluidos de Git. Si todavía no hay SN, se intenta leer BIOS; si tampoco se puede, se usa `SN_NO_DISPONIBLE`.
 
 Validación: **192 pruebas Python y 79 comprobaciones PowerShell**; compilan los cuatro C# contra .NET Framework 4.8. Se comprueba la solicitud del informe al guardar foto, la espera al cierre, el catálogo por componente y el nombre del archivo. La enumeración completa, informe real y GUI necesitan validación en Windows. Recompila el EXE con `Engine/compilar.cmd` o copia Scripts completo, incluido `component_info.cs`.
+
+### Corrección de pantalla negra en la prueba de colores
+
+La prueba compartida por ambas versiones procesa las pulsaciones mediante un filtro local del bucle de mensajes, mientras su ventana está activa, en lugar de depender de KeyDown en un formulario sin controles. Se refuerza el foco al abrir. Una pulsación mantenida no repite colores: se usa el indicador de repetición de Windows, sin depender de recibir KeyUp.
+
+La pantalla inicial negra muestra instrucciones. **Una tecla o clic izquierdo** avanza blanco → rojo → verde → azul → negro, con transición de 500 ms. **Esc o clic derecho** vuelve a la auditoría. Después de avanzar, los colores quedan limpios, sin texto. El dibujo rellena explícitamente la pantalla y el log registra cada cambio solicitado/aplicado. Al cerrar se retiran el filtro y el temporizador y se restaura el cursor.
+
+Compilación verificada contra .NET Framework 4.8 y pruebas puras de secuencia/transición. La recepción física de teclado y el dibujo nativo requieren comprobarse en Windows. Recompila el EXE o copia el auxiliar actualizado de Scripts para aplicar la corrección.

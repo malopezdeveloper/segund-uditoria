@@ -66,3 +66,14 @@ $date=[DateTime]::new(2026,12,5,21,30,40,123)
 if([FullAuditReport]::FileName('SN/123',$date) -ne 'SN_123_2026-12-05_21-30-40_123.log') {throw 'Nombre de informe incorrecto'}
 if([FullAuditReport]::SafeSerial('N/D') -ne 'SN_NO_DISPONIBLE') {throw 'SN desconocido incorrecto'}
 Write-Output 'Componentes separados, correspondencia de datos y nombre SN/fecha/hora del informe correctos.'
+
+# Pixel test: no Form or keyboard is opened by these pure regression checks.
+$index=0;$seen=@()
+for($i=0;$i -lt 5;$i++) {$index=[PixelPattern]::Next($index);$seen+=$index}
+if(($seen -join ',') -ne '1,2,3,4,0') {throw 'Secuencia de colores incorrecta'}
+$black=[PixelPattern]::Colors[0];$white=[PixelPattern]::Colors[1]
+if([PixelPattern]::Interpolate($black,$white,0) -ne $black -or [PixelPattern]::Interpolate($black,$white,500) -ne $white) {throw 'Extremos de transición incorrectos'}
+$middle=[PixelPattern]::Interpolate($black,$white,250)
+if((($middle -shr 16) -band 255) -ne 127 -or (($middle -shr 8) -band 255) -ne 127 -or ($middle -band 255) -ne 127) {throw 'Transición intermedia incorrecta'}
+if([PixelPattern]::Interpolate($black,$white,900) -ne $white) {throw 'La transición no finaliza en el color solicitado'}
+Write-Output 'Pantalla: ciclo blanco/rojo/verde/azul/negro y transición de 500 ms correctos.'
