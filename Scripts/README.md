@@ -258,3 +258,15 @@ La prueba compartida por ambas versiones procesa las pulsaciones mediante un fil
 La pantalla inicial negra muestra instrucciones. **Una tecla o clic izquierdo** avanza blanco → rojo → verde → azul → negro, con transición de 500 ms. **Esc o clic derecho** vuelve a la auditoría. Después de avanzar, los colores quedan limpios, sin texto. El dibujo rellena explícitamente la pantalla y el log registra cada cambio solicitado/aplicado. Al cerrar se retiran el filtro y el temporizador y se restaura el cursor.
 
 Compilación verificada contra .NET Framework 4.8 y pruebas puras de secuencia/transición. La recepción física de teclado y el dibujo nativo requieren comprobarse en Windows. Recompila el EXE o copia el auxiliar actualizado de Scripts para aplicar la corrección.
+
+### Protección contra recuadros recortados
+
+Auditoría avanzada deja de repartir la altura de sus cuatro recuadros mediante porcentajes. Cada apartado conserva un área mínima de lectura, las instrucciones reservan altura según su texto y los botones se distribuyen en filas completas. Cuando no caben todos los apartados, se desplaza el área central con su barra vertical; el contenido no se comprime hasta quedar oculto.
+
+Cada recuadro tiene **Ampliar** para leerlo completo en una ventana independiente. En Pruebas, Ampliar muestra todos sus botones y ejecuta la acción elegida al volver. Las fichas del resumen también se pueden ampliar. La cabecera, los títulos y los controles se miden con sus fuentes reales; los nombres largos del menú y mensajes ofrecen texto completo al pasar el ratón.
+
+En ventanas pequeñas, la cabecera usa una distribución compacta y la valoración puede aparecer como **Valorar / observación…**, que abre el editor completo sin perder la nota ni el resultado. Una comprobación en ejecución detecta cuerpos de recuadros o controles demasiado pequeños, amplía el espacio o activa el editor compacto y anota la intervención en el log. La pantalla principal para fotografías mantiene su distribución.
+
+Se ha comprobado la compilación C# 5/.NET Framework 4.8 y el cálculo de alturas mínimas y filas. `Engine/probar_interfaz_avanzada.ps1` añade una comprobación nativa para Windows: recorre las 21 fichas con datos simulados a varios tamaños (desde 640×384 hasta 1920×1080), comprueba cuerpos, botones y valoración y guarda capturas en `Engine/build/layout-checks`. Se ejecuta con `powershell -STA -NoProfile -File Engine/probar_interfaz_avanzada.ps1`; no consulta hardware ni ejecuta pruebas de dispositivos. Esta comprobación gráfica no se ha ejecutado desde Linux.
+
+La corrección se comparte entre Python/EXE y PowerShell: recompila el EXE o copia Scripts actualizado.

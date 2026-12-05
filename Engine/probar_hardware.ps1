@@ -77,3 +77,10 @@ $middle=[PixelPattern]::Interpolate($black,$white,250)
 if((($middle -shr 16) -band 255) -ne 127 -or (($middle -shr 8) -band 255) -ne 127 -or ($middle -band 255) -ne 127) {throw 'Transición intermedia incorrecta'}
 if([PixelPattern]::Interpolate($black,$white,900) -ne $white) {throw 'La transición no finaliza en el color solicitado'}
 Write-Output 'Pantalla: ciclo blanco/rojo/verde/azul/negro y transición de 500 ms correctos.'
+
+# Layout arithmetic independent of WinForms rendering: narrow viewports wrap, never shrink bodies.
+$wide=[AuditLayoutRules]::FlowHeight(1000,[int[]]@(180,180,180,180),[int[]]@(50,50,50,50),8)
+$narrow=[AuditLayoutRules]::FlowHeight(240,[int[]]@(180,180,180,180),[int[]]@(50,50,50,50),8)
+if($wide -ne 58 -or $narrow -ne 232 -or $narrow -le $wide) {throw 'El flujo de botones no reserva filas completas'}
+foreach($heading in @(26,40,70)) {if([AuditLayoutRules]::CardHeight($heading,0,12) -lt $heading+64+24) {throw 'Recuadro sin espacio mínimo de lectura'}}
+Write-Output 'Distribución: reserva mínima de lectura y botones completos en varias filas correctos.'

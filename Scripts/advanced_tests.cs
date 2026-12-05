@@ -115,6 +115,17 @@ public static class AdvancedChecks {
         }finally{if(created)try{File.Delete(path);}catch(Exception ex){AuditTestLog.Write("disco-temporal","No se pudo borrar archivo temporal: "+path,ex);}}
     }
 }
+// A viewport can scroll; card content is never reduced to a percentage of a short window.
+public static class AuditLayoutRules {
+    public static int FlowHeight(int available,int[] widths,int[] heights,int gap) {
+        if(widths.Length!=heights.Length)throw new ArgumentException("Medidas de controles incoherentes.");
+        int x=0,y=0,line=0;available=Math.Max(1,available);
+        for(int i=0;i<widths.Length;i++){int w=Math.Min(available,Math.Max(1,widths[i]))+gap;
+            if(x>0 && x+w>available){y+=line+gap;x=0;line=0;}x+=w;line=Math.Max(line,heights[i]);}
+        return y+line+(widths.Length>0?gap:0);
+    }
+    public static int CardHeight(int heading,int body,int padding){return Math.Max(1,heading)+Math.Max(64,body)+2*Math.Max(0,padding)+4;}
+}
 public sealed class AdvancedAuditForm:AuditTestForm {
     private static readonly Color Canvas=Color.FromArgb(10,16,28),CardColor=Color.FromArgb(18,31,46),Accent=Color.FromArgb(86,223,213),Muted=Color.FromArgb(173,192,212);
     private readonly ListBox choices=new ListBox{Dock=DockStyle.Left,Width=242,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=49,BorderStyle=BorderStyle.None,IntegralHeight=false};
@@ -127,7 +138,14 @@ public sealed class AdvancedAuditForm:AuditTestForm {
     private readonly Label running=new Label{Dock=DockStyle.Bottom,Height=34,Padding=new Padding(12,5,12,0)};
     private readonly Label progress=new Label{Dock=DockStyle.Right,Width=250,TextAlign=ContentAlignment.MiddleRight};
     private readonly Label areaTitle=new Label{Dock=DockStyle.Fill,Font=new Font("Segoe UI",18,FontStyle.Bold),AutoEllipsis=true};
-    private readonly Panel work=new Panel{Dock=DockStyle.Fill};
+    private readonly Panel work=new Panel{Dock=DockStyle.Fill,AutoScroll=true};
+    private readonly TableLayoutPanel stack=new TableLayoutPanel{ColumnCount=1,RowCount=5,AutoSize=false,Location=new Point(0,0)};
+    private readonly List<Panel> workCards=new List<Panel>();
+    private FlowLayoutPanel footerValues;private Label footerHeading;private Button compactReview;private bool ratingOpen,footerFallback;
+    private Panel topHeader;private Label topHeading,machineIdentity;private Button topClose;
+    private readonly HashSet<string> layoutWarnings=new HashSet<string>();
+    private bool layoutQueued,layoutBusy;private readonly ToolTip fullText=new ToolTip();
+    public static bool LayoutTestMode;
     private readonly Panel footer=new Panel{Dock=DockStyle.Bottom,Height=118,Padding=new Padding(12),BackColor=CardColor};
     private readonly FlowLayoutPanel overview=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,WrapContents=true,Padding=new Padding(2)};
     private readonly List<Panel> overviewCards=new List<Panel>();
@@ -159,50 +177,162 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         "Prueba todas las teclas con el teclado virtual, escribe caracteres y escucha cada canal en su lado. La voz se reproduce en la salida predeterminada de Windows; el micrófono tiene su propia sección."};
     public AdvancedAuditForm():base("Auditoría avanzada") {
         snapshot=AuditContext.Current??new AuditContext{Version=1,Serial="N/D",Sections=new AuditContextSection[0]};
-        BackColor=Canvas;Size=new Size(1280,860);MinimumSize=new Size(900,620);WindowState=FormWindowState.Maximized;
-        Panel header=new Panel{Dock=DockStyle.Top,Height=95,Padding=new Padding(18,10,18,10),BackColor=CardColor};
-        Label heading=new Label{Dock=DockStyle.Top,Height=34,Text="AUDITORÍA AVANZADA",Font=new Font("Segoe UI",22,FontStyle.Bold)};
+        BackColor=Canvas;Size=new Size(1280,860);MinimumSize=new Size(Math.Min(720,Screen.FromPoint(Cursor.Position).WorkingArea.Width),Math.Min(480,Screen.FromPoint(Cursor.Position).WorkingArea.Height));WindowState=FormWindowState.Maximized;
+        topHeader=new Panel{Dock=DockStyle.Top,Height=118,Padding=new Padding(18,10,18,10),BackColor=CardColor};
+        topHeading=new Label{Text="AUDITORÍA AVANZADA",Font=new Font("Segoe UI",22,FontStyle.Bold)};
         string identity="SN: "+(snapshot.Serial??"N/D")+" · "+snapshot.Find("equipo","MARCA")+" · "+snapshot.Find("equipo","MODELO");
-        Label machine=new Label{Dock=DockStyle.Fill,Text=identity+" · "+snapshot.Device,Font=new Font("Segoe UI",11),ForeColor=Muted,AutoEllipsis=true};
-        FlowLayoutPanel headerButtons=new FlowLayoutPanel{Dock=DockStyle.Right,Width=110,FlowDirection=FlowDirection.RightToLeft};
-        Button closeButton=ActionButton("Cerrar",Close);closeButton.Margin=new Padding(0);headerButtons.Controls.Add(closeButton);
-        Panel headingRow=new Panel{Dock=DockStyle.Top,Height=38};headingRow.Controls.Add(heading);headingRow.Controls.Add(headerButtons);headingRow.Controls.Add(progress);
-        header.Controls.Add(machine);header.Controls.Add(headingRow);
+        machineIdentity=new Label{Text=identity+" · "+snapshot.Device,Font=new Font("Segoe UI",11),ForeColor=Muted};
+        topClose=ActionButton("Cerrar",Close);topClose.AutoSize=false;topClose.Margin=new Padding(0);
+        progress.Dock=DockStyle.None;progress.TextAlign=ContentAlignment.MiddleLeft;
+        topHeader.Controls.Add(topHeading);topHeader.Controls.Add(machineIdentity);topHeader.Controls.Add(progress);topHeader.Controls.Add(topClose);
         Panel body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(12)};
         choices.BackColor=Canvas;choices.ForeColor=Color.WhiteSmoke;choices.Items.Add("Resumen del equipo");
         foreach(ComponentSpec component in ComponentInfo.All)choices.Items.Add(component.Name);
         choices.DrawItem+=DrawNavigation;
         Panel main=new Panel{Dock=DockStyle.Fill,Padding=new Padding(12,0,0,0)};
-        TableLayoutPanel layout=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(0,0,0,8)};
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,42));
-        foreach(float value in new float[]{30,25,18,27})layout.RowStyles.Add(new RowStyle(SizeType.Percent,value));
-        layout.Controls.Add(areaTitle,0,0);
-        dataBox.BackColor=CardColor;dataBox.ForeColor=Color.WhiteSmoke;dataBox.Font=new Font("Segoe UI",11);
-        details.BackColor=CardColor;details.ForeColor=Color.WhiteSmoke;details.Font=new Font("Consolas",10);
-        guide.BackColor=CardColor;guide.ForeColor=Muted;guide.Font=new Font("Segoe UI",10);
-        layout.Controls.Add(Card("DATOS DEL COMPONENTE · PANTALLA PRINCIPAL",dataBox),0,1);
-        layout.Controls.Add(Card("PRUEBAS DISPONIBLES · INICIAR MANUALMENTE",actions),0,2);
-        layout.Controls.Add(Card("CÓMO COMPROBARLO",guide),0,3);
-        layout.Controls.Add(Card("RESULTADOS Y OBSERVACIONES DE LAS PRUEBAS",details),0,4);work.Controls.Add(layout);
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        for(int row=0;row<5;row++)stack.RowStyles.Add(new RowStyle(SizeType.Absolute,100));
+        stack.Controls.Add(areaTitle,0,0);
+        dataBox.BackColor=CardColor;dataBox.ForeColor=Color.WhiteSmoke;dataBox.Font=new Font("Segoe UI",11);dataBox.ScrollBars=RichTextBoxScrollBars.Both;
+        details.BackColor=CardColor;details.ForeColor=Color.WhiteSmoke;details.Font=new Font("Consolas",10);details.ScrollBars=ScrollBars.Both;details.WordWrap=true;
+        guide.BackColor=CardColor;guide.ForeColor=Muted;guide.Font=new Font("Segoe UI",10);guide.ScrollBars=RichTextBoxScrollBars.Vertical;
+        actions.AutoScroll=false;actions.Padding=new Padding(0);
+        Control[] contents={dataBox,actions,guide,details};
+        string[] titles={"DATOS DEL COMPONENTE · WINDOWS Y PANTALLA PRINCIPAL","PRUEBAS DISPONIBLES · INICIAR MANUALMENTE","CÓMO COMPROBARLO","RESULTADOS Y OBSERVACIONES DE LAS PRUEBAS"};
+        for(int row=0;row<4;row++){Panel card=Card(titles[row],contents[row]);workCards.Add(card);stack.Controls.Add(card,0,row+1);}
+        work.Controls.Add(stack);
         result.Items.AddRange(new object[]{"PENDIENTE","OK (manual)","INCIDENCIA","NO APLICA"});result.SelectedIndex=0;
-        FlowLayoutPanel values=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,WrapContents=true};
+        FlowLayoutPanel values=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=false,WrapContents=true};footerValues=values;
         values.Controls.Add(result);values.Controls.Add(new Label{Text="Observación:",AutoSize=true,Margin=new Padding(8,7,3,0),ForeColor=Muted});values.Controls.Add(note);
         values.Controls.Add(ActionButton("Registrar valoración",SaveResult));values.Controls.Add(ActionButton("Cancelar prueba",delegate{cancel=true;running.Text="Cancelación solicitada; esperando limpieza o fin de consulta.";}));
         Label footerTitle=new Label{Text="VALORACIÓN DEL TÉCNICO · NUNCA SE ASIGNA OK AUTOMÁTICAMENTE",Dock=DockStyle.Top,Height=26,Font=new Font("Segoe UI",9,FontStyle.Bold),ForeColor=Accent};
-        footer.Controls.Add(values);footer.Controls.Add(footerTitle);
+        footerHeading=footerTitle;compactReview=ActionButton("Valorar / observación…",OpenRating);compactReview.Dock=DockStyle.Fill;compactReview.AutoSize=false;compactReview.Font=new Font("Segoe UI",9,FontStyle.Bold);compactReview.Visible=false;footer.Controls.Add(values);footer.Controls.Add(footerTitle);footer.Controls.Add(compactReview);
         main.Controls.Add(work);main.Controls.Add(overview);main.Controls.Add(footer);body.Controls.Add(main);body.Controls.Add(choices);
-        running.ForeColor=Muted;Controls.Add(body);Controls.Add(running);Controls.Add(header);
+        running.ForeColor=Muted;Controls.Add(body);Controls.Add(running);Controls.Add(topHeader);
         note.TextChanged+=delegate{if(!switching && active!=null)notes[active]=note.Text;};
         choices.SelectedIndexChanged+=delegate{SelectCheck();};overview.SizeChanged+=delegate{ResizeCards();};
-        Resize+=delegate{footer.Height=ClientSize.Width<1100?154:118;};
+        Resize+=delegate{footerFallback=false;QueueLayout();};work.SizeChanged+=delegate{QueueLayout();};
+        Shown+=delegate{QueueLayout();};FontChanged+=delegate{QueueLayout();};
+        guide.TextChanged+=delegate{QueueLayout();};running.TextChanged+=delegate{QueueLayout();};
+        choices.MouseMove+=delegate(object sender,MouseEventArgs e){int index=choices.IndexFromPoint(e.Location);fullText.SetToolTip(choices,index>=0?Convert.ToString(choices.Items[index]):"");};
         BuildOverview();UpdateProgress();choices.SelectedIndex=0;
         FormClosing+=delegate(object sender,FormClosingEventArgs e){cancel=true;if(busy){e.Cancel=true;closeAfterJob=true;running.Text="Cancelando y limpiando archivos temporales…";}else closing=true;};
-        FormClosed+=delegate{AuditTestLog.Write("avanzada","Panel cerrado; valoraciones registradas="+results.Count);};
+        FormClosed+=delegate{fullText.Dispose();AuditTestLog.Write("avanzada","Panel cerrado; valoraciones registradas="+results.Count);};
     }
     private Panel Card(string title,Control content) {
-        Panel card=new Panel{Dock=DockStyle.Fill,BackColor=CardColor,BorderStyle=BorderStyle.FixedSingle,Padding=new Padding(12),Margin=new Padding(0,0,0,8)};
-        Label label=new Label{Text=title,Dock=DockStyle.Top,Height=26,Font=new Font("Segoe UI",9,FontStyle.Bold),ForeColor=Accent};
-        card.Controls.Add(content);card.Controls.Add(label);return card;
+        Panel card=new Panel{Dock=DockStyle.Fill,BackColor=CardColor,BorderStyle=BorderStyle.FixedSingle,Padding=new Padding(12),Margin=new Padding(0,0,0,10),AccessibleName=title};
+        Label label=new Label{Text=title,Dock=DockStyle.Fill,Font=new Font("Segoe UI",9,FontStyle.Bold),ForeColor=Accent};
+        Panel heading=new Panel{Dock=DockStyle.Top,Height=32,Tag="card-heading"};
+        Button expand=ActionButton("Ampliar",delegate{ExpandSegment(title,content);});expand.Dock=DockStyle.Right;expand.AutoSize=false;expand.Width=88;expand.Height=30;expand.Margin=new Padding(0);expand.Font=new Font("Segoe UI",9,FontStyle.Bold);
+        heading.Controls.Add(label);heading.Controls.Add(expand);card.Controls.Add(content);card.Controls.Add(heading);
+        content.AccessibleName=title;content.Enter+=delegate{work.ScrollControlIntoView(content);};
+        expand.Enter+=delegate{work.ScrollControlIntoView(expand);};
+        fullText.SetToolTip(label,title);fullText.SetToolTip(expand,"Abrir el apartado completo en una ventana amplia.");
+        return card;
+    }
+    private void ExpandSegment(string title,Control content) {
+        Button chosen=null;
+        using(AuditTestForm dialog=new AuditTestForm(title)) {
+            Rectangle bounds=Screen.FromControl(this).WorkingArea;
+            dialog.MinimumSize=new Size(Math.Min(500,bounds.Width),Math.Min(350,bounds.Height));
+            dialog.Size=new Size(Math.Min(1000,bounds.Width),Math.Min(720,bounds.Height));
+            if(content==actions) {
+                FlowLayoutPanel all=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(16),WrapContents=true};
+                foreach(Control item in actions.Controls){Button original=item as Button;if(original==null)continue;Button launch=ActionButton(original.Text,delegate{chosen=original;dialog.Close();});launch.MinimumSize=new Size(210,52);all.Controls.Add(launch);}dialog.Controls.Add(all);
+            } else {
+                RichTextBox text=new RichTextBox{Dock=DockStyle.Fill,Text=content.Text,ReadOnly=true,DetectUrls=false,BackColor=CardColor,ForeColor=Color.WhiteSmoke,Font=new Font("Segoe UI",12),ScrollBars=RichTextBoxScrollBars.Both,WordWrap=true};dialog.Controls.Add(text);
+            }
+            dialog.ShowDialog(this);
+        }
+        if(chosen!=null && !chosen.IsDisposed)chosen.PerformClick();
+    }
+    private void OpenRating() {
+        ratingOpen=true;
+        try {
+            using(AuditTestForm dialog=new AuditTestForm("Valoración · "+active)) {
+                Rectangle area=Screen.FromControl(this).WorkingArea;dialog.MinimumSize=new Size(Math.Min(450,area.Width),Math.Min(300,area.Height));dialog.Size=new Size(Math.Min(850,area.Width),Math.Min(450,area.Height));
+                Panel scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Padding=new Padding(12)};dialog.Controls.Add(scroll);
+                footer.Controls.Remove(footerValues);footerValues.Dock=DockStyle.Top;footerValues.Visible=true;scroll.Controls.Add(footerValues);
+                dialog.Shown+=delegate{footerValues.Height=FlowContentHeight(footerValues,Math.Max(100,scroll.ClientSize.Width-30))+12;};
+                dialog.Resize+=delegate{footerValues.Height=FlowContentHeight(footerValues,Math.Max(100,scroll.ClientSize.Width-30))+12;};
+                dialog.ShowDialog(this);scroll.Controls.Remove(footerValues);
+            }
+        }finally{footerValues.Dock=DockStyle.Fill;footer.Controls.Clear();footer.Controls.Add(footerValues);footer.Controls.Add(footerHeading);footer.Controls.Add(compactReview);ratingOpen=false;QueueLayout();}
+    }
+    private void QueueLayout() {
+        if(layoutQueued || layoutBusy || closing || IsDisposed || !IsHandleCreated)return;
+        layoutQueued=true;BeginInvoke((Action)delegate{layoutQueued=false;if(!closing && !IsDisposed)EnsureReadableLayout();});
+    }
+    private static int MeasureHeight(string text,Font font,int width){return TextRenderer.MeasureText(text??"",font,new Size(Math.Max(60,width),int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix).Height;}
+    private int FlowContentHeight(FlowLayoutPanel flow,int width) {
+        List<int> widths=new List<int>(),heights=new List<int>();
+        foreach(Control item in flow.Controls) {
+            Button button=item as Button;
+            if(button!=null){int preferred=TextRenderer.MeasureText(button.Text,button.Font).Width+28;button.AutoSize=false;button.MinimumSize=Size.Empty;button.Width=Math.Min(Math.Max(150,preferred),Math.Max(80,width-10));button.Height=Math.Max(42,MeasureHeight(button.Text,button.Font,button.Width-18)+18);button.Margin=new Padding(0,0,8,8);}
+            ComboBox combo=item as ComboBox;if(combo!=null){int longest=100;foreach(object option in combo.Items)longest=Math.Max(longest,TextRenderer.MeasureText(Convert.ToString(option),combo.Font).Width+SystemInformation.VerticalScrollBarWidth+20);combo.Width=Math.Min(width-8,longest);combo.DropDownWidth=longest;}
+            if(item==note)item.Width=Math.Min(235,Math.Max(120,width/3));
+            widths.Add(item.Width+item.Margin.Left+item.Margin.Right);heights.Add(item.Height+item.Margin.Top+item.Margin.Bottom);
+        }
+        return AuditLayoutRules.FlowHeight(width,widths.ToArray(),heights.ToArray(),0);
+    }
+    public void EnsureReadableLayout() {
+        if(layoutBusy || ratingOpen || workCards.Count!=4)return;layoutBusy=true;
+        try {
+            bool small=ClientSize.Height<560;
+            if(topHeading.Font.Size!=(small?16:22))topHeading.Font=new Font("Segoe UI",small?16:22,FontStyle.Bold);
+            if(machineIdentity.Font.Size!=(small?9:11))machineIdentity.Font=new Font("Segoe UI",small?9:11);
+            if(progress.Font.Size!=(small?9:12))progress.Font=new Font("Segoe UI",small?9:12);
+            int available=Math.Max(240,ClientSize.Width-36),closeWidth=Math.Max(90,TextRenderer.MeasureText(topClose.Text,topClose.Font).Width+28);
+            topClose.SetBounds(ClientSize.Width-18-closeWidth,10,closeWidth,Math.Max(40,topClose.Font.Height+16));
+            int titleHeight=Math.Max(small?28:38,MeasureHeight(topHeading.Text,topHeading.Font,available-closeWidth-12));topHeading.SetBounds(18,10,available-closeWidth-12,titleHeight);
+            int identityHeight=small?Math.Max(20,machineIdentity.Font.Height+4):Math.Max(25,MeasureHeight(machineIdentity.Text,machineIdentity.Font,available));machineIdentity.AutoEllipsis=small;machineIdentity.SetBounds(18,14+titleHeight,available,identityHeight);
+            int progressHeight=Math.Max(small?18:25,MeasureHeight(progress.Text,progress.Font,available));progress.SetBounds(18,18+titleHeight+identityHeight,available,progressHeight);
+            topHeader.Height=(small?22:28)+titleHeight+identityHeight+progressHeight;
+            fullText.SetToolTip(machineIdentity,machineIdentity.Text);fullText.SetToolTip(progress,progress.Text);
+            choices.Width=Math.Min(242,Math.Max(145,ClientSize.Width/5));choices.ItemHeight=Math.Max(49,(int)Math.Ceiling(Font.Height*2.7));
+            if(running.Font.Size!=(small?9:12))running.Font=new Font("Segoe UI",small?9:12);
+            running.AutoEllipsis=small;running.Height=small?running.Font.Height+10:Math.Max(32,MeasureHeight(running.Text,running.Font,Math.Max(100,ClientSize.Width-24))+10);fullText.SetToolTip(running,running.Text);
+            int footerWidth=Math.Max(150,footer.Width-28);
+            footerHeading.Height=MeasureHeight(footerHeading.Text,footerHeading.Font,footerWidth)+10;
+            int needed=24+footerHeading.Height+FlowContentHeight(footerValues,footerWidth)+10;
+            bool compact=footerFallback || ClientSize.Height-topHeader.Height-running.Height-24-needed<150;
+            compactReview.Visible=compact;footerValues.Visible=!compact;footerHeading.Visible=!compact;
+            footer.Padding=new Padding(compact?6:12);footer.Height=compact?54:needed;
+            int width=Math.Max(180,work.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-6);stack.Width=width;
+            int areaHeight=Math.Max(42,MeasureHeight(areaTitle.Text,areaTitle.Font,width)+10);stack.RowStyles[0].Height=areaHeight;int total=areaHeight;
+            for(int index=0;index<4;index++) {
+                Panel card=workCards[index];int innerWidth=Math.Max(100,width-card.Padding.Horizontal-4);
+                Panel heading=null;foreach(Control child in card.Controls)if(Convert.ToString(child.Tag)=="card-heading")heading=(Panel)child;
+                Label label=heading.Controls[0] as Label;Button expand=heading.Controls[1] as Button;
+                if(expand!=null){expand.Width=Math.Max(88,TextRenderer.MeasureText(expand.Text,expand.Font).Width+18);}
+                int headingHeight=Math.Max(34,MeasureHeight(label.Text,label.Font,innerWidth-(expand==null?90:expand.Width)-4)+8);heading.Height=headingHeight;
+                int body=index==0?Math.Max(160,dataBox.Font.Height*9):index==1?Math.Max(64,FlowContentHeight(actions,innerWidth)):index==2?Math.Max(88,MeasureHeight(guide.Text,guide.Font,innerWidth-24)+12):Math.Max(120,details.Font.Height*7);
+                int height=AuditLayoutRules.CardHeight(headingHeight,body,card.Padding.Top)+card.Margin.Vertical;
+                card.MinimumSize=new Size(0,height-card.Margin.Vertical);stack.RowStyles[index+1].Height=height;total+=height;
+            }
+            stack.Height=total+8;work.AutoScrollMinSize=new Size(0,total+8);stack.PerformLayout();foreach(Panel fitted in workCards)fitted.PerformLayout();actions.PerformLayout();footer.PerformLayout();footerValues.PerformLayout();
+            // Runtime guard: an unexpected font/layout calculation can only grow a card.
+            for(int index=0;index<4;index++){Control content=index==0?(Control)dataBox:index==1?(Control)actions:index==2?(Control)guide:details;if(content.Height<64){int grow=64-content.Height+12;stack.RowStyles[index+1].Height+=grow;stack.Height+=grow;work.AutoScrollMinSize=new Size(0,stack.Height);if(layoutWarnings.Add("content-"+index))AuditTestLog.Write("layout","Protección aplicada a segmento "+index+"; altura previa="+content.Height);}}
+            int actionsBottom=0;foreach(Control button in actions.Controls)actionsBottom=Math.Max(actionsBottom,button.Bottom+button.Margin.Bottom);
+            if(actionsBottom>actions.ClientSize.Height){int extra=actionsBottom-actions.ClientSize.Height+12;stack.RowStyles[2].Height+=extra;stack.Height+=extra;work.AutoScrollMinSize=new Size(0,stack.Height);if(layoutWarnings.Add("actions"))AuditTestLog.Write("layout","Altura de pruebas ampliada para evitar recortes.");}
+            if(footerValues.Visible){bool clipped=false;foreach(Control item in footerValues.Controls)if(item.Bottom>footerValues.ClientSize.Height || item.Right>footerValues.ClientSize.Width)clipped=true;
+                if(clipped){footerFallback=true;footerValues.Visible=false;footerHeading.Visible=false;compactReview.Visible=true;footer.Padding=new Padding(6);footer.Height=54;if(layoutWarnings.Add("footer"))AuditTestLog.Write("layout","Valoración trasladada al editor ampliado para evitar recortes.");}}
+        }finally{layoutBusy=false;}
+    }
+    public void SelectForLayoutValidation(int index) {
+        if(!LayoutTestMode)throw new InvalidOperationException("Sólo disponible en prueba de distribución.");
+        choices.SelectedIndex=index+1;EnsureReadableLayout();
+    }
+    public string[] ValidateReadableSegments() {
+        EnsureReadableLayout();List<string> errors=new List<string>();stack.PerformLayout();
+        for(int i=0;i<workCards.Count;i++) {
+            workCards[i].PerformLayout();Control content=i==0?(Control)dataBox:i==1?(Control)actions:i==2?(Control)guide:details;
+            if(content.ClientSize.Height<64 || content.ClientSize.Width<80)errors.Add("Área sin tamaño legible: "+i+"; "+content.ClientSize);
+            if(content.Top<0 || content.Bottom>workCards[i].ClientSize.Height)errors.Add("Contenido fuera del recuadro: "+i);
+        }
+        actions.PerformLayout();foreach(Control button in actions.Controls)if(button.Left<0 || button.Right>actions.ClientSize.Width || button.Top<0 || button.Bottom>actions.ClientSize.Height)errors.Add("Botón recortado: "+button.Text);
+        footer.PerformLayout();footerValues.PerformLayout();if(footerValues.Visible)foreach(Control item in footerValues.Controls)if(item.Bottom>footerValues.ClientSize.Height || item.Right>footerValues.ClientSize.Width)errors.Add("Valoración recortada: "+item.Text);
+        return errors.ToArray();
     }
     private void DrawNavigation(object sender,DrawItemEventArgs e) {
         if(e.Index<0)return;bool selected=(e.State&DrawItemState.Selected)!=0;
@@ -210,9 +340,12 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         string name=Convert.ToString(choices.Items[e.Index]);string state=e.Index==0?"Información y acceso a pruebas":results.ContainsKey(name)?results[name]:"Pendiente";
         Color color=state=="INCIDENCIA"?Color.Salmon:state=="OK (manual)"?Color.LightGreen:state=="NO APLICA"?Color.SlateGray:Accent;
         using(Brush dot=new SolidBrush(color))e.Graphics.FillEllipse(dot,e.Bounds.X+9,e.Bounds.Y+13,7,7);
-        Rectangle text=new Rectangle(e.Bounds.X+25,e.Bounds.Y+5,e.Bounds.Width-30,23);
-        using(Font label=new Font("Segoe UI",10,FontStyle.Bold))TextRenderer.DrawText(e.Graphics,name,label,text,Color.WhiteSmoke,TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
-        using(Font label=new Font("Segoe UI",8))TextRenderer.DrawText(e.Graphics,state,label,new Rectangle(text.X,e.Bounds.Y+27,text.Width,17),Muted,TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+        using(Font label=new Font("Segoe UI",10,FontStyle.Bold))using(Font status=new Font("Segoe UI",8)) {
+            int line=(int)Math.Ceiling(label.GetHeight(e.Graphics))+4,small=(int)Math.Ceiling(status.GetHeight(e.Graphics))+4;
+            Rectangle text=new Rectangle(e.Bounds.X+25,e.Bounds.Y+5,e.Bounds.Width-30,line);
+            TextRenderer.DrawText(e.Graphics,name,label,text,Color.WhiteSmoke,TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics,state,status,new Rectangle(text.X,text.Bottom+2,text.Width,small),Muted,TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+        }
     }
     private void UpdateProgress() {
         int incidents=0;foreach(string value in results.Values)if(value=="INCIDENCIA")incidents++;
@@ -226,7 +359,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         foreach(AuditContextSection section in snapshot.Sections??new AuditContextSection[0]) {
             if(section==null)continue;RichTextBox text=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=CardColor,ForeColor=Color.WhiteSmoke,Font=new Font("Segoe UI",11),DetectUrls=false};
             RenderRows(text,new AuditContextSection[]{section});
-            Panel card=Card(section.Title??section.Key,text);card.Dock=DockStyle.None;card.Height=250;card.Margin=new Padding(0,0,10,10);
+            Panel card=Card(section.Title??section.Key,text);card.Dock=DockStyle.None;card.Height=340;card.Margin=new Padding(0,0,10,10);
             FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=47};int target=ComponentInfo.SectionIndex(section.Key);
             buttons.Controls.Add(ActionButton("Ver datos y pruebas  →",delegate{if(target>=0)choices.SelectedIndex=target+1;}));
             card.Controls.Add(buttons);overview.Controls.Add(card);overviewCards.Add(card);
@@ -235,9 +368,18 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         ResizeCards();
     }
     private void ResizeCards() {
-        if(overview.Controls.Count==0)return;int width=Math.Max(200,overview.ClientSize.Width-30);
-        overview.Controls[0].Width=width;int columns=width>=900?3:width>=600?2:1;
-        foreach(Panel card in overviewCards)card.Width=(width-10*(columns-1))/columns-1;
+        if(overview.Controls.Count==0)return;int width=Math.Max(180,overview.ClientSize.Width-30);
+        Control intro=overview.Controls[0];intro.Width=width;
+        if(intro.Controls.Count>0)intro.Height=Math.Max(125,MeasureHeight(intro.Controls[0].Text,intro.Controls[0].Font,width-28)+28);
+        int columns=width>=1050?3:width>=720?2:1;
+        foreach(Panel card in overviewCards){
+            card.Width=(width-10*(columns-1))/columns-1;card.Height=Math.Max(340,Font.Height*18);
+            foreach(Control child in card.Controls)if(Convert.ToString(child.Tag)=="card-heading") {
+                Panel heading=(Panel)child;Label label=heading.Controls[0] as Label;Button expand=heading.Controls[1] as Button;
+                expand.Width=Math.Max(88,TextRenderer.MeasureText(expand.Text,expand.Font).Width+18);
+                heading.Height=Math.Max(34,MeasureHeight(label.Text,label.Font,Math.Max(60,card.Width-28-expand.Width))+8);
+            }
+        }
     }
     private void RenderRows(RichTextBox box,AuditContextSection[] sections) {
         box.Clear();if(sections.Length==0){box.Text="No hay datos específicos publicados en la pantalla principal para esta área. Utiliza las pruebas o el inventario para comprobarla.";return;}
@@ -250,15 +392,15 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             }
             box.AppendText("\r\n");
         }
-        box.SelectionStart=0;box.ScrollToCaret();
+        box.SelectionStart=0;box.ScrollToCaret();QueueLayout();
     }
     private static List<Control> CopyControls(Control parent){List<Control> all=new List<Control>();foreach(Control child in parent.Controls)all.Add(child);return all;}
-    private void AddAction(string label,Action action){Button button=ActionButton(label,action);button.MinimumSize=new Size(150,42);button.Font=new Font("Segoe UI",10,FontStyle.Bold);button.Margin=new Padding(0,0,8,8);actions.Controls.Add(button);}
+    private void AddAction(string label,Action action){Button button=ActionButton(label,action);button.MinimumSize=new Size(150,42);button.Font=new Font("Segoe UI",10,FontStyle.Bold);button.Margin=new Padding(0,0,8,8);actions.Controls.Add(button);button.Enter+=delegate{work.ScrollControlIntoView(button);};QueueLayout();}
     private void OpenTest(Form form){using(form)form.ShowDialog(this);}
     private void SelectCheck() {
         int selected=choices.SelectedIndex-1;int i=selected<0?-1:ComponentInfo.All[selected].Test;
-        if(i<0){active=null;work.Visible=false;footer.Visible=false;overview.Visible=true;overview.BringToFront();running.Text="Resumen recibido al abrir. Cierra y vuelve a abrir para incorporar cambios de la pantalla principal.";return;}
-        overview.Visible=false;work.Visible=true;footer.Visible=true;work.BringToFront();active=ComponentInfo.All[selected].Name;
+        if(i<0){QueueLayout();active=null;work.Visible=false;footer.Visible=false;overview.Visible=true;overview.BringToFront();running.Text="Resumen recibido al abrir. Cierra y vuelve a abrir para incorporar cambios de la pantalla principal.";return;}
+        overview.Visible=false;work.Visible=true;footer.Visible=true;work.BringToFront();work.AutoScrollPosition=Point.Empty;active=ComponentInfo.All[selected].Name;running.Text="Desplázate para ver todos los apartados · Ampliar abre su contenido completo.";
         areaTitle.Text=(selected+1).ToString("00")+"  ·  "+active;guide.Text=Guidance[i];
         ShowComponentData(ComponentInfo.All[selected]);
         details.Text=outputs.ContainsKey(active)?outputs[active]:"Todavía no se ha ejecutado una prueba en esta área. Elige una acción arriba. La valoración del técnico es independiente.";
@@ -306,14 +448,16 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         if(current.Key=="board")guide.Text="Revisa fabricante, modelo, SN y firmware de la placa, y comprueba estabilidad y conectores. Una carga de CPU aislada no certifica toda la placa.";
         if(current.Key=="keyboard")AddAction("Fn / retroiluminación",delegate{StoreOutput(active,"Comprueba físicamente Fn, volumen y retroiluminación. Algunas teclas Fn no producen eventos en Windows. Registra la valoración del teclado.");});
         if(current.Key=="board")AddAction("Estabilidad / placa",CpuLoad);
+        QueueLayout();
         if(current.Key=="mouse" || current.Key=="touchpad") {
             foreach(Control button in CopyControls(actions))if(button.Text.Contains("ratón / touchpad"))button.Text=current.Key=="mouse"?"Probar ratón":"Probar touchpad";
         }
     }
     private void ShowComponentData(ComponentSpec component) {
+        if(LayoutTestMode){dataBox.Text="Datos simulados para validar distribución.\r\n"+new string('X',300);QueueLayout();return;}
         AuditContextSection[] related=snapshot.Select(ComponentInfo.ContextKeys(component.Key));
         if(related.Length==0)dataBox.Clear();else RenderRows(dataBox,related);
-        if(componentData.ContainsKey(component.Key)) {dataBox.AppendText("\r\n"+componentData[component.Key]);return;}
+        if(componentData.ContainsKey(component.Key)) {dataBox.AppendText("\r\n"+componentData[component.Key]);dataBox.SelectionStart=0;dataBox.ScrollToCaret();return;}
         dataBox.AppendText("\r\nConsultando identificación y propiedades del componente…");
         if(componentLoading.Contains(component.Key))return;componentLoading.Add(component.Key);
         Thread reader=new Thread(delegate(){string text;try{text=ComponentInfo.Read(component.Key,delegate{return closing;});}catch(Exception ex){text="ERROR / N/D: "+ex.Message;AuditTestLog.Write("componente-"+component.Key,"No se pudo completar identificación",ex);}

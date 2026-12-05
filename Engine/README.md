@@ -48,3 +48,5 @@ El auxiliar nativo se compila con ambos archivos C# en una misma llamada a Add-T
 Auditoría avanzada recibe la instantánea de pantalla por entrada estándar, sin archivos temporales. Add-Type compila los tres C# y referencia System.Runtime.Serialization/System.Xml de .NET Framework. No se añade una dependencia de terceros.
 
 `component_info.cs` añade las fichas por componente y el informe completo de hardware al guardar una foto. El paquete incluye los cuatro C#; la generación del informe se ejecuta en un proceso separado y escribe junto al EXE real.
+
+`probar_interfaz_avanzada.ps1` abre ventanas WinForms de validación con datos simulados y guarda capturas de la distribución; no ejecuta consultas ni pruebas de hardware. Requiere Windows PowerShell -STA.
