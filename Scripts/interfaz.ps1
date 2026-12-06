@@ -8,6 +8,7 @@ public class AuditPanel : Panel {
 }
 '@ -ReferencedAssemblies @('System.Windows.Forms','System.Drawing')
 try {[void][AuditDpi]::SetProcessDPIAware()} catch {}
+$script:testResults=@{}
 $script:manualProcess=$null;$script:manualMode='';$script:manualStarted=$null
 $script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
 $script:counts=@{};$script:checks=@{};$script:portKeys=@{};$script:customPorts=@();$script:reviewed=$false
@@ -127,7 +128,9 @@ function Button($g,$label,$r,$kind,$value='') {
         $textRect=Rect ($r.X+18) $r.Y ($r.Width-18) $r.Height
     }
     if ($kind -eq 'test-inventario') {$textRect=Rect ($r.X+20) $r.Y ($r.Width-20) $r.Height}
-    Text $g $label 12 ([Drawing.Color]::WhiteSmoke) $textRect $true $true
+    $ink=[Drawing.Color]::WhiteSmoke
+    if ($kind -like 'test-*') {$verdict=$script:testResults[$kind.Substring(5)];if ($verdict -eq 'OK') {$label+=' ✓ OK';$ink=[Drawing.Color]::LightGreen} elseif ($verdict -eq 'F') {$label+=' ✕ F';$ink=[Drawing.Color]::Tomato}}
+    Text $g $label 12 $ink $textRect $true $true
     Hit $kind $value $r
 }
 function Device {
@@ -445,6 +448,7 @@ $panel.Add_Paint({
         $g.DrawRectangle($pen,($inventory.X+5),($inventory.Y+5),12,13)
         foreach ($dy in @(8,11,14)) {$g.DrawLine($pen,($inventory.X+7),($inventory.Y+$dy),($inventory.X+15),($inventory.Y+$dy))};$pen.Dispose()
         Button $g '● Micrófono' (Rect 16 ($bottom+$snH/2-24) 160 23) 'test-microfono'
+        Button $g 'Touchpad' (Rect 181 ($bottom+$snH/2-24) 125 23) 'test-touchpad'
         Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
         $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
@@ -507,8 +511,9 @@ $timer.Add_Tick({
     }
     $changed=$false;$script:ticks++
     if ($script:manualProcess -and $script:manualProcess.HasExited) {
-        $code=$script:manualProcess.ExitCode;Write-AuditLog $script:manualMode ("Prueba cerrada; código="+$code) $null $(if ($code -eq 0) {'INFO'} else {'ERROR'})
-        if ($code -ne 0) {[void][Windows.Forms.MessageBox]::Show($form,'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.','Prueba de hardware')}
+        $code=$script:manualProcess.ExitCode;Write-AuditLog $script:manualMode ("Prueba cerrada; código="+$code) $null $(if ($code -in @(0,20,21)) {'INFO'} else {'ERROR'})
+        if ($code -in @(20,21)) {$script:testResults[$script:manualMode]=$(if ($code -eq 20) {'OK'} else {'F'});Write-AuditLog $script:manualMode ('VALORACIÓN DEL TÉCNICO: '+$script:testResults[$script:manualMode]);$form.Activate();$changed=$true}
+        if ($code -notin @(0,20,21)) {[void][Windows.Forms.MessageBox]::Show($form,'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.','Prueba de hardware')}
         $script:manualProcess.Dispose();$script:manualProcess=$null;Set-AuditSerial $script:sn
     }
     if ($script:ticks % 6 -eq 0 -and !$script:photo) {$script:blink=!$script:blink;$changed=$true}

@@ -66,6 +66,7 @@ class AuditWindow(QWidget):
         self.manual_tests.context_provider=lambda:window_context(self)
         self.manual_tests.failed.connect(lambda message: QMessageBox.warning(self,'Pruebas de hardware',message))
         self.manual_tests.changed.connect(self.sync_test_state)
+        self.manual_tests.evaluated.connect(lambda mode,result:self.return_from_test())
         self.close_after_report=False
         self.reporter=ManualTests(self,session_log)
         self.reporter.context_provider=lambda:window_context(self)
@@ -857,14 +858,15 @@ class AuditWindow(QWidget):
             if i==4:x=rect.right()-photo_width-2*gap-right_width
             button=QRectF(x,rect.y(),widths[i],22)
             self.test_rects.append((mode,button))
+            label=self.test_result_label(mode,label)
             active=self.manual_tests.mode==mode
             red=mode=='pantalla' and self.photo_blink
             p.setPen(QPen(QColor('#ff4c61') if red else BORDER,1))
             p.setBrush(QColor('#9a243d') if red else QColor('#234052') if active else QColor('#1b344a'))
-            p.drawRoundedRect(button,4,4);p.setFont(font(10));p.setPen(INK)
+            p.drawRoundedRect(button,4,4);p.setFont(font(10));p.setPen(self.test_result_color(mode))
             if mode=='pantalla':
                 draw_icon(p,'screen',QRectF(button.x()+4,button.y()+4,14,14),INK)
-                p.drawText(button.adjusted(16,0,0,0),Qt.AlignmentFlag.AlignCenter,'Pantalla')
+                p.drawText(button.adjusted(16,0,0,0),Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,'Pantalla'))
             else:p.drawText(button,Qt.AlignmentFlag.AlignCenter,label)
             x+=widths[i]+gap
         self.test_rects.append(('inventario',inventory))
@@ -880,16 +882,28 @@ class AuditWindow(QWidget):
         p.setFont(font(10));p.drawText(inventory.adjusted(24,0,0,0),Qt.AlignmentFlag.AlignCenter,'Dispositivos')
         for mode,label,button in (
                 ('microfono','● Micrófono',QRectF(rect.x(),self.last_sn_rects[-1].center().y()-24,160,22)),
-                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22))):
+                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22)),
+                ('touchpad','Touchpad',QRectF(rect.x()+165,self.last_sn_rects[-1].center().y()-24,125,22))):
             self.test_rects.append((mode,button))
             p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode==mode else QColor('#1b344a'))
-            p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(INK)
-            p.drawText(button,Qt.AlignmentFlag.AlignCenter,label)
+            p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(self.test_result_color(mode))
+            p.drawText(button,Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,label))
         self.photo_button_rect=QRectF(rect.right()-photo_width,rect.y(),photo_width,22)
         p.setPen(QPen(CYAN if self.photo_blink else BORDER,1));p.setBrush(QColor('#28665e') if self.photo_blink else QColor('#1b344a'))
         p.drawRoundedRect(self.photo_button_rect,5,5)
         p.setFont(font(11));p.setPen(INK)
         p.drawText(self.photo_button_rect,Qt.AlignmentFlag.AlignCenter,'Modo foto · F8')
+
+    def return_from_test(self):
+        self.raise_();self.activateWindow();self.update()
+
+    def test_result_label(self,mode,label):
+        result=self.manual_tests.results.get(mode)
+        return label+(' ✓ OK' if result=='OK' else ' ✕ F' if result=='F' else '')
+
+    def test_result_color(self,mode):
+        result=self.manual_tests.results.get(mode)
+        return QColor('#65e5a0') if result=='OK' else QColor('#ff4c61') if result=='F' else INK
 
     def empty_ports_text(self):
         if self.ports.detection_state == 'pending' and not self.ports.reviewed:

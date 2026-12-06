@@ -1,6 +1,6 @@
 ﻿# Pruebas manuales compartidas por EXE y PowerShell. No modificar configuración de hardware.
 param(
- [Parameter(Mandatory=$true)][ValidateSet('pantalla','audio','teclado','webcam','wifi','bluetooth','inventario','microfono','avanzada','informe')][string]$Mode,
+ [Parameter(Mandatory=$true)][ValidateSet('touchpad','pantalla','audio','teclado','webcam','wifi','bluetooth','inventario','microfono','avanzada','informe')][string]$Mode,
  [Parameter(Mandatory=$true)][string]$LogPath,
  [string]$SessionId='manual',
  [switch]$SnapshotStdin,
@@ -43,6 +43,7 @@ try {
   [void][FullAuditReport]::Write([AuditContext]::Current,$ReportDirectory)
  } else {[AuditHardwareTests]::Run($Mode,$right,$left)}
  Write-AuditLog $Mode 'Ventana de prueba cerrada.'
+ if ($Mode -ne 'informe') {exit ([ManualTestVerdict]::Code)}
  exit 0
 } catch {
  Write-AuditLog $Mode 'No se pudo ejecutar la prueba.' $_ 'ERROR'

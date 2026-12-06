@@ -8,7 +8,7 @@ from .snapshots import application_directory
 from .audit_context import encode_context
 
 MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
-       ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('microfono','Micrófono'),('avanzada','Auditoría avanzada'))
+       ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('microfono','Micrófono'),('avanzada','Auditoría avanzada'),('touchpad','Touchpad'))
 
 
 def helper_path():
@@ -26,6 +26,7 @@ def command(mode, log_path, session):
 class ManualTests(QObject):
     failed=Signal(str)
     changed=Signal()
+    evaluated=Signal(str,str)
     def __init__(self,parent,session_log):
         super().__init__(parent)
         self.session_log=session_log
@@ -34,6 +35,7 @@ class ManualTests(QObject):
         self.context_provider=None
         self.report_directory=None
         self.mode=None
+        self.results={}
 
     @property
     def running(self):return self.process is not None
@@ -78,7 +80,11 @@ class ManualTests(QObject):
 
     def _finished(self,process,code,status):
         # Do not log stdout: it may include speech/camera or user-specific data.
-        if (code or status==QProcess.ExitStatus.CrashExit) and not self.stopping:
+        if code in (20,21) and status==QProcess.ExitStatus.NormalExit and not self.stopping:
+            self.results[self.mode]='OK' if code==20 else 'F'
+            logging.info('Valoración manual %s: %s',self.mode,self.results[self.mode])
+            self.evaluated.emit(self.mode,self.results[self.mode])
+        elif (code or status==QProcess.ExitStatus.CrashExit) and not self.stopping:
             logging.error('Prueba %s terminó con código=%s estado=%s',self.mode,code,status)
             self.failed.emit('No se pudo completar el informe del equipo. Consulta el log de incidencias en snapshoot.' if self.mode=='informe' else 'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.')
         else:logging.info('Prueba manual cerrada: %s',self.mode)

@@ -93,7 +93,7 @@ public class PixelTestForm:Form,IMessageFilter {
         };
         FormClosed+=delegate{if(filterInstalled){Application.RemoveMessageFilter(this);filterInstalled=false;}timer.Dispose();ShowPointer();AuditTestLog.Write("pantalla","Prueba visual cerrada; filtro de teclado retirado.");};
     }
-    private void HidePointer(){if(!cursorHidden){Cursor.Hide();cursorHidden=true;}}
+    private void HidePointer(){if(ManualTestVerdict.ControlsVisible)return;if(!cursorHidden){Cursor.Hide();cursorHidden=true;}}
     private void ShowPointer(){if(cursorHidden){Cursor.Show();cursorHidden=false;}}
     private void Advance(){
         help=false;from=current;index=PixelPattern.Next(index);target=PixelPattern.Colors[index];watch.Restart();timer.Start();Invalidate();
@@ -300,9 +300,10 @@ public class WirelessTestForm:AuditTestForm {
 }
 public static class AuditHardwareTests {
     [STAThread] public static void Run(string mode,byte[] right,byte[] left) {
-        Application.EnableVisualStyles();Form form;
-        switch(mode){case "microfono":form=new MicrophoneTestForm();break;case "avanzada":form=new AdvancedAuditForm();break;case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
+        Application.EnableVisualStyles();ManualTestVerdict.Code=0;Form form;
+        switch(mode){case "touchpad":form=new PointerTestForm(false){Text="Prueba del touchpad · movimiento, clic y desplazamiento"};break;case "microfono":form=new MicrophoneTestForm();break;case "avanzada":form=new AdvancedAuditForm();break;case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
         Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){AuditTestLog.Write(mode,"Error en ventana de prueba",e.Exception);MessageBox.Show(form,"Se ha producido un error. Consulta el log del equipo.","Prueba de hardware");};
+        if(mode!="avanzada" && mode!="inventario")ManualTestVerdict.Attach(form,mode);
         using(form){Application.Run(form);}
     }
 }
@@ -467,5 +468,25 @@ public sealed class InventoryForm:AuditTestForm {
             list.Items.Add(item);
         }}finally{list.EndUpdate();}
         if(!busy)summary.Text=list.Items.Count+" mostrados / "+data.Count+" filas. "+(failures>0?"LECTURA PARCIAL: "+failures+" fuente(s) fallidas. Consulta el log.\r\n":"\r\n")+"Incluye dispositivos lógicos e integrados publicados por Windows. Un dispositivo detectado no confirma funcionamiento ni identifica todas las tomas físicas.";
+    }
+}
+
+// A verdict is always an explicit technician action; closing/Escape has no verdict.
+public static class ManualTestVerdict {
+    public static int Code;
+    public static bool ControlsVisible;
+    public static void Attach(Form form,string mode) {
+        ControlsVisible=true;
+        // Reserve a side strip so verdict controls never cover camera, text or keyboard keys.
+        if(!(form is PixelTestForm)){Padding space=form.Padding;form.Padding=new Padding(space.Left,space.Top,space.Right+112,space.Bottom);}
+        form.KeyPreview=true;form.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Escape){e.Handled=true;form.Close();}};
+        Panel panel=new Panel{Size=new Size(104,92),BackColor=Color.FromArgb(16,26,40),Anchor=AnchorStyles.Top|AnchorStyles.Right};
+        Button pass=new Button{Text="✓ OK",Dock=DockStyle.Top,Height=44,BackColor=Color.DarkGreen,ForeColor=Color.White,TabStop=false};
+        Button fail=new Button{Text="✕ F",Dock=DockStyle.Bottom,Height=44,BackColor=Color.DarkRed,ForeColor=Color.White,TabStop=false};
+        pass.Click+=delegate{Code=20;AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: OK");form.Close();};
+        fail.Click+=delegate{Code=21;AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: F / INCIDENCIA");form.Close();};
+        panel.Controls.Add(pass);panel.Controls.Add(fail);form.Controls.Add(panel);
+        Action position=delegate{panel.Location=new Point(Math.Max(0,form.ClientSize.Width-panel.Width-8),8);panel.BringToFront();};
+        form.Shown+=delegate{position();};form.Resize+=delegate{position();};position();
     }
 }

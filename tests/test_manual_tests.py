@@ -98,3 +98,30 @@ class NativeTestLaunchTests(unittest.TestCase):
                 w.sync_test_state();self.assertEqual(session.path,old)
                 w.manual_tests.process=None;w.sync_test_state();self.assertIn('REAL123',session.path.name)
             finally:w.manual_tests.process=None;w.close();session.close()
+
+
+class VerdictTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
+
+    def test_only_explicit_normal_exit_is_a_verdict(self):
+        from unittest.mock import Mock
+        helper=ManualTests(None,None)
+        failures=[];helper.failed.connect(failures.append)
+        for code,status,expected in [(20,QProcess.ExitStatus.NormalExit,'OK'),(21,QProcess.ExitStatus.NormalExit,'F'),(0,QProcess.ExitStatus.NormalExit,'F'),(1,QProcess.ExitStatus.NormalExit,'F'),(20,QProcess.ExitStatus.CrashExit,'F')]:
+            process=Mock();helper.process=process;helper.mode='touchpad'
+            helper._finished(process,code,status)
+            self.assertEqual(helper.results.get('touchpad'),expected)
+            self.assertFalse(helper.running)
+        self.assertEqual(len(failures),2)
+
+    def test_main_button_has_manual_result_and_colour(self):
+        w=AuditWindow(sections(False))
+        try:
+            self.assertEqual(w.test_result_label('touchpad','Touchpad'),'Touchpad')
+            w.manual_tests.results['touchpad']='OK'
+            self.assertEqual(w.test_result_label('touchpad','Touchpad'),'Touchpad ✓ OK')
+            self.assertEqual(w.test_result_color('touchpad').name(),'#65e5a0')
+            w.manual_tests.results['touchpad']='F'
+            self.assertEqual(w.test_result_color('touchpad').name(),'#ff4c61')
+        finally:w.close()

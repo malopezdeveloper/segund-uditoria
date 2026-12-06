@@ -74,6 +74,8 @@ public static class ComponentInfo {
             default:queries=new string[0];break;
         }
         foreach(string query in queries){if(cancel())return text+"\r\nLectura cancelada / parcial.";Query(text,ns,query,cancel);}
+        if(key=="wifi") {text.AppendLine("ADAPTADORES WI-FI · MAC actual (puede estar aleatorizada); permanente sólo si el controlador la publica.");Query(text,"root\\StandardCimv2","SELECT Name,InterfaceDescription,InterfaceGuid,MacAddress,PermanentAddress FROM MSFT_NetAdapter WHERE NdisPhysicalMedium=9 OR NdisPhysicalMedium=1",cancel);}
+        if(key=="ports") {text.AppendLine("ETHERNET / LAN · MAC por adaptador físico. La presencia del adaptador no confirma la forma RJ45 del conector; revisar conectores detectados y unidad.");Query(text,"root\\StandardCimv2","SELECT Name,InterfaceDescription,InterfaceGuid,MacAddress,PermanentAddress,PnPDeviceID FROM MSFT_NetAdapter WHERE HardwareInterface=True AND Virtual=False AND InterfaceType=6 AND NdisPhysicalMedium<>9 AND NdisPhysicalMedium<>1",cancel);}
         if(key=="screen") {Query(text,"root\\wmi","SELECT * FROM WmiMonitorID",cancel);Query(text,"root\\wmi","SELECT * FROM WmiMonitorBasicDisplayParams",cancel);}
         if(key=="battery") {Query(text,"root\\wmi","SELECT * FROM BatteryStaticData",cancel);Query(text,"root\\wmi","SELECT * FROM BatteryFullChargedCapacity",cancel);}
         if(key=="disk") {Query(text,"root\\Microsoft\\Windows\\Storage","SELECT * FROM MSFT_PhysicalDisk",cancel);Query(text,"root\\Microsoft\\Windows\\Storage","SELECT * FROM MSFT_StorageReliabilityCounter",cancel);}

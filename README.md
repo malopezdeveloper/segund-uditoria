@@ -377,3 +377,10 @@ La corrección se comparte entre Python/EXE y PowerShell: recompila el EXE o cop
 ### Firma autofirmada: UnknownError de raíz no confiable
 
 Se ha corregido el fallo posterior a PyInstaller cuando Windows clasifica la raíz local no confiable como UnknownError. Se comprueba el código nativo 0x800B0109, la identidad y la cadena antes de permitir el ZIP; el resto de errores siguen bloqueando la compilación. Actualiza Engine completo, conserva Engine/signing y vuelve a compilar. Consulta Engine/README.md para los detalles y la prueba Windows.
+
+
+### Pruebas individuales y valoración
+
+Python y PowerShell incluyen el botón Touchpad en la pantalla principal. En las pruebas de pantalla, audio, teclado, webcam, touchpad, micrófono, Wi-Fi y Bluetooth, los botones superiores derechos **✓ OK** y **✕ F** registran la valoración del técnico y cierran la prueba. El resultado aparece coloreado junto al botón de la pantalla principal durante la sesión y se registra en el log del equipo en `snapshoot`. Cerrar sin valorar mantiene el resultado anterior (o pendiente). No se asigna un aprobado automáticamente. La prueba del touchpad recibe eventos de puntero de Windows: para valorar el touchpad, utiliza ese dispositivo y no un ratón externo.
+
+La auditoría avanzada y el informe completo incluyen las MAC de adaptadores Wi-Fi y Ethernet/LAN por separado, con nombre e identificador. Se distingue dirección actual de permanente cuando el controlador publica ambas. Un adaptador Ethernet no demuestra por sí solo la existencia de un conector físico RJ45.
