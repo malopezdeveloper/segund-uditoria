@@ -1,9 +1,14 @@
-param(
+﻿param(
     [Parameter(Mandatory=$true)][string]$ExePath,
     [Parameter(Mandatory=$true)][string]$IdentityDir,
     [Parameter(Mandatory=$true)][string]$ReportPath
 )
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
+$OutputEncoding=[Console]::OutputEncoding
+$errorWriter=New-Object IO.StreamWriter([Console]::OpenStandardError(),(New-Object Text.UTF8Encoding($false)))
+$errorWriter.AutoFlush=$true
+[Console]::SetError($errorWriter)
 try {
     if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) { throw 'EXE not found.' }
     New-Item -ItemType Directory -Path $IdentityDir -Force | Out-Null
@@ -32,19 +37,37 @@ try {
     if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
         throw 'EXE signature does not match the selected identity.'
     }
-    # NotTrusted is expected for a self-signed identity. Never add it to trusted roots.
-    if ($signature.Status.ToString() -notin @('Valid','NotTrusted')) {
-        throw ('Signature verification failed: ' + $signature.Status + ' - ' + $signature.StatusMessage)
+    . (Join-Path $PSScriptRoot 'signature_policy.ps1')
+    Add-Type -Path (Join-Path $PSScriptRoot 'authenticode_verify.cs') -ReferencedAssemblies System,System.Core
+    $native=[LocalAuthenticode]::Verify($ExePath)
+    $nativeHex='0x{0:X8}' -f $native.Result
+    $identityMatches=$signature.SignerCertificate.Thumbprint -eq $cert.Thumbprint
+    $selfSigned=$cert.Subject -eq $cert.Issuer
+    $chain=New-Object Security.Cryptography.X509Certificates.X509Chain
+    try {
+        $chain.ChainPolicy.RevocationMode=[Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        [void]$chain.Build($signature.SignerCertificate)
+        $chainFlags=[int]0
+        foreach ($entry in $chain.ChainStatus) {$chainFlags=$chainFlags -bor [int]$entry.Status}
+        $onlyUntrustedRoot=$chainFlags -eq [int][Security.Cryptography.X509Certificates.X509ChainStatusFlags]::UntrustedRoot -and $chain.ChainElements.Count -eq 1
+        $chainStatus=@($chain.ChainStatus | ForEach-Object {$_.Status.ToString()})
+    } finally {$chain.Dispose()}
+    # Windows sometimes classifies CERT_E_UNTRUSTEDROOT as UnknownError. Accept
+    # only that exact native code, expected signer and sole self-signed-root issue.
+    if (!(Test-LocalSignatureResult $signature.Status.ToString() $native.Result $identityMatches $selfSigned $onlyUntrustedRoot)) {
+        throw ('Signature verification failed: '+$signature.Status+' | WinVerifyTrust='+$nativeHex+' | chain='+($chainStatus -join ',')+' | '+$signature.StatusMessage)
     }
     Export-Certificate -Cert $cert -FilePath (Join-Path $IdentityDir 'public.cer') -Force | Out-Null
     @{
         type='self-signed'; subject=$cert.Subject; thumbprint=$cert.Thumbprint;
         expires=$cert.NotAfter.ToString('o'); verification=$signature.Status.ToString();
-        sha256=(Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash
+        sha256=$native.Sha256; native_verification=$nativeHex;
+        identity_verified=$identityMatches; self_signed=$selfSigned; only_untrusted_root=$onlyUntrustedRoot;
+        chain_status=@($chainStatus); acceptance='local-self-signed-policy'
     } | ConvertTo-Json | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     Write-Output 'EXE signed with local self-signed identity. Public trust is not implied.'
     exit 0
 } catch {
-    Write-Error $_ -ErrorAction Continue
+    [Console]::Error.WriteLine($_.Exception.Message)
     exit 1
 }

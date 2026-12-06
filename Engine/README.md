@@ -50,3 +50,17 @@ Auditoría avanzada recibe la instantánea de pantalla por entrada estándar, si
 `component_info.cs` añade las fichas por componente y el informe completo de hardware al guardar una foto. El paquete incluye los cuatro C#; la generación del informe se ejecuta en un proceso separado y escribe junto al EXE real.
 
 `probar_interfaz_avanzada.ps1` abre ventanas WinForms de validación con datos simulados y guarda capturas de la distribución; no ejecuta consultas ni pruebas de hardware. Requiere Windows PowerShell -STA.
+
+## Corrección de firma con UnknownError / raíz no confiable
+
+PyInstaller puede terminar correctamente y fallar después el empaquetado porque Windows clasifica la raíz autofirmada como `UnknownError` en lugar de `NotTrusted`. El compilador consulta ahora **WinVerifyTrust** y la cadena del certificado: sólo acepta ese caso para la identidad local esperada, autofirmada, vigente, con uso de firma de código, código nativo **0x800B0109 (CERT_E_UNTRUSTEDROOT)** y una cadena cuyo único problema sea UntrustedRoot. No se acepta UnknownError de forma general.
+
+El verificador nativo mantiene el archivo abierto sin permitir escritura durante la verificación y el cálculo SHA-256. El informe conserva el estado original de PowerShell, código nativo, comprobación de identidad, condición de raíz no confiable y hash. Python vuelve a comprobar la política y el hash del EXE antes de empaquetar. HashMismatch, caducidad, otra identidad, otros errores de confianza o evidencias incompletas siguen bloqueando el ZIP.
+
+No se instala el certificado como raíz confiable, no se modifica Defender ni se promete evitar SmartScreen. La aceptación es exclusivamente para crear el paquete con la firma autofirmada que ya solicitaste. También se fija UTF-8 en la salida del firmador para evitar mensajes con acentos dañados.
+
+Actualiza **Engine completo**, incluidos `authenticode_verify.cs` y `signature_policy.ps1`, conserva la carpeta local `Engine/signing` y vuelve a ejecutar `compilar.cmd`. No hace falta borrar la identidad ni instalar certificados raíz. Se reutiliza el certificado existente del perfil de Windows.
+
+Validación: cinco pruebas Python (con casos adicionales para el error mostrado, errores de digest, identidad, cadena mixta y evidencias faltantes) y comprobaciones de política/sintaxis PowerShell. El C# nativo compila contra .NET Framework 4.8. No se ha ejecutado WinVerifyTrust ni firmado un EXE real desde Linux. Para validar el flujo en Windows: `powershell -NoProfile -File Engine/probar_firma.ps1 -Windows`. Esa prueba reutiliza la identidad existente, firma sólo un EXE mínimo generado en una carpeta temporal, altera una copia para exigir su rechazo y limpia sus archivos. No añade confianza ni modifica EXE del sistema.
+
+Referencias de la comprobación: [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust) y [códigos de confianza de Windows](https://learn.microsoft.com/en-us/windows/win32/seccrypto/certificate-and-trust-return-values).

@@ -22,7 +22,19 @@ def sign_executable(exe, engine, runner=None):
         raise RuntimeError('La firma no generó el informe de verificación.')
     info = json.loads(report.read_text(encoding='utf-8-sig'))
     digest = hashlib.sha256(exe.read_bytes()).hexdigest()
-    if (info.get('type') != 'self-signed' or info.get('verification') not in {'Valid', 'NotTrusted'}
+    status=info.get('verification')
+    accepted=status in {'Valid','NotTrusted'}
+    if 'native_verification' in info:
+        common=(info.get('identity_verified') is True and info.get('self_signed') is True
+                and info.get('acceptance')=='local-self-signed-policy')
+        root_only=(info.get('native_verification')=='0x800B0109'
+                   and info.get('only_untrusted_root') is True
+                   and info.get('chain_status')==['UntrustedRoot'])
+        accepted=common and ((status=='Valid' and info.get('native_verification')=='0x00000000')
+                             or (status in {'NotTrusted','UnknownError'} and root_only))
+    elif status=='UnknownError':
+        accepted=False
+    if (info.get('type') != 'self-signed' or not accepted
             or str(info.get('sha256', '')).lower() != digest):
         raise RuntimeError('El informe de firma no corresponde al EXE generado o contiene un error.')
     return info

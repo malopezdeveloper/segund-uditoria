@@ -63,6 +63,8 @@ def main():
             log.write(f'\nError de firma: {exc}\n')
         print(f'La firma ha fallado: {exc}\nNo se ha generado un nuevo paquete USB.', file=sys.stderr)
         return 1
+    if signature.get('native_verification')=='0x800B0109':
+        print('Firma local aplicada: raíz autofirmada sin confianza pública de Windows. Se continúa con el paquete USB.')
     versions = {name: importlib.metadata.version(name) for name in
                 ('PyInstaller', 'PySide6-Essentials', 'pywin32')}
     info = {'fecha': datetime.now().isoformat(timespec='seconds'), 'python': sys.version,

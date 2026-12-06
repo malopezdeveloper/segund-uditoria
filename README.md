@@ -373,3 +373,7 @@ En ventanas pequeñas, la cabecera usa una distribución compacta y la valoraci�
 Se ha comprobado la compilación C# 5/.NET Framework 4.8 y el cálculo de alturas mínimas y filas. `Engine/probar_interfaz_avanzada.ps1` añade una comprobación nativa para Windows: recorre las 21 fichas con datos simulados a varios tamaños (desde 640×384 hasta 1920×1080), comprueba cuerpos, botones y valoración y guarda capturas en `Engine/build/layout-checks`. Se ejecuta con `powershell -STA -NoProfile -File Engine/probar_interfaz_avanzada.ps1`; no consulta hardware ni ejecuta pruebas de dispositivos. Esta comprobación gráfica no se ha ejecutado desde Linux.
 
 La corrección se comparte entre Python/EXE y PowerShell: recompila el EXE o copia Scripts actualizado.
+
+### Firma autofirmada: UnknownError de raíz no confiable
+
+Se ha corregido el fallo posterior a PyInstaller cuando Windows clasifica la raíz local no confiable como UnknownError. Se comprueba el código nativo 0x800B0109, la identidad y la cadena antes de permitir el ZIP; el resto de errores siguen bloqueando la compilación. Actualiza Engine completo, conserva Engine/signing y vuelve a compilar. Consulta Engine/README.md para los detalles y la prueba Windows.

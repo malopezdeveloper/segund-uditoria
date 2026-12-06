@@ -51,3 +51,26 @@ class SigningTests(unittest.TestCase):
             def run(*args,**kwargs):return SimpleNamespace(returncode=0,stderr='',stdout='')
             with self.assertRaisesRegex(RuntimeError,'informe'):
                 sign_executable(exe,exe.parent,runner=run)
+
+    def test_unknown_error_untrusted_root_is_accepted_only_with_full_evidence(self):
+        base={'type':'self-signed','verification':'UnknownError','native_verification':'0x800B0109',
+              'identity_verified':True,'self_signed':True,'only_untrusted_root':True,
+              'chain_status':['UntrustedRoot'],'acceptance':'local-self-signed-policy'}
+        cases=[(base,True),({**base,'native_verification':'0x80096010'},False),
+               ({**base,'identity_verified':False},False),({**base,'self_signed':False},False),
+               ({**base,'only_untrusted_root':False},False),
+               ({**base,'chain_status':['UntrustedRoot','NotTimeValid']},False),
+               ({**base,'verification':'HashMismatch'},False),
+               ({**base,'native_verification':'0x800B0004'},False),
+               ({**base,'verification':'Valid','native_verification':'0x80096010'},False),
+               ({'type':'self-signed','verification':'UnknownError'},False)]
+        for info,accepted in cases:
+            with self.subTest(info=info),TemporaryDirectory() as folder:
+                exe=Path(folder)/'probe.exe';exe.write_bytes(b'PE report orchestration fixture')
+                evidence={**info,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest()}
+                def run(command,**kwargs):
+                    (exe.parent/'signature-info.json').write_text(json.dumps(evidence))
+                    return SimpleNamespace(returncode=0,stderr='',stdout='')
+                if accepted:self.assertEqual(sign_executable(exe,exe.parent,runner=run),evidence)
+                else:
+                    with self.assertRaises(RuntimeError):sign_executable(exe,exe.parent,runner=run)
