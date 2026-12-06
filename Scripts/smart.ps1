@@ -22,7 +22,14 @@ function Get-SmartSummary($disk,$physical,$predictions,$counters) {
   $parts+='Errores no corr. L/E: '+$(if ($null -ne $c.ReadErrorsUncorrected) {$c.ReadErrorsUncorrected} else {'N/D'})+' / '+$(if ($null -ne $c.WriteErrorsUncorrected) {$c.WriteErrorsUncorrected} else {'N/D'})
   if ($c.ReadErrorsUncorrected -gt 0 -or $c.WriteErrorsUncorrected -gt 0) {$warning=$true}
  }
+ if ($c -and $null -ne $c.Wear -and $c.Wear -ge 0 -and ![double]::IsNaN([double]$c.Wear) -and ![double]::IsInfinity([double]$c.Wear)) {
+  $remaining=[Math]::Max(0,[Math]::Min(100,100-[double]$c.Wear));$parts=@("Salud: $remaining % · vida útil restante estimada")+$parts
+  if ($c.Wear -ge 100) {$warning=$true}
+ } elseif ($warning) {$parts=@('Salud: ALERTA')+$parts}
+ elseif ($parts[0] -eq 'SMART: sin alerta predictiva' -or ($p -and $null -ne $p.HealthStatus -and $p.HealthStatus -eq 0)) {$parts=@('Salud: OK ✓ · sin alertas detectadas')+$parts}
+ else {$parts=@('Salud: Sin comprobar')+$parts}
  $text=$parts -join ' | '
+
  Write-AuditLog 'SMART' ("índice="+$disk.Index+'; '+$text) $null $(if ($warning) {'WARN'} else {'INFO'})
  return [pscustomobject]@{Text=$text;Warning=$warning}
 }

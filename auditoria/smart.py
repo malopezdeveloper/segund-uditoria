@@ -1,6 +1,7 @@
-"""Read-only per-disk SMART/reliability summaries; no guessed joins or health percentages."""
+"""Read-only per-disk SMART/reliability; percentages require published endurance."""
 import logging
 import re
+import math
 from .model import match_disk
 log=logging.getLogger(__name__)
 
@@ -34,6 +35,14 @@ def summary(disk,physical,predictions,counters):
     if any(v is not None for v in errors):
         parts.append('Errores no corr. L/E: '+' / '.join(str(v) if v is not None else 'N/D' for v in errors))
         warning |= any(isinstance(v,(int,float)) and v>0 for v in errors)
+    wear=c.get('Wear')
+    if type(wear) in (int,float) and math.isfinite(wear) and wear>=0:
+        parts.insert(0,f'Salud: {max(0,min(100,100-wear)):g} % · vida útil restante estimada')
+        if wear>=100:warning=True
+    elif warning:parts.insert(0,'Salud: ALERTA')
+    elif state=='SMART: sin alerta predictiva' or p.get('HealthStatus')==0:
+        parts.insert(0,'Salud: OK ✓ · sin alertas detectadas')
+    else:parts.insert(0,'Salud: Sin comprobar')
     if warning:log.warning('Disco con incidencia SMART/fiabilidad: índice=%s; %s',disk.get('Index'),' | '.join(parts))
     elif state=='SMART: N/D':log.info('Predicción SMART no publicada: índice=%s; contadores=%s',disk.get('Index'),bool(c))
     return ' | '.join(parts),warning

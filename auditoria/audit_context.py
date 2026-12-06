@@ -21,8 +21,15 @@ def window_context(window):
             sections.append({'key':key,'title':section.title,'status':section.status,
                 'rows':[{'label':r.label,'value':r.value,'tone':r.tone} for r in section.rows]})
     rows=[{'label':p.label,'value':'Marcado' if window.ports.checked(p) else 'Desmarcado','tone':'normal'} for p in window.ports.ports]
+    if window.ports.verification is not None:
+        for row in rows:
+            verified=bool(window.ports.verification.get(row['label'],{}).get('verified',False))
+            row['value']='✓ Conexión comprobada' if verified else 'Pendiente de prueba';row['tone']='good' if verified else 'normal'
     rows.append({'label':'Checks','value':'Estado manual de la pantalla principal; no equivale a prueba automática.','tone':'info'})
     rows.append({'label':'Internet (ping)','value':{'idle':'Sin comprobar','running':'Comprobando','ok':'Respuesta recibida','failed':'Sin respuesta'}.get(window.internet.state,'Sin comprobar'),'tone':'info'})
     sections.append({'key':'puertos','title':'PUERTOS Y CONEXIÓN','status':window.ports.detection_state,'rows':rows})
     return {'version':1,'serial':str(window.serial_number()),'device':DEVICE_TYPES.get(window.current_device(),str(window.current_device())),
-        'captured':datetime.now().isoformat(timespec='seconds'),'sections':sections}
+        'captured':datetime.now().isoformat(timespec='seconds'),'sections':sections,
+        'port_verdict':window.ports.audit_result,
+        'ports':[{'label':p.label,'kind':p.kind,'verified':bool((window.ports.verification or {}).get(p.label,{}).get('verified',False)),
+                  'evidence':(window.ports.verification or {}).get(p.label,{}).get('evidence','')} for p in window.ports.ports]}

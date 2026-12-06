@@ -62,10 +62,13 @@ class AuditWindow(QWidget):
         self.last_font_size = 0
         self.last_blocks = []
         self.session_log=session_log
+        self._ports_result_current=False
         self.manual_tests=ManualTests(self,session_log)
         self.manual_tests.context_provider=lambda:window_context(self)
         self.manual_tests.failed.connect(lambda message: QMessageBox.warning(self,'Pruebas de hardware',message))
         self.manual_tests.changed.connect(self.sync_test_state)
+        self.manual_tests.ports_evaluated.connect(self.apply_port_verdict)
+        self.manual_tests.ports_changed.connect(self.apply_port_verification)
         self.manual_tests.evaluated.connect(lambda mode,result:self.return_from_test())
         self.close_after_report=False
         self.reporter=ManualTests(self,session_log)
@@ -894,6 +897,20 @@ class AuditWindow(QWidget):
         p.setFont(font(11));p.setPen(INK)
         p.drawText(self.photo_button_rect,Qt.AlignmentFlag.AlignCenter,'Modo foto · F8')
 
+    def apply_port_verdict(self,verdict):
+        if self._ports_result_current:self.ports.audit_result=verdict;self.update()
+
+    def apply_port_verification(self,packet):
+        expected={p.label:p.kind for p in self.ports.ports}
+        if set(packet)!=set(expected) or any(p['kind']!=expected[label] for label,p in packet.items()):
+            self._ports_result_current=False
+            logging.warning('Resultado de puertos obsoleto; el inventario se ha modificado');return
+        self._ports_result_current=True
+        self.ports.verification=packet;self.ports.checks_edited=True
+        self.ports.audit_result="OK" if packet and all(p["verified"] for p in packet.values()) else None
+        logging.info('Puertos comprobados: %s/%s',sum(p['verified'] for p in packet.values()),len(packet))
+        self.update()
+
     def return_from_test(self):
         self.raise_();self.activateWindow();self.update()
 
@@ -918,7 +935,7 @@ class AuditWindow(QWidget):
         width = block.rect.width() - 2 * pad
         header_font = font(max(11, min(size * 0.53, 18)))
         p.setFont(header_font)
-        p.setPen(CYAN)
+        p.setPen(QColor("#8aefb5") if self.ports.audit_result=="OK" else QColor("#ff4c61") if self.ports.audit_result=="F" else CYAN)
         button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
         self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-252,y-2,button_width,heading_h+3)
         p.drawText(QRectF(x,y,width-(button_width+264 if not self.photo_mode else 220),heading_h),

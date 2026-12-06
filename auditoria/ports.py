@@ -68,6 +68,8 @@ class PortChecklist:
         self.counts = {kind: 0 for kind in PORT_TYPES}
         self.confirmed: set[Port] = set()
         self.custom_types = []
+        self.verification = None
+        self.audit_result = None
         self.reviewed = False
         self.checks_edited = False
         self.proposal = None
@@ -92,6 +94,7 @@ class PortChecklist:
         updated = {kind: counts.get(kind, 0) for kind in available}
         if any(type(n) is not int or not 0 <= n <= MAX_PER_TYPE for n in updated.values()):
             raise ValueError(f'La cantidad debe estar entre 0 y {MAX_PER_TYPE}')
+        self.audit_result=None
         previous = set(self.ports)
         self.custom_types = list(custom)
         self.counts = updated
@@ -113,9 +116,15 @@ class PortChecklist:
 
     @property
     def title(self):
-        return 'Puertos Disponibles'
+        return 'Puertos Disponibles'+(' · ✓ OK' if self.audit_result=='OK' else ' · ✕ F' if self.audit_result=='F' else '')
 
     def toggle(self, port: Port):
+        if self.verification is not None and port in self.ports:
+            self.audit_result=None
+            current=self.verification.get(port.label,{})
+            self.verification[port.label]={"label":port.label,"kind":port.kind,"verified":not current.get("verified",False),"evidence":"Valoración manual desde pantalla principal"}
+            self.checks_edited=True
+            return
         if port not in self.ports:
             raise ValueError('El puerto no pertenece al equipo configurado')
         self.checks_edited = True
@@ -125,4 +134,5 @@ class PortChecklist:
             self.confirmed.add(port)
 
     def checked(self, port: Port) -> bool:
+        if self.verification is not None:return bool(self.verification.get(port.label,{}).get("verified",False))
         return port in self.confirmed

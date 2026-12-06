@@ -36,7 +36,7 @@ def main():
                '--paths', str(ROOT), '--hidden-import', 'win32timezone',
                '--hidden-import', 'win32com.client', '--hidden-import', 'pythoncom',
                '--hidden-import', 'pywintypes']
-    for name in ('pruebas_hardware.ps1','hardware_tests.cs','advanced_tests.cs','audit_context.cs','component_info.cs','diagnostico.ps1'):
+    for name in ('pruebas_hardware.ps1','hardware_tests.cs','advanced_tests.cs','audit_context.cs','component_info.cs','audit_ports.cs','component_summary.cs','display_native.cs','diagnostico.ps1'):
         command += ['--add-data',str(ROOT/'Scripts'/name)+os.pathsep+'manual_tests']
     command.append(str(ROOT/'main.py'))
     log_path = ENGINE / 'compilacion.log'

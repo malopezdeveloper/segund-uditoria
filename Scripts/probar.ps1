@@ -254,7 +254,7 @@ $pred=@([pscustomobject]@{InstanceName='SCSI\DISK1_0_0';Active=$true;PredictFail
 $smart=Get-SmartSummary $disk $physical $pred $counters
 Check ($smart.Warning -and $smart.Text -match 'SMART: ALERTA' -and $smart.Text -match 'Desgaste: 12 %' -and $smart.Text -notmatch '99') 'SMART asocia por PNP y DeviceId, conserva sufijos del disco y advierte errores'
 $smart=Get-SmartSummary $disk @() @() @()
-Check ($smart.Text -eq 'SMART: N/D' -and !$smart.Warning) 'SMART ausente nunca se supone sano'
+Check ($smart.Text -eq 'Salud: Sin comprobar | SMART: N/D' -and !$smart.Warning) 'SMART ausente nunca se supone sano'
 $pred[0].Active=$false
 $smart=Get-SmartSummary $disk $physical $pred @()
 Check ($smart.Text -match 'SMART: N/D' -and $smart.Text -match 'Estado proveedor: correcto') 'SMART inactivo no se confunde con salud del proveedor'

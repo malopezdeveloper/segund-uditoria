@@ -6,6 +6,7 @@ import sys
 from PySide6.QtCore import QObject, QProcess, Signal
 from .snapshots import application_directory
 from .audit_context import encode_context
+from .port_verification import decode_port_packet,MAX_PACKET
 
 MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
        ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('microfono','Micrófono'),('avanzada','Auditoría avanzada'),('touchpad','Touchpad'))
@@ -27,6 +28,8 @@ class ManualTests(QObject):
     failed=Signal(str)
     changed=Signal()
     evaluated=Signal(str,str)
+    ports_changed=Signal(object)
+    ports_evaluated=Signal(str)
     def __init__(self,parent,session_log):
         super().__init__(parent)
         self.session_log=session_log
@@ -36,6 +39,8 @@ class ManualTests(QObject):
         self.report_directory=None
         self.mode=None
         self.results={}
+        self._output=bytearray()
+        self._expected_ports={}
 
     @property
     def running(self):return self.process is not None
@@ -53,7 +58,9 @@ class ManualTests(QObject):
         executable,args=command(mode,self.session_log.path,self.session_log.session)
         payload=None
         if mode in ('avanzada','informe') and self.context_provider:
-            try:payload=encode_context(self.context_provider())
+            try:
+                context=self.context_provider();payload=encode_context(context)
+                self._expected_ports={p["label"]:p["kind"] for p in context.get("ports",[])}
             except (ValueError,TypeError) as exc:
                 logging.error('No se pudo preparar el resumen avanzado: %s',type(exc).__name__)
                 self.failed.emit('No se pudo preparar el resumen de datos. Consulta el log.');return
@@ -66,11 +73,25 @@ class ManualTests(QObject):
                 process.write(payload)
                 process.closeWriteChannel()
             process.started.connect(send_context)
+        self._output.clear()
+        process.readyReadStandardOutput.connect(lambda:self._read_output(process))
         process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         process.errorOccurred.connect(lambda error:self._error(process,error))
         process.finished.connect(lambda code,status:self._finished(process,code,status))
         logging.info('Iniciando prueba manual: %s',mode)
         process.start(executable,args);self.changed.emit()
+
+    def _read_output(self,process):
+        self._output.extend(bytes(process.readAllStandardOutput()))
+        while b'\n' in self._output:
+            line,_,remaining=self._output.partition(b'\n');self._output=bytearray(remaining)
+            try:
+                packet=decode_port_packet(bytes(line),self._expected_ports,with_verdict=True)
+                if packet is not None:
+                    rows,verdict=packet;self.ports_changed.emit(rows)
+                    if verdict:self.ports_evaluated.emit(verdict)
+            except (ValueError,TypeError,KeyError) as exc:logging.warning('Resultado de puertos rechazado: %s',type(exc).__name__)
+        if len(self._output)>MAX_PACKET:self._output.clear();logging.warning('Salida de pruebas descartada por tamaño')
 
     def _error(self,process,error):
         logging.error('Prueba %s: %s',self.mode,process.errorString())
@@ -79,6 +100,7 @@ class ManualTests(QObject):
             self._release(process)
 
     def _finished(self,process,code,status):
+        if isinstance(process,QProcess):self._read_output(process)
         # Do not log stdout: it may include speech/camera or user-specific data.
         if code in (20,21) and status==QProcess.ExitStatus.NormalExit and not self.stopping:
             self.results[self.mode]='OK' if code==20 else 'F'

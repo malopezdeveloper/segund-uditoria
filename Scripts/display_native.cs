@@ -20,8 +20,10 @@ public static class AuditVideoNative {
   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=64)] public string Friendly;
   [MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)] public string Path;
  }
+ [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)] public struct AdapterName {public Header Header;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=128)] public string Path;}
+ [DllImport("user32.dll",EntryPoint="DisplayConfigGetDeviceInfo")] static extern int GetAdapterName(ref AdapterName name);
  public class VideoTarget {
-  public string adapter;public uint target,technology;public bool connected,name_valid;public int connector,name_error;
+  public string adapter;public uint target,technology;public bool connected,name_valid,active,adapter_native;public int connector,name_error;
  }
  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags,out uint paths,out uint modes);
  [DllImport("user32.dll")] static extern int QueryDisplayConfig(uint flags,ref uint np,[Out] PathInfo[] paths,ref uint nm,[Out] ModeInfo[] modes,IntPtr topology);
@@ -40,9 +42,11 @@ public static class AuditVideoNative {
     Target t=paths[i].Target;TargetName name=new TargetName();
     name.Header.Type=2;name.Header.Size=(uint)Marshal.SizeOf(typeof(TargetName));name.Header.Adapter=t.Adapter;name.Header.Id=t.Id;
     int nameCode=DisplayConfigGetDeviceInfo(ref name);bool valid=nameCode==0;
+    AdapterName adapterName=new AdapterName();adapterName.Header.Type=4;adapterName.Header.Size=(uint)Marshal.SizeOf(typeof(AdapterName));adapterName.Header.Adapter=t.Adapter;
+    int adapterCode=GetAdapterName(ref adapterName);string adapterPath=adapterName.Path??"";bool nativeAdapter=adapterCode==0&&(adapterPath.IndexOf("PCI#",StringComparison.OrdinalIgnoreCase)>=0||adapterPath.IndexOf("ACPI#",StringComparison.OrdinalIgnoreCase)>=0);
     result.Add(new VideoTarget {adapter=((uint)t.Adapter.High).ToString("X8")+":"+t.Adapter.Low.ToString("X8"),
       target=t.Id,technology=valid?name.Technology:t.Technology,connected=t.Available!=0||(paths[i].Flags&1)!=0,
-      name_valid=valid,name_error=nameCode,connector=valid?(int)name.Connector:-1});
+      adapter_native=nativeAdapter,active=(paths[i].Flags&1)!=0,name_valid=valid,name_error=nameCode,connector=valid?(int)name.Connector:-1});
    }
    return result.ToArray();
   }

@@ -475,7 +475,8 @@ public sealed class InventoryForm:AuditTestForm {
 public static class ManualTestVerdict {
     public static int Code;
     public static bool ControlsVisible;
-    public static void Attach(Form form,string mode) {
+    public static void Attach(Form form,string mode){Attach(form,mode,null);}
+    public static void Attach(Form form,string mode,Action<bool> evaluated) {
         ControlsVisible=true;
         // Reserve a side strip so verdict controls never cover camera, text or keyboard keys.
         if(!(form is PixelTestForm)){Padding space=form.Padding;form.Padding=new Padding(space.Left,space.Top,space.Right+112,space.Bottom);}
@@ -483,8 +484,8 @@ public static class ManualTestVerdict {
         Panel panel=new Panel{Size=new Size(104,92),BackColor=Color.FromArgb(16,26,40),Anchor=AnchorStyles.Top|AnchorStyles.Right};
         Button pass=new Button{Text="✓ OK",Dock=DockStyle.Top,Height=44,BackColor=Color.DarkGreen,ForeColor=Color.White,TabStop=false};
         Button fail=new Button{Text="✕ F",Dock=DockStyle.Bottom,Height=44,BackColor=Color.DarkRed,ForeColor=Color.White,TabStop=false};
-        pass.Click+=delegate{Code=20;AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: OK");form.Close();};
-        fail.Click+=delegate{Code=21;AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: F / INCIDENCIA");form.Close();};
+        pass.Click+=delegate{if(evaluated==null)Code=20;else evaluated(true);AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: OK");form.Close();};
+        fail.Click+=delegate{if(evaluated==null)Code=21;else evaluated(false);AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: F / INCIDENCIA");form.Close();};
         panel.Controls.Add(pass);panel.Controls.Add(fail);form.Controls.Add(panel);
         Action position=delegate{panel.Location=new Point(Math.Max(0,form.ClientSize.Width-panel.Width-8),8);panel.BringToFront();};
         form.Shown+=delegate{position();};form.Resize+=delegate{position();};position();

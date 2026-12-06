@@ -9,6 +9,7 @@ public class AuditPanel : Panel {
 '@ -ReferencedAssemblies @('System.Windows.Forms','System.Drawing')
 try {[void][AuditDpi]::SetProcessDPIAware()} catch {}
 $script:testResults=@{}
+$script:portVerification=$null;$script:manualOutputTask=$null
 $script:manualProcess=$null;$script:manualMode='';$script:manualStarted=$null
 $script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
 $script:counts=@{};$script:checks=@{};$script:portKeys=@{};$script:customPorts=@();$script:reviewed=$false
@@ -73,13 +74,36 @@ function Get-AdvancedContext {
         if ($camera.Count) {$sections+=@{key='webcam';title='WEBCAM';status='ready';rows=@($camera)}}
     }
     $ports=@();foreach ($port in (Ports)) {$ports+=@{label=$port.Name;value=$(if ($script:checks[$port.Key]) {'Marcado'} else {'Desmarcado'});tone='normal'}}
+    if ($null -ne $script:portVerification) {foreach ($row in $ports) {$v=$script:portVerification[$row.label];$row.value=$(if ($v -and $v.verified) {'✓ Conexión comprobada'} else {'Pendiente de prueba'});$row.tone=$(if ($v -and $v.verified) {'good'} else {'normal'})}}
     $ports+=@{label='Checks';value='Estado manual de la pantalla principal; no equivale a prueba automática.';tone='info'}
     $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
     $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
-    return @{version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections)}
+    $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''})}}
+    return @{version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
+}
+function Receive-PortResult([string]$line) {
+    if (!$line.StartsWith('AUDIT_PORTS:')) {return}
+    try {
+        if ($line.Length -gt 1MB) {throw 'Paquete de puertos demasiado grande'}
+        $packet=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(12))) | ConvertFrom-Json
+        $expected=@{};foreach ($p in (Ports)) {$expected[$p.Name]=$p.Kind}
+        if (@($packet.ports).Count -ne $expected.Count) {throw 'El inventario ha cambiado'}
+        $verified=@{};foreach ($p in $packet.ports) {
+            if (!$expected.ContainsKey($p.label) -or $verified.ContainsKey($p.label) -or $expected[$p.label] -ne $p.kind -or $p.verified -isnot [bool]) {throw 'Resultado de puerto incompatible'}
+            $verified[$p.label]=$p
+        }
+        $script:portVerification=$verified;$script:reviewed=$true
+        $all=$verified.Count -gt 0 -and @($packet.ports | Where-Object {!$_.verified}).Count -eq 0
+        $script:testResults['puertos']=$(if ($all) {'OK'} else {''})
+        if ($packet.verdict -in @('OK','F')) {$script:testResults['puertos']=$packet.verdict}
+        $script:titles.Puertos='Puertos Disponibles'+$(if ($script:testResults['puertos'] -eq 'OK') {' · ✓ OK'} elseif ($script:testResults['puertos'] -eq 'F') {' · ✕ F'} else {''})
+        $count=@($packet.ports | Where-Object {$_.verified}).Count
+        Write-AuditLog 'puertos' ("Conexiones comprobadas: $count / "+$expected.Count)
+        $panel.Invalidate()
+    } catch {Write-AuditLog 'puertos-IPC' 'Resultado de puertos rechazado.' $_ 'WARN'}
 }
 function Start-ManualTest($mode) {
-    if ($script:manualProcess -and !$script:manualProcess.HasExited) {return}
+    if ($script:manualProcess) {return}
     Set-AuditSerial $script:sn
     try {
         $helper=Join-Path $PSScriptRoot 'pruebas_hardware.ps1'
@@ -92,15 +116,16 @@ function Start-ManualTest($mode) {
             if ($bytes.Length -gt 2MB) {throw 'El resumen de auditoría es demasiado grande.'}
             $start=New-Object Diagnostics.ProcessStartInfo
             $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe";$start.Arguments=$arguments+' -SnapshotStdin'
-            $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true
+            $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true
             $script:manualProcess=New-Object Diagnostics.Process;$script:manualProcess.StartInfo=$start
             [void]$script:manualProcess.Start()
             $script:manualProcess.StandardInput.WriteLine([Convert]::ToBase64String($bytes));$script:manualProcess.StandardInput.Close()
+            $script:manualOutputTask=$script:manualProcess.StandardOutput.ReadLineAsync()
         } else {
             $script:manualProcess=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
         }
         $script:manualMode=$mode;Write-AuditLog $mode 'Prueba manual iniciada en ventana independiente.'
-    } catch {if ($script:manualProcess) {try {if (!$script:manualProcess.HasExited) {$script:manualProcess.Kill()}} catch {};try {$script:manualProcess.Dispose()} catch {};$script:manualProcess=$null};Write-AuditLog $mode 'No se pudo iniciar prueba.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'No se pudo iniciar la prueba. Consulta el log del equipo.','Prueba de hardware')}
+    } catch {$script:manualOutputTask=$null;if ($script:manualProcess) {try {if (!$script:manualProcess.HasExited) {$script:manualProcess.Kill()}} catch {};try {$script:manualProcess.Dispose()} catch {};$script:manualProcess=$null};Write-AuditLog $mode 'No se pudo iniciar prueba.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($form,'No se pudo iniciar la prueba. Consulta el log del equipo.','Prueba de hardware')}
 }
 $script:reportProcess=$null;$script:closeAfterReport=$false
 function Start-FullReport {
@@ -380,7 +405,8 @@ $panel.Add_Paint({
         foreach ($name in $block.Names) {
             $group=$layout.Groups[$name];$s=$group.Size
             $reserve=36;if ($name -eq 'Puertos') {$reserve=350}
-            Text $g $script:titles[$name] 12 $script:cyan (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
+            $titleColor=$script:cyan;if ($name -eq 'Puertos') {if ($script:testResults['puertos'] -eq 'OK') {$titleColor=[Drawing.Color]::LightGreen} elseif ($script:testResults['puertos'] -eq 'F') {$titleColor=[Drawing.Color]::Tomato}}
+            Text $g $script:titles[$name] 12 $titleColor (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
             if (!$script:photo) {
                 $x=$r.Right-34;if ($name -eq 'Puertos') {$x-=220}
                 Button $g '+' (Rect $x $y 24 24) 'plus' $name
@@ -400,7 +426,7 @@ $panel.Add_Paint({
                 foreach ($line in $portLines) {
                     $x=$r.X+10
                     foreach ($item in $line) {
-                        $port=$item.Port;$pr=Rect $x $y $item.Width $group.LineH;$checked=$script:checks.ContainsKey($port.Key)
+                        $port=$item.Port;$pr=Rect $x $y $item.Width $group.LineH;$checked=$script:checks.ContainsKey($port.Key);if ($null -ne $script:portVerification) {$checked=[bool]($script:portVerification.ContainsKey($port.Name) -and $script:portVerification[$port.Name].verified)}
                         $color=$script:muted;$check='☐';if ($checked) {$color=[Drawing.Color]::LightGreen;$check='☑'}
                         Fill $g $pr ([Drawing.Color]::FromArgb(20,48,42))
                         Text $g "$check $(Port-Icon $port.Kind) $($port.Name)" $s $color $pr
@@ -474,7 +500,7 @@ $panel.Add_MouseClick({
         'photo' {Set-Photo $true}
         {$_ -like 'test-*'} {Start-ManualTest ($hit.Kind.Substring(5))}
         'configure' {[void](Show-PortDialog)}
-        'port' {if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
+        'port' {if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
         'plus' {
             $name=$hit.Value;$current=[int]$script:active[$name];$script:boost[$name]=$current+2
             $panel.Invalidate();$panel.Update()
@@ -510,7 +536,13 @@ $timer.Add_Tick({
         if ($script:closeAfterReport) {$form.Close();return}
     }
     $changed=$false;$script:ticks++
-    if ($script:manualProcess -and $script:manualProcess.HasExited) {
+    if ($script:manualOutputTask) {
+        for ($read=0;$read -lt 32 -and $script:manualOutputTask -and $script:manualOutputTask.IsCompleted;$read++) {
+            try {$line=$script:manualOutputTask.GetAwaiter().GetResult();if ($null -eq $line) {$script:manualOutputTask=$null;break};Receive-PortResult $line;$script:manualOutputTask=$script:manualProcess.StandardOutput.ReadLineAsync()}
+            catch {$script:manualOutputTask=$null;Write-AuditLog 'puertos-IPC' 'Error leyendo resultados de pruebas.' $_ 'WARN'}
+        }
+    }
+    if ($script:manualProcess -and $script:manualProcess.HasExited -and !$script:manualOutputTask) {
         $code=$script:manualProcess.ExitCode;Write-AuditLog $script:manualMode ("Prueba cerrada; código="+$code) $null $(if ($code -in @(0,20,21)) {'INFO'} else {'ERROR'})
         if ($code -in @(20,21)) {$script:testResults[$script:manualMode]=$(if ($code -eq 20) {'OK'} else {'F'});Write-AuditLog $script:manualMode ('VALORACIÓN DEL TÉCNICO: '+$script:testResults[$script:manualMode]);$form.Activate();$changed=$true}
         if ($code -notin @(0,20,21)) {[void][Windows.Forms.MessageBox]::Show($form,'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.','Prueba de hardware')}

@@ -13,7 +13,7 @@ public static class ComponentInfo {
         new ComponentSpec("Tarjeta gráfica","gpu",3),new ComponentSpec("Teclado","keyboard",17),new ComponentSpec("Ratón","mouse",5),
         new ComponentSpec("Touchpad","touchpad",5),new ComponentSpec("Pantalla","screen",15),new ComponentSpec("Pantalla táctil / lápiz","touch",6),
         new ComponentSpec("Webcam","camera",16),new ComponentSpec("Micrófono","microphone",4),new ComponentSpec("Audio / altavoces","audio",17),
-        new ComponentSpec("Batería","battery",8),new ComponentSpec("Cargador","charger",8),new ComponentSpec("Wi-Fi","wifi",9),
+        new ComponentSpec("Batería y cargador","battery",8),new ComponentSpec("Wi-Fi","wifi",9),
         new ComponentSpec("Bluetooth","bluetooth",10),new ComponentSpec("Puertos / conectores","ports",7),new ComponentSpec("Placa base / BIOS","board",14),
         new ComponentSpec("Windows / licencia","windows",14),new ComponentSpec("Seguridad / gestión","security",12),new ComponentSpec("Carcasa / bisagras","chassis",13)};
     public static int IndexForTest(int test){for(int i=0;i<All.Length;i++)if(All[i].Test==test)return i;return -1;}
@@ -77,7 +77,7 @@ public static class ComponentInfo {
         if(key=="wifi") {text.AppendLine("ADAPTADORES WI-FI · MAC actual (puede estar aleatorizada); permanente sólo si el controlador la publica.");Query(text,"root\\StandardCimv2","SELECT Name,InterfaceDescription,InterfaceGuid,MacAddress,PermanentAddress FROM MSFT_NetAdapter WHERE NdisPhysicalMedium=9 OR NdisPhysicalMedium=1",cancel);}
         if(key=="ports") {text.AppendLine("ETHERNET / LAN · MAC por adaptador físico. La presencia del adaptador no confirma la forma RJ45 del conector; revisar conectores detectados y unidad.");Query(text,"root\\StandardCimv2","SELECT Name,InterfaceDescription,InterfaceGuid,MacAddress,PermanentAddress,PnPDeviceID FROM MSFT_NetAdapter WHERE HardwareInterface=True AND Virtual=False AND InterfaceType=6 AND NdisPhysicalMedium<>9 AND NdisPhysicalMedium<>1",cancel);}
         if(key=="screen") {Query(text,"root\\wmi","SELECT * FROM WmiMonitorID",cancel);Query(text,"root\\wmi","SELECT * FROM WmiMonitorBasicDisplayParams",cancel);}
-        if(key=="battery") {Query(text,"root\\wmi","SELECT * FROM BatteryStaticData",cancel);Query(text,"root\\wmi","SELECT * FROM BatteryFullChargedCapacity",cancel);}
+        if(key=="battery") {Query(text,"root\\wmi","SELECT * FROM BatteryStatus",cancel);Query(text,"root\\wmi","SELECT * FROM BatteryStaticData",cancel);Query(text,"root\\wmi","SELECT * FROM BatteryFullChargedCapacity",cancel);}
         if(key=="disk") {Query(text,"root\\Microsoft\\Windows\\Storage","SELECT * FROM MSFT_PhysicalDisk",cancel);Query(text,"root\\Microsoft\\Windows\\Storage","SELECT * FROM MSFT_StorageReliabilityCounter",cancel);}
         string driverClass=key=="keyboard"?"Keyboard":key=="mouse"||key=="touchpad"?"Mouse":key=="screen"?"Monitor":key=="gpu"?"Display":key=="audio"||key=="microphone"?"Media":key=="camera"?"Camera":key=="bluetooth"?"Bluetooth":key=="wifi"?"Net":null;
         if(driverClass!=null)Query(text,"root\\cimv2","SELECT DeviceID,DeviceName,Manufacturer,DriverVersion,DriverDate,InfName,IsSigned FROM Win32_PnPSignedDriver WHERE DeviceClass='"+driverClass+"'",cancel);
@@ -107,6 +107,7 @@ public static class FullAuditReport {
             writer.WriteLine("Lectura de hardware; no certifica funcionamiento. Las fuentes fallidas figuran como ERROR/N/D. Contiene datos de inventario y las licencias mostradas en la aplicación.");
             writer.WriteLine("=== PANTALLA PRINCIPAL ===");
             foreach(AuditContextSection section in context.Sections??new AuditContextSection[0]){if(section==null)continue;writer.WriteLine("["+section.Title+"] · "+section.Status);foreach(AuditContextRow row in section.Rows??new AuditContextRow[0])if(row!=null)writer.WriteLine(row.Label+": "+row.Value);}
+            writer.WriteLine("=== PUERTOS VERIFICADOS EN ESTA SESIÓN ===");foreach(AuditPort port in context.Ports??new AuditPort[0])writer.WriteLine(port.Label+" | "+(port.Verified?"CONEXIÓN COMPROBADA":"PENDIENTE")+" | "+port.Evidence);
             foreach(ComponentSpec component in ComponentInfo.All){writer.WriteLine("\r\n=== "+component.Name+" ===");writer.WriteLine(ComponentInfo.Read(component.Key,delegate{return false;}));}
             StringBuilder additional=new StringBuilder();
             ComponentInfo.Query(additional,"root\\cimv2","SELECT * FROM Win32_PnPEntity",delegate{return false;});

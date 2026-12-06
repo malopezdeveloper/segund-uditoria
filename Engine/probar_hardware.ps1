@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -59,8 +59,8 @@ if(!$invalid){throw 'No se rechazó versión de contexto incompatible'}
 Write-Output 'Contexto avanzado: JSON limitado, versión, Unicode, SN y correspondencia con 18 áreas correctos.'
 
 $keys=@([ComponentInfo]::All | ForEach-Object {$_.Key})
-if($keys.Count -ne 21 -or @($keys | Select-Object -Unique).Count -ne 21) {throw 'Componentes duplicados o ausentes'}
-foreach($key in @('keyboard','screen','camera','audio','microphone','mouse','touchpad','battery','charger')) {if($keys -notcontains $key){throw "Falta componente $key"}}
+if($keys.Count -ne 20 -or @($keys | Select-Object -Unique).Count -ne 20) {throw 'Componentes duplicados o ausentes'}
+foreach($key in @('keyboard','screen','camera','audio','microphone','mouse','touchpad','battery')) {if($keys -notcontains $key){throw "Falta componente $key"}}
 if([ComponentInfo]::ContextKeys('keyboard').Length -ne 0) {throw 'No atribuir datos/SN del PC al teclado'}
 $date=[DateTime]::new(2026,12,5,21,30,40,123)
 if([FullAuditReport]::FileName('SN/123',$date) -ne 'SN_123_2026-12-05_21-30-40_123.log') {throw 'Nombre de informe incorrecto'}
@@ -84,3 +84,25 @@ $narrow=[AuditLayoutRules]::FlowHeight(240,[int[]]@(180,180,180,180),[int[]]@(50
 if($wide -ne 58 -or $narrow -ne 232 -or $narrow -le $wide) {throw 'El flujo de botones no reserva filas completas'}
 foreach($heading in @(26,40,70)) {if([AuditLayoutRules]::CardHeight($heading,0,12) -lt $heading+64+24) {throw 'Recuadro sin espacio mínimo de lectura'}}
 Write-Output 'Distribución: reserva mínima de lectura y botones completos en varias filas correctos.'
+
+# Connector state machine: no device queries, no implicit conversion of default inventory checks.
+$context=[AuditContext]::new();$context.Version=1
+$context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A';Verified=$false},[AuditPort]@{Label='USB-A 2';Kind='USB-A';Verified=$false},[AuditPort]@{Label='RJ45 1';Kind='RJ45';Verified=$false})
+$state=[PortAuditState]::FromContext($context)
+$live=[Collections.Generic.List[PortConnection]]::new()
+$usb=[PortConnection]::new('USB:physical1','USB','Pendrive','Dispositivo iniciado',$false)
+$lan=[PortConnection]::new('LAN:pci1','LAN','Ethernet','Enlace activo',$true)
+$live.Add($usb);$live.Add($lan);$state.Observe($live)
+if($state.VerifiedCount -ne 1 -or $state.Complete){throw 'USB ambiguo asignado automáticamente o LAN único no detectado'}
+if(!$state.Assign('USB-A 1',$usb,$true)){throw 'No se pudo asociar primera inserción'}
+if($state.Assign('USB-A 2',$usb,$true)){throw 'Misma conexión utilizada para verificar dos tomas simultáneamente'}
+if($state.Assign('USB-A 2',$lan,$true)){throw 'Se asignó Ethernet a USB'}
+$live.Clear();$state.Observe($live)
+if($state.VerifiedCount -ne 2){throw 'Se pierde verificación al desconectar'}
+$moved=[PortConnection]::new('USB:physical2','USB','Mismo pendrive en otra toma','Dispositivo iniciado',$false)
+if(!$state.Assign('USB-A 2',$moved,$true) -or !$state.Complete){throw 'Mover periférico no completa puertos'}
+$state.Reset('USB-A 2');if($state.Complete){throw 'Retirar valoración no invalida completitud'}
+$empty=[AuditContext]::new();$empty.Ports=[AuditPort[]]@()
+if(([PortAuditState]::FromContext($empty)).Complete){throw 'Inventario vacío convertido en aprobado'}
+if([ComponentSummary]::RemainingLife(12) -ne '88 %' -or [ComponentSummary]::RemainingLife(106) -ne '0 %' -or [ComponentSummary]::RemainingLife(-1) -ne 'Sin comprobar'){throw 'Porcentaje de desgaste inválido'}
+Write-Output 'Puertos: identidad, ambigüedad, correlación única, inserciones, conservación, retirada y estado vacío correctos. Salud calculada a partir de desgaste publicado.'
