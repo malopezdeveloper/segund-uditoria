@@ -90,7 +90,7 @@ $script:customLabel='CMAR';$script:customLabelKey='ABC'
 $row=Row 'CLAVE REGISTRO' 'ABC' 'normal' $true
 Check ((Display-Text $row) -eq 'CLAVE CMAR: ABC' -and $row.Label -eq 'CLAVE REGISTRO') 'Anotación manual sin modificar datos originales'
 # La geometría se prueba con métricas de fuente simuladas (sin GDI/WinForms).
-$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Lines','Measure-Text','Port-Lines','Port-Icon','Rect','Layout'},$false)
+$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Lines','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
 foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
 function Font($size,$bold=$true) {
  $object=[pscustomobject]@{Size=$size}

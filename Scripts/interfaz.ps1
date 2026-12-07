@@ -78,7 +78,7 @@ function Get-AdvancedContext {
     $ports+=@{label='Checks';value='Estado manual de la pantalla principal; no equivale a prueba automática.';tone='info'}
     $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
     $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
-    $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''})}}
+    $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''});display=$(if ($v) {$v.display} else {$null});socket=$(if ($v) {$v.socket} else {$null});location=$(if ($v) {$v.location} else {$null})}}
     return @{version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
 }
 function Receive-PortResult([string]$line) {
@@ -175,6 +175,10 @@ function Draw-Device($g,$kind,$r) {
         }
     } finally {$pen.Dispose()}
 }
+function Port-Display($port) {
+    if ($script:portVerification -and $script:portVerification.ContainsKey($port.Name) -and $script:portVerification[$port.Name].display) {return [string]$script:portVerification[$port.Name].display}
+    return [string]$port.Kind
+}
 function Port-Icon($kind) {
     switch -Regex ($kind) {'USB' {return '▱'} 'HDMI|DP|DisplayPort|VGA|DVI' {return '▰'} 'Audio|Auriculares|Micrófono|línea|S/PDIF' {return '♪'} 'RJ|Ethernet' {return '▤'} 'SD|Card' {return '▥'}; default {return '◇'}}
 }
@@ -217,7 +221,7 @@ function Measure-Text($g,$value,$size) {
 function Port-Lines($g,$size,$width) {
     $lines=New-Object 'System.Collections.Generic.List[object]';$line=New-Object 'System.Collections.Generic.List[object]';$used=0
     foreach ($port in (Ports)) {
-        $text="$(Port-Icon $port.Kind) $($port.Name)";$w=(Measure-Text $g $text $size)+$size+22
+        $text="$(Port-Icon $port.Kind) $(Port-Display $port)";$w=(Measure-Text $g $text $size)+$size+22
         if ($line.Count -and $used+$w+10 -gt $width) {$lines.Add($line.ToArray());$line=New-Object 'System.Collections.Generic.List[object]';$used=0}
         $line.Add(@{Port=$port;Width=$w});$used+=$w+10
     }
@@ -429,7 +433,7 @@ $panel.Add_Paint({
                         $port=$item.Port;$pr=Rect $x $y $item.Width $group.LineH;$checked=$script:checks.ContainsKey($port.Key);if ($null -ne $script:portVerification) {$checked=[bool]($script:portVerification.ContainsKey($port.Name) -and $script:portVerification[$port.Name].verified)}
                         $color=$script:muted;$check='☐';if ($checked) {$color=[Drawing.Color]::LightGreen;$check='☑'}
                         Fill $g $pr ([Drawing.Color]::FromArgb(20,48,42))
-                        Text $g "$check $(Port-Icon $port.Kind) $($port.Name)" $s $color $pr
+                        Text $g "$check $(Port-Icon $port.Kind) $(Port-Display $port)" $s $color $pr
                         if (!$script:photo) {Hit 'port' $port.Key $pr};$x+=$item.Width+10
                     };$y+=$group.LineH
                 };continue

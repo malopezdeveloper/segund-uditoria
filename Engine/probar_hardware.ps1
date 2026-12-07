@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -121,3 +121,27 @@ for($mode=0;$mode -lt 3;$mode++) {
 }
 if([ClassicKeyboard]::Token(28,$true) -eq [ClassicKeyboard]::Token(28,$false)){throw 'Intro numérico y principal se confunden'}
 Write-Output 'Teclado: tres distribuciones físicas sin solapamientos, identidades únicas y bloque numérico separado.'
+
+# Single-list automatic credits: one external socket, one retained result; internal functions and hub children do not multiply counts.
+$context=[AuditContext]::new();$context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A'},[AuditPort]@{Label='USB-A 2';Kind='USB-A'},[AuditPort]@{Label='USB-A 3';Kind='USB-A'},[AuditPort]@{Label='USB-C 1';Kind='USB-C'})
+$state=[PortAuditState]::FromContext($context);$live=[Collections.Generic.List[PortConnection]]::new()
+foreach($key in @('physical-a','physical-b','physical-c')) {$c=[PortConnection]::new($key,'USB','Periférico','Comunicación externa',$true);$c.LocationKey='loc-'+$key;$live.Add($c)}
+$state.Observe($live);if($state.VerifiedCount -ne 3){throw 'Las conexiones externas ya ocupadas no se verifican automáticamente'}
+$state.Observe($live);if($state.VerifiedCount -ne 3){throw 'Sondeos repetidos consumen tomas pendientes'}
+$restored=[AuditContext]::new();$restored.Ports=$state.Ports.ToArray();$state=[PortAuditState]::FromContext($restored);$state.Observe($live)
+if($state.VerifiedCount -ne 3){throw 'Reabrir la prueba duplica tomas ya verificadas'}
+$renamed=[PortConnection]::new('canonical-new','USB','Periférico','Metadatos disponibles',$true);$renamed.LocationKey='loc-physical-a';$changed=[Collections.Generic.List[PortConnection]]::new();$changed.Add($renamed);$state.Observe($changed)
+if($state.VerifiedCount -ne 3){throw 'Cambio de metadatos de la misma ubicación duplica puerto'}
+$state.Observe([Collections.Generic.List[PortConnection]]::new());$new=[PortConnection]::new('physical-d','USB','Periférico movido','Comunicación externa',$true);$new.SocketKind='USB-C';$changed.Clear();$changed.Add($new);$state.Observe($changed)
+if(!$state.Complete){throw 'Nueva inserción distinta no completa el puerto restante'}
+$usbNodes=[Collections.Generic.List[UsbSocketNode]]::new()
+$usbNodes.Add([UsbSocketNode]@{Instance=1;Parent=0;Id='USB\ROOT_HUB30';Started=$true;Location='root'})
+$usbNodes.Add([UsbSocketNode]@{Instance=2;Parent=1;Id='USB\HUB';Started=$true;Removable=$true;Name='Hub externo';Location='USBROOT(0)#USB(3)';Connector=[UsbConnector]@{Known=$true;External=$true;Key='socket-3'}})
+$usbNodes.Add([UsbSocketNode]@{Instance=3;Parent=2;Id='USB\MOUSE';Started=$true;Removable=$true;Name='Ratón';Location='USBROOT(0)#USB(3)#USB(1)'})
+$usbNodes.Add([UsbSocketNode]@{Instance=4;Parent=2;Id='USB\KEYBOARD';Started=$true;Removable=$true;Name='Teclado';Location='USBROOT(0)#USB(3)#USB(2)'})
+$usbNodes.Add([UsbSocketNode]@{Instance=5;Parent=1;Id='USB\BT';Started=$true;Removable=$true;Name='Generic Bluetooth Radio';Location='USBROOT(0)#USB(8)';Connector=[UsbConnector]@{Known=$true;External=$false;Key='internal'}})
+$grouped=[UsbSocketRules]::Group($usbNodes)
+if($grouped.Count -ne 1){throw 'Hub externo o Bluetooth interno contabilizados como varias tomas del equipo'}
+if([UsbSocketRules]::Canonical([string[]]@('hub-b|2','hub-a|1')) -ne [UsbSocketRules]::Canonical([string[]]@('hub-a|1','hub-b|2'))){throw 'Puertos compañeros USB 2/3 no comparten identidad canónica'}
+Write-Output 'Lista única: créditos iniciales, inserciones, reapertura, ubicaciones estables, hubs, internos y compañeros USB comprobados.'
+if([UsbConnectorNative]::ConnectorIoctl -ne 0x220458){throw 'El lector de propiedades USB utiliza un IOCTL distinto de la consulta de metadatos'}

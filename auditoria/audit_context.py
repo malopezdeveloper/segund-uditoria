@@ -32,4 +32,5 @@ def window_context(window):
         'captured':datetime.now().isoformat(timespec='seconds'),'sections':sections,
         'port_verdict':window.ports.audit_result,
         'ports':[{'label':p.label,'kind':p.kind,'verified':bool((window.ports.verification or {}).get(p.label,{}).get('verified',False)),
-                  'evidence':(window.ports.verification or {}).get(p.label,{}).get('evidence','')} for p in window.ports.ports]}
+                  'evidence':(window.ports.verification or {}).get(p.label,{}).get('evidence',''),
+                  **{field:(window.ports.verification or {}).get(p.label,{}).get(field) for field in ('display','socket','location')}} for p in window.ports.ports]}

@@ -431,7 +431,7 @@ class AuditWindow(QWidget):
         lines = []
         line, used = [], 0.0
         for port in self.ports.ports:
-            item_width = 2 * max(5, size * .20) + checkbox + inner_gap + icon + inner_gap + metrics.horizontalAdvance(port.label)
+            item_width = 2 * max(5, size * .20) + checkbox + inner_gap + icon + inner_gap + metrics.horizontalAdvance(self.ports.display(port))
             extra = spacing if line else 0
             if line and used + extra + item_width > width:
                 lines.append(line)
@@ -569,7 +569,7 @@ class AuditWindow(QWidget):
         bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['ram']), self.visible(['discos'])]
         port_width = max(1, area.width() - 2 * pad)
         port_lines, _ = self.port_lines(size + adjustments.get("puertos",0), port_width)
-        port_rows = [Row('', '  '.join(port.label for port, _ in line)) for line in port_lines]
+        port_rows = [Row('', '  '.join(self.ports.display(port) for port, _ in line)) for line in port_lines]
         if not port_rows:
             port_rows = [Row('', self.empty_ports_text())]
         bottom.append([Section('puertos', self.ports.title, port_rows)])
@@ -986,7 +986,7 @@ class AuditWindow(QWidget):
                 p.setPen(color)
                 text_x = icon_x + port_icon_size + inner_gap
                 p.drawText(QRectF(text_x, y, item_width - (text_x-current_x)-chip_pad, line_h),
-                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, port.label)
+                           Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.ports.display(port))
                 current_x += item_width + spacing
             y += line_h
 

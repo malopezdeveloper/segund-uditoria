@@ -133,6 +133,9 @@ class PortChecklist:
         else:
             self.confirmed.add(port)
 
+    def display(self, port: Port) -> str:
+        return (self.verification or {}).get(port.label,{}).get('display') or port.kind
+
     def checked(self, port: Port) -> bool:
         if self.verification is not None:return bool(self.verification.get(port.label,{}).get("verified",False))
         return port in self.confirmed

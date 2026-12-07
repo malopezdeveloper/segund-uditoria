@@ -401,7 +401,8 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             if(section.Status=="loading")box.AppendText("Lectura pendiente al abrir el panel.\r\n");
             foreach(AuditContextRow row in section.Rows??new AuditContextRow[0]) {
                 if(row==null)continue;box.SelectionColor=row.Tone=="warning"?Color.Orange:row.Tone=="good"?Color.LightGreen:Color.WhiteSmoke;
-                box.AppendText((String.IsNullOrEmpty(row.Label)?"":row.Label+": ")+(row.Value??"N/D")+"\r\n");
+                string display=row.Label;if(section.Key=="puertos"){AuditPort port=portState.Ports.Find(delegate(AuditPort p){return p.Label==row.Label;});if(port!=null)display=port.Verified?(port.Display??port.Kind):port.Kind;}
+                box.AppendText((String.IsNullOrEmpty(display)?"":display+": ")+(row.Value??"N/D")+"\r\n");
             }
             box.AppendText("\r\n");
         }
@@ -528,7 +529,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         }
     }
     private void ColourSummary(){int start=0;foreach(string line in dataBox.Text.Split('\n')){if(line.Contains("✓")||line.Contains("ALERTA")){dataBox.Select(start,line.Length);dataBox.SelectionColor=line.Contains("ALERTA")?Color.Orange:Color.LightGreen;}start+=line.Length+1;}dataBox.Select(0,0);}
-    private void ColourVerifiedPorts(){if(active!="Puertos / conectores")return;foreach(AuditPort port in portState.Ports){int start=dataBox.Text.IndexOf((port.Verified?"✓ ":"○ ")+port.Label+" |",StringComparison.Ordinal);if(start<0)continue;int end=dataBox.Text.IndexOf('\n',start);dataBox.Select(start,(end<0?dataBox.Text.Length:end)-start);dataBox.SelectionColor=port.Verified?Color.LightGreen:Color.WhiteSmoke;}dataBox.Select(0,0);}
+    private void ColourVerifiedPorts(){if(active!="Puertos / conectores")return;foreach(AuditPort port in portState.Ports){int start=dataBox.Text.IndexOf((port.Verified?"✓ ":"○ ")+(port.Verified?(port.Display??port.Kind):port.Kind)+" |",StringComparison.Ordinal);if(start<0)continue;int end=dataBox.Text.IndexOf('\n',start);dataBox.Select(start,(end<0?dataBox.Text.Length:end)-start);dataBox.SelectionColor=port.Verified?Color.LightGreen:Color.WhiteSmoke;}dataBox.Select(0,0);}
     private void PortsChanged(){
         Ui(delegate{if(portState.Verdict!=null)results["Puertos / conectores"]=portState.Verdict;else if(portState.Complete)results["Puertos / conectores"]="✓ Conexiones comprobadas";else if(results.ContainsKey("Puertos / conectores")&&results["Puertos / conectores"]=="✓ Conexiones comprobadas")results.Remove("Puertos / conectores");componentData.Remove("ports");UpdateProgress();if(active=="Puertos / conectores")ShowComponentData(ComponentInfo.All[ComponentInfo.SectionIndex("ports")]);});
     }

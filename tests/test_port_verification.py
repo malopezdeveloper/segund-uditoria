@@ -67,3 +67,27 @@ class VerificationProtocolTests(unittest.TestCase):
             w.apply_port_verification(packet);w.apply_port_verdict('OK')
             self.assertIsNone(w.ports.audit_result)
         finally:w.close()
+
+    def test_socket_metadata_survives_helper_and_snapshot_without_numbering_the_display(self):
+        from auditoria.demo import sections
+        from auditoria.ui import AuditWindow
+        from auditoria.audit_context import window_context
+        from PySide6.QtWidgets import QApplication
+        app=QApplication.instance() or QApplication([])
+        w=AuditWindow(sections(False))
+        try:
+            w.ports.configure({'USB-A':1})
+            port=record(verified=True);port.update(display='USB',socket='USB:socket-a',location='USB:location-a')
+            packet=decode_port_packet(encoded([port]),{'USB-A 1':'USB-A'})
+            w.apply_port_verification(packet)
+            self.assertEqual(w.ports.display(w.ports.ports[0]),'USB')
+            context=window_context(w)
+            self.assertEqual(context['ports'][0]['socket'],'USB:socket-a')
+            self.assertEqual(context['ports'][0]['location'],'USB:location-a')
+            self.assertEqual(context['ports'][0]['label'],'USB-A 1') # Internal protocol identity remains stable.
+        finally:w.close()
+
+    def test_same_socket_cannot_be_reported_as_two_verified_ports(self):
+        a=record(verified=True);b=record('USB-A 2',verified=True)
+        a['socket']=b['socket']='USB:same-take'
+        with self.assertRaises(ValueError):decode_port_packet(encoded([a,b]),{'USB-A 1':'USB-A','USB-A 2':'USB-A'})
