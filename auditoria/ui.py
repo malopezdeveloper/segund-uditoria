@@ -853,12 +853,12 @@ class AuditWindow(QWidget):
         inventory_width=128 if self.width()>=800 else 112
         photo_width=115 if self.width()>=800 else 100
         inventory=QRectF((self.width()-inventory_width)/2,rect.y(),inventory_width,22)
-        left_width=min(340,inventory.left()-rect.left()-gap)
+        left_width=min(660,inventory.left()-rect.left()-gap)
         right_width=min(200,rect.right()-inventory.right()-photo_width-3*gap)
-        widths=[(left_width-3*gap)/4]*4+[(right_width-gap)/2]*2
+        widths=[(left_width-5*gap)/6]*6+[(right_width-gap)/2]*2
         x=rect.x()
-        for i,(mode,label) in enumerate(MODES[:6]):
-            if i==4:x=rect.right()-photo_width-2*gap-right_width
+        for i,(mode,label) in enumerate(MODES[:8]):
+            if i==6:x=rect.right()-photo_width-2*gap-right_width
             button=QRectF(x,rect.y(),widths[i],22)
             self.test_rects.append((mode,button))
             label=self.test_result_label(mode,label)
@@ -866,7 +866,10 @@ class AuditWindow(QWidget):
             red=mode=='pantalla' and self.photo_blink
             p.setPen(QPen(QColor('#ff4c61') if red else BORDER,1))
             p.setBrush(QColor('#9a243d') if red else QColor('#234052') if active else QColor('#1b344a'))
-            p.drawRoundedRect(button,4,4);p.setFont(font(10));p.setPen(self.test_result_color(mode))
+            p.drawRoundedRect(button,4,4)
+            text_size=10
+            while text_size>8 and QFontMetricsF(font(text_size)).horizontalAdvance(label)>button.width()-6:text_size-=1
+            p.setFont(font(text_size));p.setPen(self.test_result_color(mode))
             if mode=='pantalla':
                 draw_icon(p,'screen',QRectF(button.x()+4,button.y()+4,14,14),INK)
                 p.drawText(button.adjusted(16,0,0,0),Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,'Pantalla'))
@@ -884,9 +887,7 @@ class AuditWindow(QWidget):
             p.drawLine(QPointF(icon.x()+6,icon.y()+dy),QPointF(icon.right()-2,icon.y()+dy))
         p.setFont(font(10));p.drawText(inventory.adjusted(24,0,0,0),Qt.AlignmentFlag.AlignCenter,'Dispositivos')
         for mode,label,button in (
-                ('microfono','● Micrófono',QRectF(rect.x(),self.last_sn_rects[-1].center().y()-24,160,22)),
-                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22)),
-                ('touchpad','Touchpad',QRectF(rect.x()+165,self.last_sn_rects[-1].center().y()-24,125,22))):
+                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22)),):
             self.test_rects.append((mode,button))
             p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode==mode else QColor('#1b344a'))
             p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(self.test_result_color(mode))

@@ -9,7 +9,8 @@ from .audit_context import encode_context
 from .port_verification import decode_port_packet,MAX_PACKET
 
 MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
-       ('webcam','◉ Webcam'),('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('microfono','Micrófono'),('avanzada','Auditoría avanzada'),('touchpad','Touchpad'))
+       ('webcam','◉ Webcam'),('microfono','● Micrófono'),('touchpad','Touchpad'),
+       ('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('avanzada','Auditoría avanzada'))
 
 
 def helper_path():

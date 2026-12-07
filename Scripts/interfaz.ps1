@@ -456,14 +456,14 @@ $panel.Add_Paint({
         $g.DrawArc($pen,($power.X+11),($power.Y+11),26,26,-50,280)
         $g.DrawLine($pen,($power.X+24),($power.Y+7),($power.X+24),($power.Y+24));$pen.Dispose()
         Hit 'power' '' $power
-        $modes=@('pantalla','audio','teclado','webcam','wifi','bluetooth')
-        $labels=@('▣ Pantalla','♫ Audio','⌨ Teclado','◉ Webcam','Wi-Fi','Bluetooth')
+        $modes=@('pantalla','audio','teclado','webcam','microfono','touchpad','wifi','bluetooth')
+        $labels=@('▣ Pantalla','♫ Audio','⌨ Teclado','◉ Webcam','● Micrófono','Touchpad','Wi-Fi','Bluetooth')
         $inventory=Rect (($w-128)/2) ($h-29) 128 23
-        $leftW=[Math]::Min(340,$inventory.X-21);$rightW=[Math]::Min(200,$w-16-$inventory.Right-129-15)
+        $leftW=[Math]::Min(660,$inventory.X-21);$rightW=[Math]::Min(200,$w-16-$inventory.Right-129-15)
         $x=16
-        for ($i=0;$i -lt 6;$i++) {
-            $bw=($leftW-15)/4
-            if ($i -ge 4) {$bw=($rightW-5)/2;if ($i -eq 4) {$x=$w-16-129-10-$rightW}}
+        for ($i=0;$i -lt 8;$i++) {
+            $bw=($leftW-25)/6
+            if ( $i -ge 6) {$bw=($rightW-5)/2;if ($i -eq 6) {$x=$w-16-129-10-$rightW}}
             $testRect=Rect $x ($h-29) $bw 23
             Button $g $labels[$i] $testRect ('test-'+$modes[$i])
             if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
@@ -473,8 +473,6 @@ $panel.Add_Paint({
         $pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,1)
         $g.DrawRectangle($pen,($inventory.X+5),($inventory.Y+5),12,13)
         foreach ($dy in @(8,11,14)) {$g.DrawLine($pen,($inventory.X+7),($inventory.Y+$dy),($inventory.X+15),($inventory.Y+$dy))};$pen.Dispose()
-        Button $g '● Micrófono' (Rect 16 ($bottom+$snH/2-24) 160 23) 'test-microfono'
-        Button $g 'Touchpad' (Rect 181 ($bottom+$snH/2-24) 125 23) 'test-touchpad'
         Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
         $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
