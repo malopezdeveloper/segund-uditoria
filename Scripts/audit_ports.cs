@@ -97,7 +97,7 @@ public sealed class PortsTestForm:AuditTestForm {
     private readonly ListView connections=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
     private readonly Label info=new Label{Dock=DockStyle.Top,Height=88,Padding=new Padding(8)};
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();private volatile bool reading,closing;private List<PortConnection> latest=new List<PortConnection>();private string signature="";
-    public PortsTestForm(PortAuditState model):base("Probar puertos · inserta dispositivos y comprueba cada conector"){
+    public PortsTestForm(PortAuditState model,Action<bool> evaluated=null):base("Probar puertos · inserta dispositivos y comprueba cada conector"){
         state=model;Size=new Size(1100,800);MinimumSize=new Size(650,520);
         TableLayoutPanel body=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(8)};body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));body.RowStyles.Add(new RowStyle(SizeType.Percent,55));body.RowStyles.Add(new RowStyle(SizeType.Absolute,30));body.RowStyles.Add(new RowStyle(SizeType.Percent,45));body.RowStyles.Add(new RowStyle(SizeType.Absolute,108));
         ports.Columns.Add("Puerto inventariado",170);ports.Columns.Add("Estado",150);ports.Columns.Add("Evidencia",500);
@@ -107,7 +107,7 @@ public sealed class PortsTestForm:AuditTestForm {
         Controls.Add(body);Controls.Add(info);ports.BackColor=connections.BackColor=Color.FromArgb(16,26,40);ports.ForeColor=connections.ForeColor=Color.WhiteSmoke;
         state.Changed+=StateChanged;timer.Interval=1800;timer.Tick+=delegate{Poll();};Shown+=delegate{Render();state.Publish();Poll();timer.Start();};
         FormClosed+=delegate{closing=true;timer.Stop();timer.Dispose();state.Changed-=StateChanged;};
-        ManualTestVerdict.Attach(this,"puertos",delegate(bool passed){state.Verdict=passed?"OK (manual)":"INCIDENCIA";AuditTestLog.Write("puertos","Valoración global manual="+state.Verdict+"; cobertura="+state.VerifiedCount+"/"+state.Ports.Count);state.Publish();});
+        ManualTestVerdict.Attach(this,"puertos",delegate(bool passed){state.Verdict=passed?"OK (manual)":"INCIDENCIA";AuditTestLog.Write("puertos","Valoración global manual="+state.Verdict+"; cobertura="+state.VerifiedCount+"/"+state.Ports.Count);state.Publish();if(evaluated!=null)evaluated(passed);else ManualTestVerdict.Code=passed?20:21;});
     }
     private void StateChanged(){if(!closing)Render();}
     private void Render(){string selected=ports.SelectedItems.Count>0?Convert.ToString(ports.SelectedItems[0].Tag):null;ports.BeginUpdate();ports.Items.Clear();foreach(AuditPort p in state.Ports){ListViewItem item=new ListViewItem(p.Label){Tag=p.Label,ForeColor=p.Verified?Color.LightGreen:Color.WhiteSmoke};item.SubItems.Add(p.Verified?"✓ Comprobado":"Esperando prueba");item.SubItems.Add(p.Evidence??"Inserta un dispositivo/cable");ports.Items.Add(item);item.Selected=p.Label==selected;}ports.EndUpdate();info.Text=state.VerifiedCount+" / "+state.Ports.Count+" puertos comprobados"+(state.Complete?" · ✓ TODOS CON CONEXIÓN COMPROBADA":"")+"\r\nVerde = conexión/prueba registrada. Se conserva al desconectar. USB requiere identificar su toma física; los dispositivos internos también aparecen.\r\nHDMI/VGA/DP: confirma imagen. LAN: prueba comunicación. Jack/lector/otros: realiza la prueba física y confírmala manualmente.";}

@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -59,7 +59,7 @@ if(!$invalid){throw 'No se rechazó versión de contexto incompatible'}
 Write-Output 'Contexto avanzado: JSON limitado, versión, Unicode, SN y correspondencia con 18 áreas correctos.'
 
 $keys=@([ComponentInfo]::All | ForEach-Object {$_.Key})
-if($keys.Count -ne 20 -or @($keys | Select-Object -Unique).Count -ne 20) {throw 'Componentes duplicados o ausentes'}
+if($keys.Count -ne 21 -or @($keys | Select-Object -Unique).Count -ne 21) {throw 'Componentes duplicados o ausentes'}
 foreach($key in @('keyboard','screen','camera','audio','microphone','mouse','touchpad','battery')) {if($keys -notcontains $key){throw "Falta componente $key"}}
 if([ComponentInfo]::ContextKeys('keyboard').Length -ne 0) {throw 'No atribuir datos/SN del PC al teclado'}
 $date=[DateTime]::new(2026,12,5,21,30,40,123)
@@ -106,3 +106,18 @@ $empty=[AuditContext]::new();$empty.Ports=[AuditPort[]]@()
 if(([PortAuditState]::FromContext($empty)).Complete){throw 'Inventario vacío convertido en aprobado'}
 if([ComponentSummary]::RemainingLife(12) -ne '88 %' -or [ComponentSummary]::RemainingLife(106) -ne '0 %' -or [ComponentSummary]::RemainingLife(-1) -ne 'Sin comprobar'){throw 'Porcentaje de desgaste inválido'}
 Write-Output 'Puertos: identidad, ambigüedad, correlación única, inserciones, conservación, retirada y estado vacío correctos. Salud calculada a partir de desgaste publicado.'
+
+# Three spatial keyboard layouts: no duplicate physical identity or overlapping key caps.
+for($mode=0;$mode -lt 3;$mode++) {
+ $caps=[ClassicKeyboard]::Build($mode)
+ $ids=@($caps | ForEach-Object {$_.Id})
+ if(@($ids | Select-Object -Unique).Count -ne $ids.Count){throw "Identidad física de teclado duplicada: $mode"}
+ for($i=0;$i -lt $caps.Count;$i++){for($j=$i+1;$j -lt $caps.Count;$j++){
+  $a=$caps[$i];$b=$caps[$j]
+  if($a.X -lt $b.X+$b.W-0.001 -and $a.X+$a.W -gt $b.X+0.001 -and $a.Y -lt $b.Y+$b.H-0.001 -and $a.Y+$a.H -gt $b.Y+0.001){throw "Teclas solapadas modo=$mode : $($a.Name) / $($b.Name)"}
+ }}
+ $numeric=@($caps | Where-Object {$_.Scan -eq 28 -and $_.Extended})
+ if(($mode -eq 0 -and $numeric.Count) -or ($mode -ne 0 -and $numeric.Count -ne 1)){throw 'Distribución numérica incorrecta'}
+}
+if([ClassicKeyboard]::Token(28,$true) -eq [ClassicKeyboard]::Token(28,$false)){throw 'Intro numérico y principal se confunden'}
+Write-Output 'Teclado: tres distribuciones físicas sin solapamientos, identidades únicas y bloque numérico separado.'

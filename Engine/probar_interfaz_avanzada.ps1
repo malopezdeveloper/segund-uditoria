@@ -4,7 +4,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT' -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {throw 'Ejecuta con Windows PowerShell -STA en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-$files=@('hardware_tests.cs','advanced_tests.cs','audit_context.cs','component_info.cs','audit_ports.cs','component_summary.cs','display_native.cs') | ForEach-Object {Join-Path $root ('Scripts/'+$_)}
+$files=@('hardware_tests.cs','keyboard_layout.cs','advanced_tests.cs','audit_context.cs','component_info.cs','audit_ports.cs','component_summary.cs','display_native.cs') | ForEach-Object {Join-Path $root ('Scripts/'+$_)}
 Add-Type -Path $files -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 [AdvancedAuditForm]::LayoutTestMode=$true
 $json=@{version=1;serial='PRUEBA-UI';device='Sobremesa';captured='DATOS SIMULADOS';sections=@(@{key='puertos';title='PUERTOS';status='ready';rows=@(@{label='USB-A 1';value='Marcado';tone='normal'})})} | ConvertTo-Json -Depth 8 -Compress
@@ -21,10 +21,16 @@ try {
     $issues=$form.ValidateReadableSegments()
     if($issues.Count) {throw (($size -join 'x')+' | '+[ComponentInfo]::All[$index].Name+' | '+($issues -join '; '))}
    }
+   for($index=0;$index -lt [ComponentInfo]::All.Length;$index++) {
+    $form.SelectForLayoutValidation($index);[Windows.Forms.Application]::DoEvents()
+    $form.RateForValidation(($index % 2) -eq 0);[Windows.Forms.Application]::DoEvents()
+    $expected=if($index+1 -lt [ComponentInfo]::All.Length){[ComponentInfo]::All[$index+1].Key}else{'overview'}
+    if($form.SelectedComponentForValidation() -ne $expected){throw 'El recorrido no avanza exactamente un componente por valoración'}
+   }
    $form.SelectForLayoutValidation([ComponentInfo]::SectionIndex('ports'));[Windows.Forms.Application]::DoEvents()
    $bitmap=New-Object Drawing.Bitmap($form.Width,$form.Height)
    try {$form.DrawToBitmap($bitmap,(New-Object Drawing.Rectangle(0,0,$bitmap.Width,$bitmap.Height)));$bitmap.Save((Join-Path $OutputDirectory (($size -join 'x')+'.png')),[Drawing.Imaging.ImageFormat]::Png)} finally {$bitmap.Dispose()}
-   Write-Output ('OK: '+($size -join 'x')+' · 20 fichas, botones y valoración sin recortes')
+   Write-Output ('OK: '+($size -join 'x')+' · 21 fichas, botones y valoración sin recortes')
   } finally {$form.Close();$form.Dispose()}
  }
 } finally {[AdvancedAuditForm]::LayoutTestMode=$false}

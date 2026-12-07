@@ -152,35 +152,6 @@ public class AudioTestForm:AuditTestForm {
         finally{running=false;}});thread.IsBackground=true;thread.Start();
     }
 }
-public class KeyboardTestForm:AuditTestForm {
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
-    [DllImport("user32.dll")] private static extern uint MapVirtualKey(uint code,uint type);
-    private readonly Dictionary<int,Label> caps=new Dictionary<int,Label>();
-    private readonly HashSet<int> tested=new HashSet<int>();
-    private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
-    public KeyboardTestForm():base("Prueba de teclado · Cerrar con el botón X") {
-        Size=new Size(1060,620);MinimumSize=new Size(700,480);
-        TableLayoutPanel keyboard=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=7};
-        int[][] rows={new int[]{27,112,113,114,115,116,117,118,119,120,121,122,123,44,145,19},
-            new int[]{220,49,50,51,52,53,54,55,56,57,48,219,221,8},new int[]{9,81,87,69,82,84,89,85,73,79,80,186,187,13},
-            new int[]{20,65,83,68,70,71,72,74,75,76,192,222,191},new int[]{160,226,90,88,67,86,66,78,77,188,190,189,161,38},
-            new int[]{162,91,164,32,165,92,93,163,37,40,39},new int[]{45,46,36,35,33,34,144,111,106,109,103,104,105,107,100,101,102,97,98,99,96,110}};
-        for(int i=0;i<7;i++)keyboard.RowStyles.Add(new RowStyle(SizeType.Percent,100f/7));
-        foreach(int[] row in rows){FlowLayoutPanel line=new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,Margin=new Padding(1),AutoScroll=true};
-            foreach(int key in row){Label cap=new Label{Text=KeyName(key),Width=key==32?210:48,Height=43,Margin=new Padding(2),TextAlign=ContentAlignment.MiddleCenter,BackColor=Color.FromArgb(40,58,77),BorderStyle=BorderStyle.FixedSingle,Font=new Font("Segoe UI",10,FontStyle.Bold)};caps[key]=cap;line.Controls.Add(cap);}keyboard.Controls.Add(line);}
-        TextBox input=new TextBox{Dock=DockStyle.Bottom,Height=90,Multiline=true,AcceptsTab=true,AcceptsReturn=true,Font=new Font("Segoe UI",16)};
-        Label note=new Label{Dock=DockStyle.Top,Height=55,Text="Amarillo: pulsada · Verde: probada · Escribe en el cuadro inferior.\nSólo se observan teclas con esta ventana activa. El texto escrito no se guarda."};
-        Controls.Add(keyboard);Controls.Add(input);Controls.Add(note);
-        timer.Interval=25;timer.Tick+=delegate {foreach(KeyValuePair<int,Label> cap in caps){bool down=ContainsFocus && (GetAsyncKeyState(cap.Key)&0x8000)!=0;if(down)tested.Add(cap.Key);cap.Value.BackColor=down?Color.Goldenrod:(tested.Contains(cap.Key)?Color.SeaGreen:Color.FromArgb(40,58,77));}};
-        Shown+=delegate{input.Focus();timer.Start();};FormClosed+=delegate{timer.Dispose();AuditTestLog.Write("teclado","Prueba cerrada; teclas observadas="+tested.Count+"; sin guardar texto.");};
-    }
-    private static string KeyName(int key) {
-        Dictionary<int,string> names=new Dictionary<int,string>{{27,"Esc"},{8,"←"},{9,"Tab"},{13,"Intro"},{20,"Bloq"},{32,"Espacio"},{160,"Mayús"},{161,"Mayús"},{162,"Ctrl"},{163,"Ctrl"},{164,"Alt"},{165,"AltGr"},{91,"Win"},{92,"Win"},{93,"Menú"},{37,"←"},{38,"↑"},{39,"→"},{40,"↓"},{44,"Imp"},{45,"Ins"},{46,"Supr"},{36,"Inicio"},{35,"Fin"},{33,"RePág"},{34,"AvPág"},{144,"Num"},{145,"Despl"},{19,"Pausa"}};
-        if(names.ContainsKey(key))return names[key];if(key>=112 && key<=123)return "F"+(key-111);
-        if(key>=96 && key<=105)return "N"+(key-96);if(key==106)return "N*";if(key==107)return "N+";if(key==109)return "N−";if(key==110)return "N.";if(key==111)return "N/";
-        uint c=MapVirtualKey((uint)key,2)&0xffff;return c>0?((char)c).ToString():((Keys)key).ToString();
-    }
-}
 // The vtable declarations below include only the leading methods used here.
 [ComImport,Guid("29840822-5B84-11D0-BD3B-00A0C911CE86"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface ICameraEnum {[PreserveSig]int CreateClassEnumerator(ref Guid category,out IEnumMoniker enumerator,int flags);}
@@ -301,9 +272,9 @@ public class WirelessTestForm:AuditTestForm {
 public static class AuditHardwareTests {
     [STAThread] public static void Run(string mode,byte[] right,byte[] left) {
         Application.EnableVisualStyles();ManualTestVerdict.Code=0;Form form;
-        switch(mode){case "touchpad":form=new PointerTestForm(false){Text="Prueba del touchpad · movimiento, clic y desplazamiento"};break;case "microfono":form=new MicrophoneTestForm();break;case "avanzada":form=new AdvancedAuditForm();break;case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
+        switch(mode){case "puertos":form=new PortsTestForm(PortAuditState.FromContext(AuditContext.Current??new AuditContext()));break;case "touchpad":form=new PointerTestForm(false){Text="Prueba del touchpad · movimiento, clic y desplazamiento"};break;case "microfono":form=new MicrophoneTestForm();break;case "avanzada":form=new AdvancedAuditForm();break;case "inventario":form=new InventoryForm();break;case "pantalla":form=new PixelTestForm();break;case "audio":form=new AudioTestForm(right,left);break;case "teclado":form=new KeyboardTestForm();break;case "webcam":form=new WebcamTestForm();break;case "wifi":form=new WirelessTestForm(true);break;case "bluetooth":form=new WirelessTestForm(false);break;default:throw new ArgumentException("Prueba desconocida.");}
         Application.ThreadException+=delegate(object sender,ThreadExceptionEventArgs e){AuditTestLog.Write(mode,"Error en ventana de prueba",e.Exception);MessageBox.Show(form,"Se ha producido un error. Consulta el log del equipo.","Prueba de hardware");};
-        if(mode!="avanzada" && mode!="inventario")ManualTestVerdict.Attach(form,mode);
+        if(mode!="avanzada" && mode!="inventario" && mode!="puertos")ManualTestVerdict.Attach(form,mode);
         using(form){Application.Run(form);}
     }
 }
@@ -479,11 +450,11 @@ public static class ManualTestVerdict {
     public static void Attach(Form form,string mode,Action<bool> evaluated) {
         ControlsVisible=true;
         // Reserve a side strip so verdict controls never cover camera, text or keyboard keys.
-        if(!(form is PixelTestForm)){Padding space=form.Padding;form.Padding=new Padding(space.Left,space.Top,space.Right+112,space.Bottom);}
-        form.KeyPreview=true;form.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Escape){e.Handled=true;form.Close();}};
-        Panel panel=new Panel{Size=new Size(104,92),BackColor=Color.FromArgb(16,26,40),Anchor=AnchorStyles.Top|AnchorStyles.Right};
-        Button pass=new Button{Text="✓ OK",Dock=DockStyle.Top,Height=44,BackColor=Color.DarkGreen,ForeColor=Color.White,TabStop=false};
-        Button fail=new Button{Text="✕ F",Dock=DockStyle.Bottom,Height=44,BackColor=Color.DarkRed,ForeColor=Color.White,TabStop=false};
+        if(!(form is PixelTestForm)){Padding space=form.Padding;form.Padding=new Padding(space.Left,space.Top,space.Right+72,space.Bottom);}
+        form.KeyPreview=true;form.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Escape && !(form is KeyboardTestForm)){e.Handled=true;form.Close();}};
+        Panel panel=new Panel{Size=new Size(56,94),BackColor=Color.FromArgb(16,26,40),Anchor=AnchorStyles.Top|AnchorStyles.Right};
+        Button pass=new Button{Text="✓",AccessibleName="Aprobar prueba",Dock=DockStyle.Top,Height=44,Font=new Font("Segoe UI",22,FontStyle.Bold),BackColor=Color.DarkGreen,ForeColor=Color.White,TabStop=false};
+        Button fail=new Button{Text="✕",AccessibleName="Suspender prueba",Dock=DockStyle.Bottom,Height=44,Font=new Font("Segoe UI",22,FontStyle.Bold),BackColor=Color.DarkRed,ForeColor=Color.White,TabStop=false};
         pass.Click+=delegate{if(evaluated==null)Code=20;else evaluated(true);AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: OK");form.Close();};
         fail.Click+=delegate{if(evaluated==null)Code=21;else evaluated(false);AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: F / INCIDENCIA");form.Close();};
         panel.Controls.Add(pass);panel.Controls.Add(fail);form.Controls.Add(panel);

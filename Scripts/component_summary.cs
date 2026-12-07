@@ -18,6 +18,7 @@ public static class ComponentSummary {
             using(ManagementObjectSearcher search=new ManagementObjectSearcher(new ManagementScope("root\\cimv2"),new ObjectQuery("ASSOCIATORS OF {Win32_LogicalDisk.DeviceID='"+id+"'} WHERE AssocClass=Win32_LogicalDiskToPartition"),new EnumerationOptions{Timeout=TimeSpan.FromSeconds(5),ReturnImmediately=false}))using(ManagementObjectCollection partitions=search.Get())foreach(ManagementObject partition in partitions)using(partition){uint index=Convert.ToUInt32(partition["DiskIndex"]);using(ManagementObjectSearcher disks=new ManagementObjectSearcher("SELECT Model,SerialNumber FROM Win32_DiskDrive WHERE Index="+index))using(ManagementObjectCollection items=disks.Get())foreach(ManagementObject disk in items)using(disk)return "✓ Funcionamiento básico confirmado · unidad de Windows "+drive+" · "+Convert.ToString(disk["Model"])+" | SN: "+Value("SerialNumber",disk["SerialNumber"])+". No certifica salud ni superficie completa.";}
         }catch(Exception ex){AuditTestLog.Write("disco-sistema","No se pudo asociar unidad Windows a disco físico",ex);}return "Unidad física de Windows sin identificar · no se asigna comprobación básica a otros discos ni al pendrive de la app.";
     }
+    public static string InitialChecks(){return "✓ Windows y la aplicación están en ejecución.\r\nPOST: resultado detallado no disponible; no se da por superado.\r\nChecksum: pendiente de concretar BIOS/firmware, Windows o disco. No se calcula una integridad ficticia.\r\n"+AuditCommands.PowerShell("Get-CimInstance Win32_OperatingSystem | Select-Object Caption,LastBootUpTime | Format-List | Out-String",10000);}
     public static string Read(string key,AuditContext snapshot,Func<bool> cancel){
         StringBuilder text=new StringBuilder();
         if(snapshot.Captured!=null)text.AppendLine("Datos de pantalla principal: "+snapshot.Captured+"\r\n");
@@ -25,6 +26,7 @@ public static class ComponentSummary {
         foreach(AuditContextSection section in snapshot.Select(ComponentInfo.ContextKeys(key)))foreach(AuditContextRow row in section.Rows??new AuditContextRow[0])if(row!=null && key!="ports")text.AppendLine((String.IsNullOrEmpty(row.Label)?"":row.Label+": ")+row.Value);
         string ns="root\\cimv2";
         switch(key){
+            case "boot":text.AppendLine(InitialChecks());break;
             case "disk":text.AppendLine();text.AppendLine(SystemDisk());if(snapshot.Select("discos").Length==0)text.AppendLine("Salud: Sin comprobar · actualiza la lectura de discos de la pantalla principal.");break;
             case "ram":if(snapshot.Select("ram").Length==0)Query(text,ns,"Win32_PhysicalMemory","Manufacturer,PartNumber,SerialNumber,Capacity,ConfiguredClockSpeed","",cancel);else Query(text,ns,"Win32_PhysicalMemory","PartNumber,SerialNumber","",cancel);break;
             case "cpu":Query(text,ns,"Win32_Processor","Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed","",cancel);break;

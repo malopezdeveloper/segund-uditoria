@@ -238,6 +238,8 @@ class AuditWindow(QWidget):
               'audio':'Escuchar canal derecho e izquierdo en la salida de sonido predeterminada.',
               'teclado':'Ver las teclas pulsadas y escribir sin guardar el texto.',
               'webcam':'Abrir vista en directo; cerrar libera la cámara.',
+              'puertos':'Probar conectores mediante inserciones y confirmación física.',
+              'touchpad':'Comprobar movimiento, clic y desplazamiento del touchpad.',
               'wifi':'Consultar adaptador y redes; conectar desde el panel de Windows.',
               'bluetooth':'Consultar adaptador; buscar y emparejar desde el panel de Windows.'}
         self.setToolTip(tips.get(test_hover,''))
@@ -854,12 +856,13 @@ class AuditWindow(QWidget):
         photo_width=115 if self.width()>=800 else 100
         inventory=QRectF((self.width()-inventory_width)/2,rect.y(),inventory_width,22)
         left_width=min(660,inventory.left()-rect.left()-gap)
-        right_width=min(200,rect.right()-inventory.right()-photo_width-3*gap)
-        widths=[(left_width-5*gap)/6]*6+[(right_width-gap)/2]*2
+        left_count=6 if self.width()<800 else 8
+        right_inventory=QRectF(rect.right()-(112 if self.width()>=800 else 100),rect.y(),112 if self.width()>=800 else 100,22)
+        widths=[(left_width-(left_count-1)*gap)/left_count]*8
         x=rect.x()
         for i,(mode,label) in enumerate(MODES[:8]):
-            if i==6:x=rect.right()-photo_width-2*gap-right_width
-            button=QRectF(x,rect.y(),widths[i],22)
+            if i==6 and left_count==6:x=rect.x()+165
+            button=QRectF(x,rect.y()-(26 if i>=6 and left_count==6 else 0),widths[i],22)
             self.test_rects.append((mode,button))
             label=self.test_result_label(mode,label)
             active=self.manual_tests.mode==mode
@@ -875,8 +878,8 @@ class AuditWindow(QWidget):
                 p.drawText(button.adjusted(16,0,0,0),Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,'Pantalla'))
             else:p.drawText(button,Qt.AlignmentFlag.AlignCenter,label)
             x+=widths[i]+gap
-        self.test_rects.append(('inventario',inventory))
-        p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode=='inventario' else QColor('#1b344a'))
+        self.test_rects.append(('puertos',inventory))
+        p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode=='puertos' else QColor('#1b344a'))
         p.drawRoundedRect(inventory,4,4)
         # A summary sheet with three device rows: local vector icon.
         icon=QRectF(inventory.x()+7,inventory.y()+4,14,14)
@@ -885,14 +888,17 @@ class AuditWindow(QWidget):
         for dy in (4,7,10):
             p.drawLine(QPointF(icon.x()+3,icon.y()+dy),QPointF(icon.x()+4,icon.y()+dy))
             p.drawLine(QPointF(icon.x()+6,icon.y()+dy),QPointF(icon.right()-2,icon.y()+dy))
-        p.setFont(font(10));p.drawText(inventory.adjusted(24,0,0,0),Qt.AlignmentFlag.AlignCenter,'Dispositivos')
+        p.setFont(font(10));p.setPen(self.test_result_color('puertos'));p.drawText(inventory.adjusted(24,0,0,0),Qt.AlignmentFlag.AlignCenter,self.test_result_label('puertos','Probar puertos'))
+        self.test_rects.append(('inventario',right_inventory))
+        p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'));p.drawRoundedRect(right_inventory,4,4)
+        p.setPen(INK);p.drawText(right_inventory,Qt.AlignmentFlag.AlignCenter,'Dispositivos')
         for mode,label,button in (
                 ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22)),):
             self.test_rects.append((mode,button))
             p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode==mode else QColor('#1b344a'))
             p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(self.test_result_color(mode))
             p.drawText(button,Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,label))
-        self.photo_button_rect=QRectF(rect.right()-photo_width,rect.y(),photo_width,22)
+        self.photo_button_rect=QRectF(right_inventory.left()-gap-photo_width,rect.y(),photo_width,22)
         p.setPen(QPen(CYAN if self.photo_blink else BORDER,1));p.setBrush(QColor('#28665e') if self.photo_blink else QColor('#1b344a'))
         p.drawRoundedRect(self.photo_button_rect,5,5)
         p.setFont(font(11));p.setPen(INK)
@@ -916,11 +922,11 @@ class AuditWindow(QWidget):
         self.raise_();self.activateWindow();self.update()
 
     def test_result_label(self,mode,label):
-        result=self.manual_tests.results.get(mode)
+        result=self.ports.audit_result if mode=='puertos' else self.manual_tests.results.get(mode)
         return label+(' ✓ OK' if result=='OK' else ' ✕ F' if result=='F' else '')
 
     def test_result_color(self,mode):
-        result=self.manual_tests.results.get(mode)
+        result=self.ports.audit_result if mode=='puertos' else self.manual_tests.results.get(mode)
         return QColor('#65e5a0') if result=='OK' else QColor('#ff4c61') if result=='F' else INK
 
     def empty_ports_text(self):

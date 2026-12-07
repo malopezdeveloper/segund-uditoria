@@ -10,7 +10,7 @@ from .port_verification import decode_port_packet,MAX_PACKET
 
 MODES=(('pantalla','▣ Pantalla'),('audio','♫ Audio'),('teclado','⌨ Teclado'),
        ('webcam','◉ Webcam'),('microfono','● Micrófono'),('touchpad','Touchpad'),
-       ('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('inventario','Dispositivos'),('avanzada','Auditoría avanzada'))
+       ('wifi','Wi-Fi'),('bluetooth','Bluetooth'),('puertos','Probar puertos'),('inventario','Dispositivos'),('avanzada','Auditoría avanzada'))
 
 
 def helper_path():
@@ -58,7 +58,7 @@ class ManualTests(QObject):
             self.failed.emit('Falta el auxiliar de pruebas. Copia Scripts completo o vuelve a compilar el EXE.');return
         executable,args=command(mode,self.session_log.path,self.session_log.session)
         payload=None
-        if mode in ('avanzada','informe') and self.context_provider:
+        if mode in ('avanzada','puertos','informe') and self.context_provider:
             try:
                 context=self.context_provider();payload=encode_context(context)
                 self._expected_ports={p["label"]:p["kind"] for p in context.get("ports",[])}

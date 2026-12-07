@@ -110,7 +110,7 @@ function Start-ManualTest($mode) {
         if (!(Test-Path -LiteralPath $helper)) {throw 'Falta pruebas_hardware.ps1. Copia Scripts completo.'}
         # Windows paths cannot contain double quotes; quoted arguments preserve USB paths with spaces.
         $arguments='-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$helper+'" -Mode '+$mode+' -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession
-        if ($mode -eq 'avanzada') {
+        if ($mode -in @('avanzada','puertos')) {
             $json=Get-AdvancedContext | ConvertTo-Json -Depth 10 -Compress
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             if ($bytes.Length -gt 2MB) {throw 'El resumen de auditoría es demasiado grande.'}
@@ -459,22 +459,22 @@ $panel.Add_Paint({
         $modes=@('pantalla','audio','teclado','webcam','microfono','touchpad','wifi','bluetooth')
         $labels=@('▣ Pantalla','♫ Audio','⌨ Teclado','◉ Webcam','● Micrófono','Touchpad','Wi-Fi','Bluetooth')
         $inventory=Rect (($w-128)/2) ($h-29) 128 23
-        $leftW=[Math]::Min(660,$inventory.X-21);$rightW=[Math]::Min(200,$w-16-$inventory.Right-129-15)
+        $leftW=[Math]::Min(660,$inventory.X-21)
         $x=16
         for ($i=0;$i -lt 8;$i++) {
-            $bw=($leftW-25)/6
-            if ( $i -ge 6) {$bw=($rightW-5)/2;if ($i -eq 6) {$x=$w-16-129-10-$rightW}}
+             $bw=($leftW-35)/8
             $testRect=Rect $x ($h-29) $bw 23
             Button $g $labels[$i] $testRect ('test-'+$modes[$i])
             if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
             $x+=$bw+5
         }
-        Button $g 'Dispositivos' $inventory 'test-inventario'
+        Button $g 'Probar puertos' $inventory 'test-puertos'
+        Button $g 'Dispositivos' (Rect ($w-128) ($h-29) 112 23) 'test-inventario'
         $pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,1)
         $g.DrawRectangle($pen,($inventory.X+5),($inventory.Y+5),12,13)
         foreach ($dy in @(8,11,14)) {$g.DrawLine($pen,($inventory.X+7),($inventory.Y+$dy),($inventory.X+15),($inventory.Y+$dy))};$pen.Dispose()
         Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
-        $photoRect=Rect ($w-145) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
+        $photoRect=Rect ($w-262) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
     }
 })

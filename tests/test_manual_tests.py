@@ -66,8 +66,12 @@ class NativeTestLaunchTests(unittest.TestCase):
         w=AuditWindow(sections(True));w.resize(1366,768);w.show();self.app.processEvents()
         try:
             self.assertEqual([mode for mode,_ in w.test_rects],[m for m,_ in MODES])
+            ports=next(r for mode,r in w.test_rects if mode=='puertos')
             inventory=next(r for mode,r in w.test_rects if mode=='inventario')
-            self.assertEqual(inventory.center().x(),w.width()/2)
+            self.assertEqual(ports.center().x(),w.width()/2)
+            self.assertGreater(inventory.left(),ports.right())
+            self.assertLess(next(r for mode,r in w.test_rects if mode=="wifi").right(),ports.left())
+            self.assertLess(next(r for mode,r in w.test_rects if mode=="bluetooth").right(),ports.left())
             with patch.object(w.manual_tests,'start') as start:
                 for mode,rect in w.test_rects:
                     QTest.mouseClick(w,Qt.MouseButton.LeftButton,pos=rect.center().toPoint())

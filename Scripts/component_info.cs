@@ -9,6 +9,7 @@ public sealed class ComponentSpec {
 }
 public static class ComponentInfo {
     public static readonly ComponentSpec[] All={
+        new ComponentSpec("Arranque y comprobaciones iniciales","boot",18),
         new ComponentSpec("Almacenamiento / SMART","disk",0),new ComponentSpec("Memoria RAM","ram",1),new ComponentSpec("Procesador","cpu",2),
         new ComponentSpec("Tarjeta gráfica","gpu",3),new ComponentSpec("Teclado","keyboard",17),new ComponentSpec("Ratón","mouse",5),
         new ComponentSpec("Touchpad","touchpad",5),new ComponentSpec("Pantalla","screen",15),new ComponentSpec("Pantalla táctil / lápiz","touch",6),
@@ -49,6 +50,7 @@ public static class ComponentInfo {
         output.AppendLine();
     }
     public static string Read(string key,Func<bool> cancel) {
+        if(key=="boot")return ComponentSummary.InitialChecks();
         StringBuilder text=new StringBuilder("IDENTIFICACIÓN PUBLICADA POR WINDOWS\r\nSN, modelo y fabricante se muestran sólo si la fuente los publica.\r\n\r\n");
         string ns="root\\cimv2";string[] queries;
         switch(key) {
