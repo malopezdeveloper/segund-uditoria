@@ -17,6 +17,11 @@ public static class ComponentInfo {
         new ComponentSpec("Batería y cargador","battery",8),new ComponentSpec("Wi-Fi","wifi",9),
         new ComponentSpec("Bluetooth","bluetooth",10),new ComponentSpec("Puertos / conectores","ports",7),new ComponentSpec("Placa base / BIOS","board",14),
         new ComponentSpec("Windows / licencia","windows",14),new ComponentSpec("Seguridad / gestión","security",12),new ComponentSpec("Carcasa / bisagras","chassis",13)};
+    public static bool BatteryInContext(AuditContext context){foreach(AuditContextSection section in context.Select("bateria")){if(section.Status!="ready")continue;foreach(AuditContextRow row in section.Rows??new AuditContextRow[0])if(row!=null && (row.Label??"").ToUpperInvariant().StartsWith("BAT"))return true;}return false;}
+    public static ComponentSpec[] Available(AuditContext context){
+        OptionalHardwareData optional=OptionalHardwareRules.Resolve(context.Optional,context.Device,BatteryInContext(context));System.Collections.Generic.List<ComponentSpec> visible=new System.Collections.Generic.List<ComponentSpec>();
+        foreach(ComponentSpec component in All){if(component.Key=="touchpad" && optional.Touchpad!=true)continue;if(component.Key=="battery"){if(optional.Battery!=true && optional.ExternalPower!=true)continue;if(optional.Battery!=true){visible.Add(new ComponentSpec("Cargador / alimentación externa","battery",8));continue;}}visible.Add(component);}return visible.ToArray();
+    }
     public static int IndexForTest(int test){for(int i=0;i<All.Length;i++)if(All[i].Test==test)return i;return -1;}
     public static int SectionIndex(string key) {
         string component=key=="equipo"?"board":key=="licencia"?"windows":key=="discos"?"disk":key=="pantalla"?"screen":key=="webcam"?"camera":key=="bateria"?"battery":key=="puertos"?"ports":key;
@@ -110,7 +115,8 @@ public static class FullAuditReport {
             writer.WriteLine("=== PANTALLA PRINCIPAL ===");
             foreach(AuditContextSection section in context.Sections??new AuditContextSection[0]){if(section==null)continue;writer.WriteLine("["+section.Title+"] · "+section.Status);foreach(AuditContextRow row in section.Rows??new AuditContextRow[0])if(row!=null)writer.WriteLine(row.Label+": "+row.Value);}
             writer.WriteLine("=== PUERTOS VERIFICADOS EN ESTA SESIÓN ===");foreach(AuditPort port in context.Ports??new AuditPort[0])writer.WriteLine(port.Label+" | "+(port.Verified?"CONEXIÓN COMPROBADA":"PENDIENTE")+" | "+port.Evidence);
-            foreach(ComponentSpec component in ComponentInfo.All){writer.WriteLine("\r\n=== "+component.Name+" ===");writer.WriteLine(ComponentInfo.Read(component.Key,delegate{return false;}));}
+            writer.WriteLine("=== DETECCIÓN DE COMPONENTES OPCIONALES ===");if(context.Optional!=null){writer.WriteLine("Touchpad="+context.Optional.Touchpad+" | Batería="+context.Optional.Battery+" | Alimentación externa="+context.Optional.ExternalPower);foreach(string evidence in context.Optional.Evidence??new string[0])writer.WriteLine(evidence);foreach(string error in context.Optional.Errors??new string[0])writer.WriteLine("INCIDENCIA DE DETECCIÓN: "+error);}
+            foreach(ComponentSpec component in ComponentInfo.Available(context)){writer.WriteLine("\r\n=== "+component.Name+" ===");writer.WriteLine(ComponentInfo.Read(component.Key,delegate{return false;}));}
             StringBuilder additional=new StringBuilder();
             ComponentInfo.Query(additional,"root\\cimv2","SELECT * FROM Win32_PnPEntity",delegate{return false;});
             ComponentInfo.Query(additional,"root\\cimv2","SELECT DeviceID,DeviceName,Manufacturer,DriverVersion,DriverDate,InfName,IsSigned FROM Win32_PnPSignedDriver",delegate{return false;});

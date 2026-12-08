@@ -92,6 +92,13 @@ function Is-UsbDisk($disk,$buses,$physical) {
 }
 function Get-AuditData($kind,$catalog) {
     switch ($kind) {
+        'Opcionales' {
+            if (!('OptionalHardwareProbe' -as [type])) {Add-Type -Path (Join-Path $PSScriptRoot 'optional_hardware.cs') -ReferencedAssemblies System,System.Core,System.Management,System.Runtime.Serialization}
+            $optional=[OptionalHardwareProbe]::Read()
+            foreach ($message in $optional.Errors) {Write-AuditLog 'hardware-opcional' $message $null 'WARN'}
+            Write-AuditLog 'hardware-opcional' ('touchpad='+$optional.Touchpad+'; bateria='+$optional.Battery+'; adaptadorCA='+$optional.ExternalPower+'; '+($optional.Evidence -join ' | '))
+            $result=Result $kind @() @{Optional=$optional};$result.Error=[bool]$optional.Errors.Count;return $result
+        }
         'Equipo' {
             $pc=@(Query 'Win32_ComputerSystem')[0];$bios=@(Optional 'Win32_BIOS') | Select-Object -First 1
             $chassis=@(Optional 'Win32_SystemEnclosure');$types=@($chassis | ForEach-Object {$_.ChassisTypes})

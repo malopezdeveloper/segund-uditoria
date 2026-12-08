@@ -7,7 +7,7 @@ def sections(laptop=False):
         'equipo': Section('equipo', 'EQUIPO', [
             Row('MARCA', 'Dell Inc.', 'computer'),
             Row('MODELO', 'Latitude 5420' if laptop else 'OptiPlex 7090', 'computer'),
-            Row('SN', 'DEMO123', 'barcode')]),
+            Row('SN', 'DEMO123', 'barcode')],metadata={'optional_hardware':{'touchpad':laptop,'battery':laptop,'external_power':True if laptop else None,'pending':False,'evidence':['DATOS SIMULADOS']}}),
         'licencia': Section('licencia', 'WINDOWS Y LICENCIA', license_rows('Windows 11 Pro',
             [{'LicenseStatus': 1, 'PartialProductKey': 'KLMNO', 'Description': 'Windows(R) Operating System, OEM_DM channel'}],
             'ABCDE-12345-FGHIJ-67890-KLMNO', 'ABCDE-12345-FGHIJ-67890-KLMNO')),

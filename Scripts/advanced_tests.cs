@@ -150,6 +150,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
     private readonly Panel footer=new Panel{Dock=DockStyle.Bottom,Height=118,Padding=new Padding(12),BackColor=CardColor};
     private readonly FlowLayoutPanel overview=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,WrapContents=true,Padding=new Padding(2)};
     private readonly List<Panel> overviewCards=new List<Panel>();
+    private readonly ComponentSpec[] components;
     private readonly PortAuditState portState;
     private readonly Dictionary<string,string> basic=new Dictionary<string,string>{{"Procesador","✓ Básico confirmado"},{"Memoria RAM","✓ Básico confirmado"},{"Placa base / BIOS","✓ Básico confirmado"}};
     private readonly Dictionary<string,string> results=new Dictionary<string,string>();
@@ -180,6 +181,9 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         "Prueba todas las teclas con el teclado virtual, escribe caracteres y escucha cada canal en su lado. La voz se reproduce en la salida predeterminada de Windows; el micrófono tiene su propia sección."};
     public AdvancedAuditForm():base("Auditoría avanzada") {
         snapshot=AuditContext.Current??new AuditContext{Version=1,Serial="N/D",Sections=new AuditContextSection[0]};
+        if(!LayoutTestMode && (snapshot.Optional==null || snapshot.Optional.Pending)){snapshot.Optional=OptionalHardwareProbe.Read();foreach(string error in snapshot.Optional.Errors??new string[0])AuditTestLog.Write("hardware-opcional",error);}
+        snapshot.Optional=OptionalHardwareRules.Resolve(snapshot.Optional,snapshot.Device,ComponentInfo.BatteryInContext(snapshot));
+        components=LayoutTestMode?ComponentInfo.All:ComponentInfo.Available(snapshot);
         portState=PortAuditState.FromContext(snapshot);PortAuditState.Current=portState;portState.Changed+=PortsChanged;
         BackColor=Canvas;Size=new Size(1280,860);MinimumSize=new Size(Math.Min(720,Screen.FromPoint(Cursor.Position).WorkingArea.Width),Math.Min(480,Screen.FromPoint(Cursor.Position).WorkingArea.Height));WindowState=FormWindowState.Maximized;
         topHeader=new Panel{Dock=DockStyle.Top,Height=118,Padding=new Padding(18,10,18,10),BackColor=CardColor};
@@ -194,7 +198,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         topHeader.Controls.Add(topHeading);topHeader.Controls.Add(machineIdentity);topHeader.Controls.Add(progress);topHeader.Controls.Add(topClose);
         Panel body=new Panel{Dock=DockStyle.Fill,Padding=new Padding(12)};
         choices.BackColor=Canvas;choices.ForeColor=Color.WhiteSmoke;choices.Items.Add("Resumen del equipo");
-        foreach(ComponentSpec component in ComponentInfo.All)choices.Items.Add(component.Name);
+        foreach(ComponentSpec component in components)choices.Items.Add(component.Name);
         choices.DrawItem+=DrawNavigation;
         Panel main=new Panel{Dock=DockStyle.Fill,Padding=new Padding(12,0,0,0)};
         stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -362,8 +366,9 @@ public sealed class AdvancedAuditForm:AuditTestForm {
     }
     private void UpdateProgress() {
         int incidents=0;foreach(string value in results.Values)if(value=="INCIDENCIA")incidents++;
-        progress.Text=results.Count+" / "+ComponentInfo.All.Length+" valoradas · "+incidents+" incidencias · 3 básicas";progress.ForeColor=incidents>0?Color.Salmon:Accent;choices.Invalidate();
+        progress.Text=results.Count+" / "+components.Length+" valoradas · "+incidents+" incidencias · 3 básicas";progress.ForeColor=incidents>0?Color.Salmon:Accent;choices.Invalidate();
     }
+    private int LocalIndex(string key){int original=ComponentInfo.SectionIndex(key);if(original<0)return -1;string component=ComponentInfo.All[original].Key;for(int i=0;i<components.Length;i++)if(components[i].Key==component)return i;return -1;}
     private void BuildOverview() {
         overview.Controls.Clear();overviewCards.Clear();
         Panel intro=new Panel{Height=125,BackColor=CardColor,Margin=new Padding(0,0,10,10),Padding=new Padding(14)};
@@ -373,7 +378,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             if(section==null)continue;RichTextBox text=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=CardColor,ForeColor=Color.WhiteSmoke,Font=new Font("Segoe UI",11),DetectUrls=false};
             RenderRows(text,new AuditContextSection[]{section});
             Panel card=Card(section.Title??section.Key,text);card.Dock=DockStyle.None;card.Height=340;card.Margin=new Padding(0,0,10,10);
-            FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=47};int target=ComponentInfo.SectionIndex(section.Key);
+            FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=47};int target=LocalIndex(section.Key);
             buttons.Controls.Add(ActionButton("Ver datos y pruebas  →",delegate{if(target>=0)choices.SelectedIndex=target+1;}));
             card.Controls.Add(buttons);overview.Controls.Add(card);overviewCards.Add(card);
         }
@@ -417,20 +422,20 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         if(modalDecision!=null)Rate(modalDecision);else {guided=false;pause.Text="Continuar";running.Text="Prueba cerrada sin valorar · puedes continuar o repetirla.";}
     }
     private void OpenPorts(){modalOpen=true;modalDecision=null;try{using(PortsTestForm dialog=new PortsTestForm(portState,delegate(bool passed){modalDecision=passed?"OK (manual)":"INCIDENCIA";}))dialog.ShowDialog(this);}finally{modalOpen=false;}PortsChanged();if(modalDecision!=null)Rate(modalDecision);else {guided=false;pause.Text="Continuar";}}
-    public string SelectedComponentForValidation(){return choices.SelectedIndex>0?ComponentInfo.All[choices.SelectedIndex-1].Key:"overview";}
+    public string SelectedComponentForValidation(){return choices.SelectedIndex>0?components[choices.SelectedIndex-1].Key:"overview";}
     public void RateForValidation(bool passed){if(!LayoutTestMode)throw new InvalidOperationException("Sólo validación de interfaz");Rate(passed?"OK (manual)":"INCIDENCIA");}
     private void ToggleGuided(){
         guided=!guided;pause.Text=guided?"Pausar":"Continuar";
         if(!guided){cancel=true;running.Text="Recorrido pausado. El menú lateral sigue disponible.";return;}
         cancel=false;
         if(choices.SelectedIndex==0){autoStarted.Clear();choices.SelectedIndex=1;}
-        else if(active!=null && results.ContainsKey(active) && !busy){if(choices.SelectedIndex<ComponentInfo.All.Length)choices.SelectedIndex++;else {guided=false;pause.Text="Continuar";choices.SelectedIndex=0;}}
+        else if(active!=null && results.ContainsKey(active) && !busy){if(choices.SelectedIndex<components.Length)choices.SelectedIndex++;else {guided=false;pause.Text="Continuar";choices.SelectedIndex=0;}}
         else {autoStarted.Remove(active??"");QueueAutomatic();}
     }
     private void Rate(string state){if(active==null)return;if(busy){MessageBox.Show(this,"Espera a que termine la prueba o cancélala antes de valorar.");return;}result.SelectedItem=state;SaveResult();}
     private void QueueAutomatic(){
         if(!guided||LayoutTestMode||active==null||busy||modalOpen||autoStarted.Contains(active)||!IsHandleCreated)return;
-        string name=active;BeginInvoke((Action)delegate{if(closing||!guided||active!=name||busy||modalOpen||autoStarted.Contains(name))return;autoStarted.Add(name);StartAutomatic(ComponentInfo.All[choices.SelectedIndex-1]);});
+        string name=active;BeginInvoke((Action)delegate{if(closing||!guided||active!=name||busy||modalOpen||autoStarted.Contains(name))return;autoStarted.Add(name);StartAutomatic(components[choices.SelectedIndex-1]);});
     }
     private void StartAutomatic(ComponentSpec component){
         AuditTestLog.Write("recorrido","Inicio automático de "+component.Name);
@@ -450,22 +455,22 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             case "wifi":OpenTest(new WirelessTestForm(true));break;
             case "bluetooth":OpenTest(new WirelessTestForm(false));break;
             case "ports":OpenPorts();break;
-            case "battery":OpenTest(new LivePowerTestForm());break;
+            case "battery":OpenTest(new LivePowerTestForm(snapshot.Optional.Battery==true));break;
             case "security":RunJob("seguridad",SecurityReadout);break;
             default:running.Text="Revisa los datos y realiza la inspección física necesaria. Pulsa ✓ o ✕ para avanzar.";break;
         }
     }
     private void SelectCheck() {
         advancing=false;approve.Enabled=reject.Enabled=!busy;
-        int selected=choices.SelectedIndex-1;int i=selected<0?-1:ComponentInfo.All[selected].Test;
+        int selected=choices.SelectedIndex-1;int i=selected<0?-1:components[selected].Test;
         if(i<0){approve.Enabled=reject.Enabled=false;QueueLayout();active=null;work.Visible=false;footer.Visible=false;overview.Visible=true;overview.BringToFront();running.Text="Resumen recibido al abrir. Cierra y vuelve a abrir para incorporar cambios de la pantalla principal.";return;}
-        overview.Visible=false;work.Visible=true;footer.Visible=true;work.BringToFront();work.AutoScrollPosition=Point.Empty;active=ComponentInfo.All[selected].Name;running.Text="Desplázate para ver todos los apartados · Ampliar abre su contenido completo.";
+        overview.Visible=false;work.Visible=true;footer.Visible=true;work.BringToFront();work.AutoScrollPosition=Point.Empty;active=components[selected].Name;running.Text="Desplázate para ver todos los apartados · Ampliar abre su contenido completo.";
         areaTitle.Text=(selected+1).ToString("00")+"  ·  "+active;guide.Text=i<Guidance.Length?Guidance[i]:"Comprueba los datos de arranque publicados. POST y checksum no se suponen correctos por ejecutar la aplicación.";
-        ShowComponentData(ComponentInfo.All[selected]);
+        ShowComponentData(components[selected]);
         details.Text=outputs.ContainsKey(active)?outputs[active]:"Todavía no se ha ejecutado una prueba en esta área. Elige una acción arriba. La valoración del técnico es independiente.";
         switching=true;result.SelectedItem=results.ContainsKey(active)?results[active]:"PENDIENTE";note.Text=notes.ContainsKey(active)?notes[active]:"";switching=false;
         foreach(Control old in CopyControls(actions))old.Dispose();actions.Controls.Clear();
-        ComponentSpec current=ComponentInfo.All[selected];
+        ComponentSpec current=components[selected];
         if(current.Key!="gpu")AddAction("Actualizar información",delegate{componentData.Remove(current.Key);ShowComponentData(current);});
         switch(i){
             case 18:AddAction("Comprobar arranque",delegate{RunJob("arranque",ComponentSummary.InitialChecks);});break;
@@ -478,7 +483,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             case 5:AddAction("Probar ratón / touchpad",delegate{OpenTest(new PointerTestForm(false){Text="Prueba de "+current.Name});});AddAction("Gestos / touchpad Windows",delegate{AuditCommands.Open("ms-settings:devices-touchpad");});break;
             case 6:AddAction("Cuadrícula táctil",delegate{OpenTest(new PointerTestForm(true));});AddAction("Prueba de colores",delegate{OpenTest(new PixelTestForm());});break;
             case 7:AddAction("Probar puertos",OpenPorts);break;
-            case 8:AddAction("Estado alimentación",delegate{RunJob("bateria-cargador",delegate{PowerStatus p=SystemInformation.PowerStatus;return "Red eléctrica: "+p.PowerLineStatus+" | Batería: "+p.BatteryChargeStatus+" | Carga: "+(p.BatteryLifePercent>=0 && p.BatteryLifePercent<=1?(p.BatteryLifePercent*100).ToString("0")+" %":"N/D")+"\r\nRepite tras desconectar/conectar el cargador. No es una prueba de autonomía.";});});AddAction("Energía Windows",delegate{AuditCommands.Open("ms-settings:powersleep");});break;
+            case 8:AddAction("Prueba de alimentación",delegate{OpenTest(new LivePowerTestForm(snapshot.Optional.Battery==true));});AddAction("Estado alimentación",delegate{RunJob("bateria-cargador",delegate{PowerStatus p=SystemInformation.PowerStatus;if(snapshot.Optional.Battery!=true)return "Entrada CA publicada: "+p.PowerLineStatus+". Sin batería: comprueba fuente, cable y estabilidad; desconecta sólo con el equipo apagado.";return "Red eléctrica: "+p.PowerLineStatus+" | Batería: "+p.BatteryChargeStatus+" | Carga: "+(p.BatteryLifePercent>=0 && p.BatteryLifePercent<=1?(p.BatteryLifePercent*100).ToString("0")+" %":"N/D")+"\r\nRepite tras desconectar/conectar el cargador. No es una prueba de autonomía.";});});AddAction("Energía Windows",delegate{AuditCommands.Open("ms-settings:powersleep");});break;
             case 9:AddAction("Comprobar Wi-Fi",delegate{OpenTest(new WirelessTestForm(true));});break;
             case 10:AddAction("Comprobar Bluetooth",delegate{OpenTest(new WirelessTestForm(false));});break;
             case 11:AddAction("Teclado / Fn",delegate{OpenTest(new KeyboardTestForm());});AddAction("Brillo / pantalla",delegate{AuditCommands.Open("ms-settings:display");});AddAction("Opciones de energía",delegate{AuditCommands.Open("powercfg.cpl");});break;
@@ -501,6 +506,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         }
         if(current.Key=="keyboard")guide.Text="Identificación y propiedades del teclado. Prueba todas las teclas, caracteres, Fn, volumen y retroiluminación; usa cada teclado físico conectado. Las teclas Fn pueden no producir eventos Windows.";
         if(current.Key=="audio")guide.Text="Escucha canal derecho e izquierdo en su lado. Selecciona la salida de audio en Windows. El micrófono se comprueba en su apartado independiente.";
+        if(current.Key=="battery" && snapshot.Optional.Battery!=true)guide.Text="Comprueba fuente externa, cable, conector y estabilidad. Sin batería, la desconexión se realiza con el equipo apagado. Windows puede no publicar modelo, SN o potencia de la fuente.";
         if(current.Key=="charger")guide.Text="Conecta/desconecta el cargador y comprueba alimentación y carga real. Modelo, SN y potencia sólo se muestran si el hardware los publica; el estado de la batería no identifica el cargador.";
         if(current.Key=="board")guide.Text="Revisa fabricante, modelo, SN y firmware de la placa, y comprueba estabilidad y conectores. Una carga de CPU aislada no certifica toda la placa.";
         if(current.Key=="keyboard")AddAction("Fn / retroiluminación",delegate{StoreOutput(active,"Comprueba físicamente Fn, volumen y retroiluminación. Algunas teclas Fn no producen eventos en Windows. Registra la valoración del teclado.");});
@@ -522,7 +528,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             Ui(delegate{componentLoading.Remove(component.Key);componentData[component.Key]=text;if(active==component.Name)ShowComponentData(component);});});reader.IsBackground=true;reader.Start();
     }
     private void ShowTechnicalDetails(){
-        if(choices.SelectedIndex<1)return;string key=ComponentInfo.All[choices.SelectedIndex-1].Key;
+        if(choices.SelectedIndex<1)return;string key=components[choices.SelectedIndex-1].Key;
         using(AuditTestForm dialog=new AuditTestForm("Detalles técnicos · "+active)){
             dialog.Size=new Size(1000,720);RichTextBox text=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,Text="Leyendo propiedades completas…",BackColor=CardColor,ForeColor=Color.WhiteSmoke,Font=new Font("Segoe UI",11)};dialog.Controls.Add(text);
             dialog.Shown+=delegate{Thread reader=new Thread(delegate(){string value=ComponentInfo.Read(key,delegate{return dialog.IsDisposed;});if(!dialog.IsDisposed && dialog.IsHandleCreated)try{dialog.BeginInvoke((Action)delegate{if(!dialog.IsDisposed)text.Text=value;});}catch(InvalidOperationException){}});reader.IsBackground=true;reader.Start();};dialog.ShowDialog(this);
@@ -531,10 +537,10 @@ public sealed class AdvancedAuditForm:AuditTestForm {
     private void ColourSummary(){int start=0;foreach(string line in dataBox.Text.Split('\n')){if(line.Contains("✓")||line.Contains("ALERTA")){dataBox.Select(start,line.Length);dataBox.SelectionColor=line.Contains("ALERTA")?Color.Orange:Color.LightGreen;}start+=line.Length+1;}dataBox.Select(0,0);}
     private void ColourVerifiedPorts(){if(active!="Puertos / conectores")return;foreach(AuditPort port in portState.Ports){int start=dataBox.Text.IndexOf((port.Verified?"✓ ":"○ ")+(port.Verified?(port.Display??port.Kind):port.Kind)+" |",StringComparison.Ordinal);if(start<0)continue;int end=dataBox.Text.IndexOf('\n',start);dataBox.Select(start,(end<0?dataBox.Text.Length:end)-start);dataBox.SelectionColor=port.Verified?Color.LightGreen:Color.WhiteSmoke;}dataBox.Select(0,0);}
     private void PortsChanged(){
-        Ui(delegate{if(portState.Verdict!=null)results["Puertos / conectores"]=portState.Verdict;else if(portState.Complete)results["Puertos / conectores"]="✓ Conexiones comprobadas";else if(results.ContainsKey("Puertos / conectores")&&results["Puertos / conectores"]=="✓ Conexiones comprobadas")results.Remove("Puertos / conectores");componentData.Remove("ports");UpdateProgress();if(active=="Puertos / conectores")ShowComponentData(ComponentInfo.All[ComponentInfo.SectionIndex("ports")]);});
+        Ui(delegate{if(portState.Verdict!=null)results["Puertos / conectores"]=portState.Verdict;else if(portState.Complete)results["Puertos / conectores"]="✓ Conexiones comprobadas";else if(results.ContainsKey("Puertos / conectores")&&results["Puertos / conectores"]=="✓ Conexiones comprobadas")results.Remove("Puertos / conectores");componentData.Remove("ports");UpdateProgress();if(active=="Puertos / conectores")ShowComponentData(components[LocalIndex("ports")]);});
     }
     private void SaveResult(){if(advancing||busy)return;string state=Convert.ToString(result.SelectedItem);if(!AdvancedChecks.ValidResult(state)){MessageBox.Show(this,"Selecciona una valoración; PENDIENTE no equivale a una prueba realizada.","Auditoría avanzada");return;}results[active]=state;notes[active]=note.Text;UpdateProgress();AuditTestLog.Write("valoracion-manual","Prueba="+active+"; resultado="+state+"; observación="+note.Text.Replace("\r"," ").Replace("\n"," "));running.Text="Valoración manual registrada: "+active+" · "+state;
-        if(guided && !modalOpen){advancing=true;approve.Enabled=reject.Enabled=false;string rated=active;BeginInvoke((Action)delegate{if(closing||!guided||active!=rated){advancing=false;approve.Enabled=reject.Enabled=!busy;return;}if(choices.SelectedIndex<ComponentInfo.All.Length)choices.SelectedIndex++;else {guided=false;pause.Text="Continuar";choices.SelectedIndex=0;running.Text="Recorrido finalizado · revisa las valoraciones e incidencias.";}});}
+        if(guided && !modalOpen){advancing=true;approve.Enabled=reject.Enabled=false;string rated=active;BeginInvoke((Action)delegate{if(closing||!guided||active!=rated){advancing=false;approve.Enabled=reject.Enabled=!busy;return;}if(choices.SelectedIndex<components.Length)choices.SelectedIndex++;else {guided=false;pause.Text="Continuar";choices.SelectedIndex=0;running.Text="Recorrido finalizado · revisa las valoraciones e incidencias.";}});}
     }
     private void StoreOutput(string category,string text){string prior=outputs.ContainsKey(category)?outputs[category]+"\r\n\r\n":"";outputs[category]=prior+DateTime.Now.ToString("HH:mm:ss")+"\r\n"+text;if(active==category)details.Text=outputs[category];}
     private void Ui(Action action){if(!closing && IsHandleCreated)try{BeginInvoke((Action)delegate{if(!closing && !IsDisposed)action();});}catch(InvalidOperationException){}}
@@ -598,9 +604,10 @@ public static class AdvancedVoice {
 
 public sealed class LivePowerTestForm:AuditTestForm {
     private readonly Label info=new Label{Dock=DockStyle.Fill,Padding=new Padding(18),Font=new Font("Segoe UI",16,FontStyle.Bold)};
-    private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();private PowerLineStatus last=PowerLineStatus.Unknown;private int changes;
-    public LivePowerTestForm():base("Batería y cargador · prueba en directo"){
+    private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();private PowerLineStatus last=PowerLineStatus.Unknown;private int changes;private readonly bool hasBattery;
+    public LivePowerTestForm(bool battery=true):base(battery?"Batería y cargador · prueba en directo":"Cargador / alimentación externa"){
+        hasBattery=battery;
         Size=new Size(850,420);Controls.Add(info);timer.Interval=1000;timer.Tick+=delegate{RefreshState();};Shown+=delegate{RefreshState();timer.Start();};FormClosed+=delegate{timer.Dispose();AuditTestLog.Write("bateria-cargador","Cambios de alimentación observados="+changes+"; requiere valoración del técnico");};
     }
-    private void RefreshState(){PowerStatus power=SystemInformation.PowerStatus;if(last!=PowerLineStatus.Unknown && power.PowerLineStatus!=last)changes++;last=power.PowerLineStatus;info.Text="Conecta y desconecta el cargador. Comprueba que el equipo sigue funcionando y que cambia su estado.\r\n\r\nAlimentación: "+power.PowerLineStatus+"\r\nBatería: "+power.BatteryChargeStatus+"\r\nCarga: "+(power.BatteryLifePercent>=0 && power.BatteryLifePercent<=1?(power.BatteryLifePercent*100).ToString("0")+" %":"No publicada")+"\r\nCambios observados: "+changes;}
+    private void RefreshState(){PowerStatus power=SystemInformation.PowerStatus;if(last!=PowerLineStatus.Unknown && power.PowerLineStatus!=last)changes++;last=power.PowerLineStatus;if(!hasBattery){info.Text="Comprueba fuente externa, cable, conector y estabilidad de alimentación.\r\n\r\nSin batería: desconecta sólo con el equipo apagado.\r\n\r\nEntrada CA publicada por Windows: "+power.PowerLineStatus+"\r\nModelo, SN y potencia del adaptador: sólo si los publica el hardware.";return;}info.Text="Conecta y desconecta el cargador. Comprueba que el equipo sigue funcionando y que cambia su estado.\r\n\r\nAlimentación: "+power.PowerLineStatus+"\r\nBatería: "+power.BatteryChargeStatus+"\r\nCarga: "+(power.BatteryLifePercent>=0 && power.BatteryLifePercent<=1?(power.BatteryLifePercent*100).ToString("0")+" %":"No publicada")+"\r\nCambios observados: "+changes;}
 }

@@ -14,7 +14,7 @@ $script:manualProcess=$null;$script:manualMode='';$script:manualStarted=$null
 $script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
 $script:counts=@{};$script:checks=@{};$script:portKeys=@{};$script:customPorts=@();$script:reviewed=$false
 $script:profilePath=Join-Path $PSScriptRoot 'perfiles_puertos.json';$script:profileLoaded=$false;$script:profileChecked=$false;$script:portIdentity=$null;$script:baseProposal=$null
-$script:photo=$false;$script:blink=$false;$script:deviceOverride='';$script:sn='CONSULTANDO…'
+$script:photo=$false;$script:blink=$false;$script:optionalOverrides=@{};$script:deviceOverride='';$script:sn='CONSULTANDO…'
 $script:net='idle';$script:ping=$null;$script:pingTask=$null;$script:hover='';$script:labelHover=''
 $script:customLabel='';$script:customLabelKey='';$script:closing=$false
 $script:stamp=Get-Date -Format 'dd/MM/yyyy · HH:mm:ss'
@@ -64,7 +64,8 @@ function Get-AdvancedContext {
         }
         if (!$rows.Count) {continue}
         $status='ready';if (!$script:data.ContainsKey($name) -and $name -ne 'Pantalla') {$status='loading'} elseif ($script:data.ContainsKey($name) -and $script:data[$name].Error) {$status='error'}
-        $sections+=@{key=$mapping[$name];title=$script:titles[$name];status=$status;rows=@($rows)}
+        $title=$script:titles[$name];if ($name -eq 'Bateria' -and (Get-OptionalHardware).battery -ne $true) {$title='CARGADOR'}
+        $sections+=@{key=$mapping[$name];title=$title;status=$status;rows=@($rows)}
     }
     # Split the displayed webcam rows into their own card without querying hardware again.
     $screen=$sections | Where-Object {$_.key -eq 'pantalla'} | Select-Object -First 1
@@ -79,7 +80,7 @@ function Get-AdvancedContext {
     $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
     $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
     $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''});display=$(if ($v) {$v.display} else {$null});socket=$(if ($v) {$v.socket} else {$null});location=$(if ($v) {$v.location} else {$null})}}
-    return @{version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
+    return @{optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
 }
 function Receive-PortResult([string]$line) {
     if (!$line.StartsWith('AUDIT_PORTS:')) {return}
@@ -163,6 +164,16 @@ function Device {
     if ($script:data.ContainsKey('Equipo') -and $script:data.Equipo.Meta.Device) {return $script:data.Equipo.Meta.Device}
     return 'Sobremesa'
 }
+function Get-OptionalHardware {
+    $raw=$null;if ($script:data.ContainsKey('Opcionales') -and $script:data.Opcionales.Meta.Optional) {$raw=$script:data.Opcionales.Meta.Optional}
+    $touch=$null;$battery=$null;$power=$null;$pending=($null -eq $raw);$evidence=@();$errors=@()
+    if ($raw) {$touch=$raw.Touchpad;$battery=$raw.Battery;$power=$raw.ExternalPower;$evidence=@($raw.Evidence);$errors=@($raw.Errors)}
+    if ($null -eq $battery -and $script:data.ContainsKey('Bateria') -and !$script:data.Bateria.Error) {$battery=[bool]$script:data.Bateria.Rows.Count}
+    if ((Device) -eq 'Sobremesa' -and $battery -ne $true) {$power=$false}
+    if ($null -eq $power) {if ($battery -eq $true -or (Device) -in @('Portátil','Mini PC','Tablet','Móvil')) {$power=$true;$evidence+='Alimentación externa según tipo de equipo/batería; no identifica físicamente el cargador'} elseif ((Device) -eq 'Sobremesa' -and $battery -ne $true) {$power=$false}}
+    foreach ($key in @('touchpad','battery','external_power')) {if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey($key)) {switch ($key) {'touchpad' {$touch=$script:optionalOverrides[$key]} 'battery' {$battery=$script:optionalOverrides[$key]} 'external_power' {$power=$script:optionalOverrides[$key]}};$pending=$false;$evidence+='Corrección del técnico: '+$key}}
+    return @{power_override=$(if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey('external_power')) {$script:optionalOverrides.external_power} else {$null});touchpad=$touch;battery=$battery;external_power=$power;pending=$pending;evidence=@($evidence);errors=@($errors)}
+}
 function Draw-Device($g,$kind,$r) {
     $pen=New-Object Drawing.Pen($script:cyan,2);$x=$r.X;$y=$r.Y;$w=$r.Width;$h=$r.Height
     try {
@@ -196,6 +207,13 @@ function Set-Ports($counts,$manual=$true,$reset=$false) {
     if ($manual) {$script:reviewed=$true}
 }
 function Lines($name) {
+    if ($name -eq 'Bateria') {
+        $optional=Get-OptionalHardware
+        if ($optional.battery -ne $true) {
+            if ($optional.external_power -eq $true) {return @((Row 'ALIMENTACIÓN' 'Externa · comprobar adaptador y conector'))}
+            return @()
+        }
+    }
     if ($name -eq 'Pantalla') {
         $rows=@()
         if (!$script:data.ContainsKey('Equipo')) {$rows+=Row 'PANTALLA' 'Consultando…'}
@@ -395,7 +413,7 @@ $panel.Add_Paint({
     Text $g "DEPARTAMENTO DE AUDITORÍA   |   $script:stamp" 11 $script:muted (Rect 16 34 ($w-80) 18) $false
     $deviceRect=Rect ($w-64) 6 48 44;Fill $g $deviceRect ([Drawing.ColorTranslator]::FromHtml('#172a37'));Draw-Device $g (Device) $deviceRect
     if (!$script:photo) {Hit 'device' '' $deviceRect}
-    $notice='';if ($Demo) {$notice='DEMO · DATOS FICTICIOS'} elseif (@($script:jobs | Where-Object {!$_.Done}).Count) {$notice='CONSULTANDO…'} elseif (@($script:data.Values | Where-Object {$_.Error}).Count) {$notice='LECTURA CON INCIDENCIAS'}
+    $notice='';if ($Demo) {$notice='DEMO · DATOS FICTICIOS'} elseif (@($script:jobs | Where-Object {!$_.Done -and $_.Name -ne 'Opcionales'}).Count) {$notice='CONSULTANDO…'} elseif (@($script:data.Values | Where-Object {$_.Error}).Count) {$notice='LECTURA CON INCIDENCIAS'}
     if ($script:reportProcess -and !$script:reportProcess.HasExited -and !$script:photo) {$notice='GENERANDO INFORME · ESPERA ANTES DE SALIR'}
     if ($notice) {Text $g $notice 11 ([Drawing.Color]::Orange) (Rect ($w-325) 14 255 25)}
     $snSize=[Math]::Min(90,$h*.07);$snText='SN: '+$script:sn
@@ -409,8 +427,9 @@ $panel.Add_Paint({
         foreach ($name in $block.Names) {
             $group=$layout.Groups[$name];$s=$group.Size
             $reserve=36;if ($name -eq 'Puertos') {$reserve=350}
+            $cardTitle=$script:titles[$name];if ($name -eq 'Bateria' -and (Get-OptionalHardware).battery -ne $true) {$cardTitle='CARGADOR'}
             $titleColor=$script:cyan;if ($name -eq 'Puertos') {if ($script:testResults['puertos'] -eq 'OK') {$titleColor=[Drawing.Color]::LightGreen} elseif ($script:testResults['puertos'] -eq 'F') {$titleColor=[Drawing.Color]::Tomato}}
-            Text $g $script:titles[$name] 12 $titleColor (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
+            Text $g $cardTitle 12 $titleColor (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
             if (!$script:photo) {
                 $x=$r.Right-34;if ($name -eq 'Puertos') {$x-=220}
                 Button $g '+' (Rect $x $y 24 24) 'plus' $name
@@ -460,13 +479,13 @@ $panel.Add_Paint({
         $g.DrawArc($pen,($power.X+11),($power.Y+11),26,26,-50,280)
         $g.DrawLine($pen,($power.X+24),($power.Y+7),($power.X+24),($power.Y+24));$pen.Dispose()
         Hit 'power' '' $power
-        $modes=@('pantalla','audio','teclado','webcam','microfono','touchpad','wifi','bluetooth')
-        $labels=@('▣ Pantalla','♫ Audio','⌨ Teclado','◉ Webcam','● Micrófono','Touchpad','Wi-Fi','Bluetooth')
+        $modes=@('pantalla','audio','teclado','webcam','microfono');if ((Get-OptionalHardware).touchpad -eq $true) {$modes+='touchpad'};$modes+=@('wifi','bluetooth')
+        $names=@{pantalla='▣ Pantalla';audio='♫ Audio';teclado='⌨ Teclado';webcam='◉ Webcam';microfono='● Micrófono';touchpad='Touchpad';wifi='Wi-Fi';bluetooth='Bluetooth'};$labels=@($modes | ForEach-Object {$names[$_]})
         $inventory=Rect (($w-128)/2) ($h-29) 128 23
         $leftW=[Math]::Min(660,$inventory.X-21)
         $x=16
-        for ($i=0;$i -lt 8;$i++) {
-             $bw=($leftW-35)/8
+        for ($i=0;$i -lt $modes.Count;$i++) {
+             $bw=($leftW-5*($modes.Count-1))/$modes.Count
             $testRect=Rect $x ($h-29) $bw 23
             Button $g $labels[$i] $testRect ('test-'+$modes[$i])
             if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
@@ -512,7 +531,16 @@ $panel.Add_MouseClick({
             $menu=New-Object Windows.Forms.ContextMenuStrip
             foreach ($name in @('Portátil','Sobremesa','Mini PC','Tablet','Móvil')) {
                 $item=$menu.Items.Add($name);$item.Checked=$name -eq (Device);$item.Add_Click({$script:deviceOverride=$this.Text;$panel.Invalidate()})
-            };$menu.Add_Closed({$this.Dispose()});$menu.Show($panel,$point)
+            }
+            [void]$menu.Items.Add('-')
+            foreach ($entry in @(@('touchpad','Touchpad'),@('battery','Batería'),@('external_power','Cargador / alimentación externa'))) {
+                $sub=New-Object Windows.Forms.ToolStripMenuItem($entry[1]);[void]$menu.Items.Add($sub)
+                foreach ($choice in @(@('Detección automática',$null),@('Presente (técnico)',$true),@('No presente (técnico)',$false))) {
+                    $item=New-Object Windows.Forms.ToolStripMenuItem($choice[0]);$item.Tag=@{Key=$entry[0];Value=$choice[1]};[void]$sub.DropDownItems.Add($item)
+                    $item.Add_Click({$key=$this.Tag.Key;$value=$this.Tag.Value;if ($null -eq $value) {$script:optionalOverrides.Remove($key)} else {$script:optionalOverrides[$key]=[bool]$value};Write-AuditLog 'hardware-opcional' ('Corrección técnico: '+$key+'='+$value);$panel.Invalidate()})
+                }
+            }
+            $menu.Add_Closed({$this.Dispose()});$menu.Show($panel,$point)
         }
         'license' {Show-LicenseMenu $point $hit.Value}
         'internet' {
@@ -578,6 +606,11 @@ $timer.Add_Tick({
             try {[void]$job.PS.BeginStop($null,$null)} catch {}; $job.Done=$true;$changed=$true
         }
     }
+    if (!$Demo -and $script:ticks % 100 -eq 0 -and !@($script:jobs | Where-Object {$_.Name -eq 'Opcionales' -and !$_.Done}).Count) {
+        $script:jobs=@($script:jobs | Where-Object {$_.Name -ne 'Opcionales' -or !$_.Done})
+        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument('Opcionales').AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
+        $script:jobs+=[pscustomobject]@{Name='Opcionales';PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
+    }
     if ($script:net -eq 'running' -and $script:pingTask.IsCompleted) {
         $script:net='failed'
         $replyStatus='No reply'
@@ -603,6 +636,7 @@ if ($Demo) {
     $script:data.Licencia=Result 'Licencia' @((Row 'WINDOWS' '11 Pro | OEM_DM | ACTIVADO' 'good'),(Row 'CLAVE OEM' 'ABCDE-12345-FGHIJ-67890-KLMNO'))
     $script:data.RAM=Result 'RAM' @((Row 'RAM TOTAL' '16 GB'),(Row 'RAM 1' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'),(Row 'RAM 2' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'))
     $script:data.Discos=Result 'Discos' @((Row 'DISCO 1' 'SSD | DEMO DISK | 512 GB | SN: DEMO-SSD-001'))
+    $script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=[bool]$Portatil;Battery=[bool]$Portatil;ExternalPower=$(if ($Portatil) {$true} else {$null});Evidence=@('DATOS SIMULADOS');Errors=@()}}
     $script:data.Bateria=Result 'Bateria' @();$script:data.Webcam=Result 'Webcam' @()
     if ($Portatil) {$script:data.Bateria=Result 'Bateria' @((Row 'BATERÍA 1' 'Carga: 86 % | Salud estimada: 88.9 %'),(Row 'ESTADO' 'Cargando | Con cargador'),(Row 'CAPACIDAD' 'Restante: 40 Wh | Máxima: 48 Wh | Diseño: 54 Wh'),(Row 'DATOS' '12 V | 18 W | 1500 mA aprox. | Ciclos: 124'));$script:data.Webcam=Result 'Webcam' @((Row 'WEBCAM 1' 'Integrated Camera | Detectada'))}
     Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false
@@ -619,7 +653,7 @@ try {
  [pscustomobject]@{Kind=$kind;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}
 }
 '@
-    foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos')) {
+    foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos','Opcionales')) {
         $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
         $script:jobs+=[pscustomobject]@{Name=$name;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
     }

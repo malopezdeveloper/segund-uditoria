@@ -21,6 +21,7 @@ using System.Runtime.Serialization.Json;
     [DataMember(Name="device")] public string Device;
     [DataMember(Name="captured")] public string Captured;
     [DataMember(Name="sections")] public AuditContextSection[] Sections;
+    [DataMember(Name="optional",EmitDefaultValue=false)] public OptionalHardwareData Optional;
     [DataMember(Name="port_verdict",EmitDefaultValue=false)] public string PortVerdict;
     [DataMember(Name="ports",EmitDefaultValue=false)] public AuditPort[] Ports;
     public static AuditContext Current;

@@ -15,6 +15,7 @@ from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
 from .manual_tests import ManualTests, MODES
+from .optional_hardware import PresenceProbe,resolve as resolve_optional
 from .audit_context import window_context
 from .snapshots import save_snapshot
 from .port_profiles import ProfileStore,identity,with_model_hints
@@ -99,6 +100,12 @@ class AuditWindow(QWidget):
         self.internet_hover = False
         self.device_rect = QRectF()
         self.device_override = None
+        self.optional_overrides={}
+        equipment=self.data.get('equipo')
+        self.optional_state=(equipment.metadata.get('optional_hardware',{}) if self.demo and equipment else {'touchpad':None,'battery':None,'external_power':None,'pending':True})
+        self.presence_probe=None if self.demo else PresenceProbe()
+        self.presence_timer=QTimer(self);self.presence_timer.setInterval(500);self.presence_timer.timeout.connect(self.poll_optional)
+        if self.presence_probe:self.presence_timer.start()
         self.shutdown_hover = False
         self.ports = PortChecklist()
         self.profile_store=profile_store or ProfileStore()
@@ -189,6 +196,7 @@ class AuditWindow(QWidget):
             event.ignore()
             return
         self.timer.stop()
+        self.presence_timer.stop()
         self.blink_timer.stop()
         self.snapshot_timer.stop()
         self.reporter.stop()
@@ -309,13 +317,37 @@ class AuditWindow(QWidget):
             self.label_editor.cancel()
         super().mousePressEvent(event)
 
+    def poll_optional(self):
+        state=self.presence_probe.poll() if self.presence_probe else None
+        if state is not None:
+            self.optional_state=state
+            self.data['opcionales']=Section('opcionales','DETECCIÓN OPCIONAL',[], 'error' if state.get('errors') else 'hidden',metadata=state)
+            self.update()
+
+    def optional_hardware(self):
+        battery=self.data.get('bateria')
+        present=bool(battery and battery.rows and battery.status not in ('hidden','loading','error'))
+        raw=self.optional_state
+        if raw.get('battery') is None and battery and battery.status=='hidden':raw={**raw,'battery':False}
+        return resolve_optional(raw,self.current_device(),present,self.optional_overrides)
+
+    def available_test_modes(self):
+        present=self.optional_hardware()
+        return [(mode,label) for mode,label in MODES if mode!='touchpad' or present.get('touchpad') is True]
+
+    def set_optional_override(self,key,value):
+        if value is None:self.optional_overrides.pop(key,None)
+        else:self.optional_overrides[key]=value
+        logging.info('Hardware opcional: corrección del técnico %s=%s',key,value)
+        self.update()
+
     def current_device(self):
         if self.device_override:return self.device_override
         equipment=self.data.get('equipo')
         detected=equipment.metadata.get('device_type') if equipment else None
         if detected in DEVICE_TYPES:return detected
         battery=self.data.get('bateria')
-        return 'portatil' if battery and battery.rows and battery.status!='hidden' else 'sobremesa'
+        return 'portatil' if battery and battery.rows and battery.status=='ready' else 'sobremesa'
 
     def set_device_type(self,kind):
         if kind in DEVICE_TYPES:
@@ -327,6 +359,13 @@ class AuditWindow(QWidget):
             action=menu.addAction(device_icon(kind),label)
             action.setCheckable(True);action.setChecked(kind==self.current_device())
             action.triggered.connect(lambda checked=False,value=kind:self.set_device_type(value))
+        menu.addSeparator()
+        for key,label in (('touchpad','Touchpad'),('battery','Batería'),('external_power','Cargador / alimentación externa')):
+            submenu=menu.addMenu(label)
+            for title,value in (('Detección automática',None),('Presente (técnico)',True),('No presente (técnico)',False)):
+                action=submenu.addAction(title);action.setCheckable(True);action.setChecked(self.optional_overrides.get(key)==value)
+                action.triggered.connect(lambda checked=False,k=key,v=value:self.set_optional_override(k,v))
+        if self.presence_probe:menu.addAction('Actualizar detección',self.presence_probe.refresh)
         menu.exec(self.mapToGlobal(self.device_rect.bottomLeft().toPoint()))
         menu.deleteLater()
 
@@ -364,6 +403,13 @@ class AuditWindow(QWidget):
         sections = []
         for name in names:
             section = self.data.get(name)
+            if name=='bateria':
+                optional=self.optional_hardware()
+                if optional.get('battery') is not True:section=None
+                if optional.get('external_power') is True and not (section and section.rows and section.status not in ('hidden','loading','error')):
+                    section=Section('bateria','CARGADOR',[Row('ALIMENTACIÓN','Externa · comprobar adaptador y conector','battery')])
+                elif optional.get('battery') is True and (section is None or section.status=='hidden'):
+                    section=Section('bateria','BATERÍA Y CARGADOR',[Row('BATERÍA','Detectada · telemetría no publicada','battery')])
             if section is None or not section.rows or section.status == 'hidden':
                 continue
             rows = [replace(row, label=label_caption(self.registry_label))
@@ -856,13 +902,15 @@ class AuditWindow(QWidget):
         photo_width=115 if self.width()>=800 else 100
         inventory=QRectF((self.width()-inventory_width)/2,rect.y(),inventory_width,22)
         left_width=min(660,inventory.left()-rect.left()-gap)
-        left_count=6 if self.width()<800 else 8
+        left_modes=[item for item in self.available_test_modes() if item[0] not in ('puertos','inventario','avanzada')]
+        first_count=sum(mode not in ('wifi','bluetooth') for mode,_ in left_modes)
+        left_count=first_count if self.width()<800 else len(left_modes)
         right_inventory=QRectF(rect.right()-(112 if self.width()>=800 else 100),rect.y(),112 if self.width()>=800 else 100,22)
-        widths=[(left_width-(left_count-1)*gap)/left_count]*8
+        widths=[(left_width-(left_count-1)*gap)/left_count]*len(left_modes)
         x=rect.x()
-        for i,(mode,label) in enumerate(MODES[:8]):
-            if i==6 and left_count==6:x=rect.x()+165
-            button=QRectF(x,rect.y()-(26 if i>=6 and left_count==6 else 0),widths[i],22)
+        for i,(mode,label) in enumerate(left_modes):
+            if i==first_count and self.width()<800:x=rect.x()+165
+            button=QRectF(x,rect.y()-(26 if i>=first_count and self.width()<800 else 0),widths[i],22)
             self.test_rects.append((mode,button))
             label=self.test_result_label(mode,label)
             active=self.manual_tests.mode==mode

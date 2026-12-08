@@ -90,7 +90,7 @@ $script:customLabel='CMAR';$script:customLabelKey='ABC'
 $row=Row 'CLAVE REGISTRO' 'ABC' 'normal' $true
 Check ((Display-Text $row) -eq 'CLAVE CMAR: ABC' -and $row.Label -eq 'CLAVE REGISTRO') 'Anotación manual sin modificar datos originales'
 # La geometría se prueba con métricas de fuente simuladas (sin GDI/WinForms).
-$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Lines','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
+$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-OptionalHardware','Device','Lines','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
 foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
 function Font($size,$bold=$true) {
  $object=[pscustomobject]@{Size=$size}
@@ -260,7 +260,7 @@ $smart=Get-SmartSummary $disk $physical $pred @()
 Check ($smart.Text -match 'SMART: N/D' -and $smart.Text -match 'Estado proveedor: correcto') 'SMART inactivo no se confunde con salud del proveedor'
 
 # Context must reuse the visible data, manual label and port flags without new queries.
-$contextFunctions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-AdvancedContext','Device'},$false)
+$contextFunctions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-AdvancedContext','Device','Get-OptionalHardware'},$false)
 foreach ($fn in $contextFunctions) {. ([scriptblock]::Create($fn.Extent.Text))}
 $script:catalog=$catalog;$script:sn='SN-CONTEXTO';$script:deviceOverride='Portátil';$script:net='ok'
 $script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS';RAM='RAM';Discos='DISCOS';Bateria='BATERÍA';Pantalla='PANTALLA'}
@@ -275,5 +275,5 @@ Check ($licence.rows[0].label -eq 'CLAVE CMAR' -and $script:data.Licencia.Rows[0
 $ports=$context.sections | Where-Object {$_.key -eq 'puertos'} | Select-Object -First 1
 Check (@($ports.rows | Where-Object {$_.value -eq 'Desmarcado'}).Count -eq 2) 'Contexto no convierte puertos desmarcados en aprobados'
 $roundtrip=$context | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json
-Check ($roundtrip.sections.Count -gt 1 -and $roundtrip.device -eq 'Portátil' -and @($roundtrip.sections | Where-Object {$_.key -eq 'bateria'}).Count -eq 0) 'Contexto JSON conserva secciones y oculta batería ausente'
+Check ($roundtrip.sections.Count -gt 1 -and $roundtrip.device -eq 'Portátil' -and $roundtrip.optional.battery -eq $false -and @($roundtrip.sections | Where-Object {$_.key -eq 'bateria' -and $_.title -eq 'CARGADOR'}).Count -eq 1) 'Contexto JSON sin batería conserva sólo cargador cuando corresponde'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

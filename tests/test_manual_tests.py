@@ -65,7 +65,7 @@ class NativeTestLaunchTests(unittest.TestCase):
     def test_click_launch_and_photo_hides_all_test_hit_areas(self):
         w=AuditWindow(sections(True));w.resize(1366,768);w.show();self.app.processEvents()
         try:
-            self.assertEqual([mode for mode,_ in w.test_rects],[m for m,_ in MODES])
+            self.assertEqual([mode for mode,_ in w.test_rects],[m for m,_ in w.available_test_modes()])
             ports=next(r for mode,r in w.test_rects if mode=='puertos')
             inventory=next(r for mode,r in w.test_rects if mode=='inventario')
             self.assertEqual(ports.center().x(),w.width()/2)
@@ -78,7 +78,7 @@ class NativeTestLaunchTests(unittest.TestCase):
                     start.assert_called_with(mode)
             w.set_photo_mode(True);self.app.processEvents()
             self.assertEqual(w.test_rects,[])
-            w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),len(MODES))
+            w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),len(w.available_test_modes()))
         finally:w.close()
 
     def test_controls_have_no_overlaps_even_on_small_screen(self):

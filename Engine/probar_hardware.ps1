@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/optional_hardware.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -145,3 +145,21 @@ if($grouped.Count -ne 1){throw 'Hub externo o Bluetooth interno contabilizados c
 if([UsbSocketRules]::Canonical([string[]]@('hub-b|2','hub-a|1')) -ne [UsbSocketRules]::Canonical([string[]]@('hub-a|1','hub-b|2'))){throw 'Puertos compañeros USB 2/3 no comparten identidad canónica'}
 Write-Output 'Lista única: créditos iniciales, inserciones, reapertura, ubicaciones estables, hubs, internos y compañeros USB comprobados.'
 if([UsbConnectorNative]::ConnectorIoctl -ne 0x220458){throw 'El lector de propiedades USB utiliza un IOCTL distinto de la consulta de metadatos'}
+
+# Optional components are filtered from both menu and guided order. Generic mouse is never a touchpad.
+if([OptionalHardwareRules]::Touchpad('Mouse PS/2',2,[string[]]@(),$true,0)){throw 'Ratón genérico identificado como touchpad'}
+if([OptionalHardwareRules]::Touchpad('Touch screen',8,[string[]]@('HID_DEVICE_UP:000D_U:0004'),$true,0)){throw 'Pantalla táctil identificada como touchpad'}
+if(![OptionalHardwareRules]::Touchpad('HID',2,[string[]]@('HID_DEVICE_UP:000D_U:0005'),$true,0)){throw 'No se reconoce colección HID de touchpad'}
+if([OptionalHardwareRules]::Touchpad('Touchpad',7,[string[]]@(),$false,0)){throw 'Se admite dispositivo histórico ausente'}
+$desktop=[AuditContext]::new();$desktop.Device='Sobremesa';$desktop.Optional=[OptionalHardwareData]@{Touchpad=$false;Battery=$false;ExternalPower=$true}
+$available=[ComponentInfo]::Available($desktop);if(@($available | Where-Object {$_.Key -in @('touchpad','battery')}).Count){throw 'Sobremesa sin componentes recibe pruebas opcionales'}
+$desktop.Optional.Touchpad=$true;$available=[ComponentInfo]::Available($desktop)
+if(!@($available | Where-Object {$_.Key -eq 'touchpad'}).Count){throw 'Touchpad externo de sobremesa descartado por tipo de equipo'}
+$desktop.Optional.Touchpad=$false;$desktop.Device='Mini PC';$desktop.Optional.ExternalPower=$null;$available=[ComponentInfo]::Available($desktop)
+$power=@($available | Where-Object {$_.Key -eq 'battery'})
+if($power.Count -ne 1 -or $power[0].Name -notmatch '^Cargador'){throw 'Mini sin batería no conserva sólo la prueba de fuente externa'}
+$desktop.Device='Portátil';$desktop.Optional.Battery=$true;$desktop.Optional.Touchpad=$true
+if([ComponentInfo]::Available($desktop).Length -ne [ComponentInfo]::All.Length){throw 'Portátil con todos los componentes pierde pruebas'}
+$desktop.Device='Sobremesa';$desktop.Optional.Battery=$false;$desktop.Optional.PowerOverride=$true
+if(!@([ComponentInfo]::Available($desktop) | Where-Object {$_.Key -eq 'battery'}).Count){throw 'Corrección manual de fuente externa no se respeta'}
+Write-Output 'Opcionales: sobremesa sin periféricos, touchpad externo, mini con fuente y portátil con batería filtrados correctamente.'
