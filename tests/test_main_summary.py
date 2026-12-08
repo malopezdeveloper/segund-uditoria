@@ -11,11 +11,15 @@ class DetectionSummaryTests(unittest.TestCase):
                 return [dict(Name='Teclado HID',PNPClass='Keyboard'),dict(Name='Teclado HID',PNPClass='Keyboard'),
                         dict(Name='Micrófono (Realtek)',PNPClass='AudioEndpoint'),
                         dict(Name='Altavoces Realtek',PNPClass='AudioEndpoint'),
+                        dict(Name='Speakers desconectados',PNPClass='AudioEndpoint',Present=False),
+                        dict(Name='Speaker controller',PNPClass='Media'),
+                        dict(Name='HDMI Output',PNPClass='AudioEndpoint'),
                         dict(Name='Microphone antiguo',PNPClass='AudioEndpoint',ConfigManagerErrorCode=45),
                         dict(Name='Controlador Microphone',PNPClass='Media'),
                         dict(Name='Precision Touchpad',PNPClass='Mouse')]
         state=detect(Provider())
         self.assertEqual(state['microphones'],['Micrófono (Realtek)'])
+        self.assertEqual(state['speakers'],['Altavoces Realtek'])
         self.assertEqual(state['keyboards'],['Teclado HID'])
         self.assertEqual(state['touchpads'],['Precision Touchpad'])
 
@@ -34,7 +38,7 @@ class MainSummaryTests(unittest.TestCase):
             w.optional_state.update(keyboards=['Teclado USB'],microphones=['Micrófono USB'],touchpads=[],touchpad=False)
             w.data['pantalla'].rows=[Row('PANTALLA '+str(i),'1920 × 1080','screen') for i in range(1,5)]
             w.show();self.app.processEvents()
-            self.assertEqual([r.label for r in w.visible(['entrada'])[0].rows],['MICRÓFONO','TECLADO'])
+            self.assertEqual([r.label for r in w.visible(['entrada'])[0].rows],['MICRÓFONO','ALTAVOCES','TECLADO'])
             self.assertEqual(len(w.visible(['pantalla'])[0].rows),2)
             self.assertEqual(len(w.data['pantalla'].rows),4)  # Compact display keeps original facts.
             left={s.key for s in w.last_blocks[0].sections}

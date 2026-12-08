@@ -4,9 +4,9 @@ Aplicación Windows para fotografiar la información del equipo durante la audit
 
 ## Resumen principal de pantalla y entradas
 
-En Python y PowerShell, el bloque izquierdo muestra la resolución actual (también en sobremesas), pantalla principal, micrófono y teclado publicados por Windows, y touchpad sólo cuando está detectado o indicado por el técnico. Una línea por entrada y un máximo de dos para las pantallas; con más monitores se resume el total. La RAM aprovecha el bloque derecho, debajo de batería/webcam, para conservar letra grande.
+En Python y PowerShell, el bloque izquierdo muestra la resolución actual (también en sobremesas), pantalla principal, micrófono, altavoces y teclado publicados por Windows, y touchpad sólo cuando está detectado o indicado por el técnico. Una línea por entrada y un máximo de dos para las pantallas; con más monitores se resume el total. La RAM aprovecha el bloque derecho, debajo de batería/webcam, para conservar letra grande.
 
-Los nombres de entradas proceden del inventario PnP presente, consultado en segundo plano y actualizado periódicamente. El micrófono se identifica como endpoint de entrada con nombre de micrófono; un controlador de audio por sí solo no lo acredita. «No identificado» indica que Windows no lo ha identificado, no una prueba fallida ni ausencia confirmada. «Detectado» acredita presencia, no funcionamiento; se mantienen las pruebas manuales. Los nombres completos se conservan en el contexto del informe aunque la línea visible se abrevie.
+Los nombres de entradas proceden del inventario PnP presente, consultado en segundo plano y actualizado periódicamente. Micrófono y altavoces se identifican por sus endpoints de audio y nombres publicados; no se presupone que una salida de altavoces sea integrada ni que emita sonido correctamente; un controlador de audio por sí solo no lo acredita. «No identificado» indica que Windows no lo ha identificado, no una prueba fallida ni ausencia confirmada. «Detectado» acredita presencia, no funcionamiento; se mantienen las pruebas manuales. Los nombres completos se conservan en el contexto del informe aunque la línea visible se abrevie.
 
 ## Probar la aplicación Python
 

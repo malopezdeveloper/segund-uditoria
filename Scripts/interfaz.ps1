@@ -18,7 +18,7 @@ $script:photo=$false;$script:blink=$false;$script:optionalOverrides=@{};$script:
 $script:net='idle';$script:ping=$null;$script:pingTask=$null;$script:hover='';$script:labelHover=''
 $script:customLabel='';$script:customLabelKey='';$script:closing=$false
 $script:stamp=Get-Date -Format 'dd/MM/yyyy · HH:mm:ss'
-$script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS Y LICENCIA';Bateria='BATERÍA';Pantalla='PANTALLA';Webcam='WEBCAM';Entrada='DISPOSITIVOS DE ENTRADA';RAM='MEMORIA RAM';Discos='ALMACENAMIENTO';Puertos='Puertos Disponibles'}
+$script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS Y LICENCIA';Bateria='BATERÍA';Pantalla='PANTALLA';Webcam='WEBCAM';Entrada='AUDIO Y ENTRADAS';RAM='MEMORIA RAM';Discos='ALMACENAMIENTO';Puertos='Puertos Disponibles'}
 $script:bg=[Drawing.ColorTranslator]::FromHtml('#0a101c')
 $script:card=[Drawing.ColorTranslator]::FromHtml('#101d2d')
 $script:cyan=[Drawing.Color]::Turquoise;$script:muted=[Drawing.Color]::LightSteelBlue
@@ -170,7 +170,7 @@ function Get-OptionalHardware {
     if ((Device) -eq 'Sobremesa' -and $battery -ne $true) {$power=$false}
     if ($null -eq $power) {if ($battery -eq $true -or (Device) -in @('Portátil','Mini PC','Tablet','Móvil')) {$power=$true;$evidence+='Alimentación externa según tipo de equipo/batería; no identifica físicamente el cargador'} elseif ((Device) -eq 'Sobremesa' -and $battery -ne $true) {$power=$false}}
     foreach ($key in @('touchpad','battery','external_power')) {if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey($key)) {switch ($key) {'touchpad' {$touch=$script:optionalOverrides[$key]} 'battery' {$battery=$script:optionalOverrides[$key]} 'external_power' {$power=$script:optionalOverrides[$key]}};$pending=$false;$evidence+='Corrección del técnico: '+$key}}
-    return @{power_override=$(if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey('external_power')) {$script:optionalOverrides.external_power} else {$null});touchpad=$touch;battery=$battery;external_power=$power;pending=$pending;evidence=@($evidence);errors=@($errors);keyboards=@($(if ($raw) {$raw.Keyboards}));microphones=@($(if ($raw) {$raw.Microphones}));touchpads=@($(if ($raw) {$raw.Touchpads}))}
+    return @{power_override=$(if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey('external_power')) {$script:optionalOverrides.external_power} else {$null});touchpad=$touch;battery=$battery;external_power=$power;pending=$pending;evidence=@($evidence);errors=@($errors);keyboards=@($(if ($raw) {$raw.Keyboards}));microphones=@($(if ($raw) {$raw.Microphones}));speakers=@($(if ($raw) {$raw.Speakers}));touchpads=@($(if ($raw) {$raw.Touchpads}))}
 }
 function Draw-Device($g,$kind,$r) {
     $pen=New-Object Drawing.Pen($script:cyan,2);$x=$r.X;$y=$r.Y;$w=$r.Width;$h=$r.Height
@@ -214,7 +214,7 @@ function Lines($name) {
     }
     if ($name -eq 'Entrada') {
         $optional=Get-OptionalHardware;$rows=@()
-        foreach ($item in @(@('microphones','MICRÓFONO'),@('keyboards','TECLADO'),@('touchpads','TOUCHPAD'))) {
+        foreach ($item in @(@('microphones','MICRÓFONO'),@('speakers','ALTAVOCES'),@('keyboards','TECLADO'),@('touchpads','TOUCHPAD'))) {
             if ($item[0] -eq 'touchpads' -and $optional.touchpad -ne $true) {continue}
             $values=@($optional[$item[0]] | Where-Object {$_} | ForEach-Object {([string]$_ -replace '\s+',' ').Trim()} | Select-Object -Unique)
             if ($values.Count) {
@@ -649,7 +649,7 @@ if ($Demo) {
     $script:data.Licencia=Result 'Licencia' @((Row 'WINDOWS' '11 Pro | OEM_DM | ACTIVADO' 'good'),(Row 'CLAVE OEM' 'ABCDE-12345-FGHIJ-67890-KLMNO'))
     $script:data.RAM=Result 'RAM' @((Row 'RAM TOTAL' '16 GB'),(Row 'RAM 1' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'),(Row 'RAM 2' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'))
     $script:data.Discos=Result 'Discos' @((Row 'DISCO 1' 'SSD | DEMO DISK | 512 GB | SN: DEMO-SSD-001'))
-    $script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=[bool]$Portatil;Battery=[bool]$Portatil;ExternalPower=$(if ($Portatil) {$true} else {$null});Keyboards=@('Teclado HID');Microphones=$(if ($Portatil) {@('Micrófono integrado')} else {@()});Touchpads=$(if ($Portatil) {@('Precision Touchpad')} else {@()});Evidence=@('DATOS SIMULADOS');Errors=@()}}
+    $script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=[bool]$Portatil;Battery=[bool]$Portatil;ExternalPower=$(if ($Portatil) {$true} else {$null});Keyboards=@('Teclado HID');Speakers=$(if ($Portatil) {@('Altavoces (Realtek Audio)')} else {@()});Microphones=$(if ($Portatil) {@('Micrófono integrado')} else {@()});Touchpads=$(if ($Portatil) {@('Precision Touchpad')} else {@()});Evidence=@('DATOS SIMULADOS');Errors=@()}}
     $script:data.Bateria=Result 'Bateria' @();$script:data.Webcam=Result 'Webcam' @()
     if ($Portatil) {$script:data.Bateria=Result 'Bateria' @((Row 'BATERÍA 1' 'Carga: 86 % | Salud estimada: 88.9 %'),(Row 'ESTADO' 'Cargando | Con cargador'),(Row 'CAPACIDAD' 'Restante: 40 Wh | Máxima: 48 Wh | Diseño: 54 Wh'),(Row 'DATOS' '12 V | 18 W | 1500 mA aprox. | Ciclos: 124'));$script:data.Webcam=Result 'Webcam' @((Row 'WEBCAM 1' 'Integrated Camera | Detectada'))}
     Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false

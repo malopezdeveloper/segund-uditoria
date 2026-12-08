@@ -405,12 +405,12 @@ class AuditWindow(QWidget):
             section = self.data.get(name)
             if name=='entrada':
                 optional=self.optional_hardware();rows=[]
-                for field,label in (('microphones','MICRÓFONO'),('keyboards','TECLADO'),('touchpads','TOUCHPAD')):
+                for field,label in (('microphones','MICRÓFONO'),('speakers','ALTAVOCES'),('keyboards','TECLADO'),('touchpads','TOUCHPAD')):
                     if field=='touchpads' and optional.get('touchpad') is not True:continue
                     values=list(dict.fromkeys(' '.join(str(v).split()) for v in optional.get(field,[]) if v))
                     value=(values[0][:76]+('…' if len(values[0])>76 else '')+(' | +'+str(len(values)-1)+' más' if len(values)>1 else '')+' | Detectado') if values else ('Consultando…' if optional.get('pending') else 'Nombre no disponible' if field=='touchpads' else 'No identificado')
                     rows.append(Row(label,value,'info'))
-                section=Section('entrada','DISPOSITIVOS DE ENTRADA',rows)
+                section=Section('entrada','AUDIO Y ENTRADAS',rows)
             if name=='pantalla' and section and len(section.rows)>2:
                 section=replace(section,rows=[section.rows[0],Row('PANTALLAS',str(len(section.rows))+' conectadas','screen')])
             if name=='bateria':

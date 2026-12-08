@@ -19,7 +19,7 @@ def touchpad_record(row):
     return any(TOUCHPAD_HID.search(str(value)) for value in ids)
 
 def detect(provider):
-    state={'touchpad':None,'battery':None,'external_power':None,'pending':False,'evidence':[],'errors':[],'keyboards':[],'microphones':[],'touchpads':[]}
+    state={'touchpad':None,'battery':None,'external_power':None,'pending':False,'evidence':[],'errors':[],'keyboards':[],'microphones':[],'speakers':[],'touchpads':[]}
     good=0;found=False
     queries=("SELECT Name, Description, PointingType, PNPDeviceID, ConfigManagerErrorCode FROM Win32_PointingDevice",
              "SELECT Name, PNPClass, PNPDeviceID, HardwareID, CompatibleID, Present, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE Present=True")
@@ -32,6 +32,7 @@ def detect(provider):
                 category=str(row.get('PNPClass') or '').lower()
                 if present and category=='keyboard' and name and name not in state['keyboards']:state['keyboards'].append(name)
                 if present and category=='audioendpoint' and re.search(r'microphone|micr[oó]fono|microfon|mikrofon',name,re.I) and name not in state['microphones']:state['microphones'].append(name)
+                if present and category=='audioendpoint' and re.search(r'altavoces|altavoz|speakers?|haut.parleurs?|lautsprecher|alto.falantes?',name,re.I) and name not in state['speakers']:state['speakers'].append(name)
                 if touchpad_record(row):
                     found=True;state['evidence'].append('Touchpad: '+str(row.get('Name') or row.get('PNPDeviceID') or 'HID 0D/05'))
                     if name and name not in state['touchpads']:state['touchpads'].append(name)

@@ -277,12 +277,12 @@ Check (@($ports.rows | Where-Object {$_.value -eq 'Desmarcado'}).Count -eq 2) 'C
 $roundtrip=$context | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json
 Check ($roundtrip.sections.Count -gt 1 -and $roundtrip.device -eq 'Portátil' -and $roundtrip.optional.battery -eq $false -and @($roundtrip.sections | Where-Object {$_.key -eq 'bateria' -and $_.title -eq 'CARGADOR'}).Count -eq 1) 'Contexto JSON sin batería conserva sólo cargador cuando corresponde'
 
-$script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=$false;Battery=$false;ExternalPower=$null;Evidence=@();Errors=@();Keyboards=@('Teclado HID');Microphones=@('Micrófono USB');Touchpads=@()}}
+$script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=$false;Battery=$false;ExternalPower=$null;Evidence=@();Errors=@();Keyboards=@('Teclado HID');Microphones=@('Micrófono USB');Speakers=@('Altavoces Realtek');Touchpads=@()}}
 $inputRows=Lines 'Entrada'
-Check ($inputRows.Count -eq 2 -and $inputRows[0].Value -match 'Micrófono USB' -and $inputRows[1].Value -match 'Teclado HID') 'Resumen de entradas reales, sin touchpad ausente'
+Check ($inputRows.Count -eq 3 -and $inputRows[0].Value -match 'Micrófono USB' -and $inputRows[1].Value -match 'Altavoces Realtek' -and $inputRows[2].Value -match 'Teclado HID') 'Resumen de entradas reales, sin touchpad ausente'
 $script:data.Opcionales.Meta.Optional.Touchpad=$true;$script:data.Opcionales.Meta.Optional.Touchpads=@('Precision Touchpad')
 $inputRows=Lines 'Entrada'
-Check ($inputRows.Count -eq 3 -and $inputRows[2].Value -match 'Precision Touchpad') 'Touchpad presente añade una sola línea'
+Check ($inputRows.Count -eq 4 -and $inputRows[3].Value -match 'Precision Touchpad') 'Touchpad presente añade una sola línea'
 $script:data.Pantalla=Result 'Pantalla' @((Row 'PANTALLA' '1920 × 1080 | Principal'))
 $layout=Layout $null 14 $area @{} $false
 Check ($layout.Blocks[0].Names -contains 'Entrada' -and $layout.Blocks[0].Names -contains 'Pantalla') 'Pantalla y entradas en el bloque izquierdo'
