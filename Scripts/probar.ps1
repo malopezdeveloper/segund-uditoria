@@ -297,4 +297,27 @@ $script:testResults=@{};$script:panel=[pscustomobject]@{};$script:panel | Add-Me
 $packet=@{inventory_edited=$true;ports=@(@{label='HDMI 1';kind='HDMI';verified=$false;evidence=''})}|ConvertTo-Json -Compress -Depth 10
 Receive-PortResult ('AUDIT_PORTS:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($packet)))
 Check ($script:counts.HDMI -eq 1 -and (Ports).Count -eq 1 -and $null -ne $script:portVerification) 'Corregir inventario desde prueba y sincronizar pantalla principal'
+
+
+Add-Type -Path (Join-Path $PSScriptRoot 'smbios_ports.cs')
+function New-SmbiosEntry([int]$handle,[string]$name,[int]$external=255,[int]$port=28) {
+ return [byte[]](@(8,9,($handle-band 255),($handle-shr 8),1,0,2,$external,$port)+[Text.Encoding]::UTF8.GetBytes("J1`0$name`0`0"))
+}
+$table=[byte[]]((New-SmbiosEntry 1 'HDMI')+(New-SmbiosEntry 2 'USB-C' 35 16)+(New-SmbiosEntry 3 'Internal header' 0)+(New-SmbiosEntry 1 'HDMI'))
+$parsed=[SmbiosPorts]::Parse($table)
+Check ($parsed.Records.Count -eq 3 -and $parsed.Errors.Count -eq 1) 'SMBIOS tipo 8 conserva registros y descarta handle duplicado'
+Check ($parsed.Records[0].Kind -eq 'HDMI' -and $parsed.Records[1].Kind -eq 'USB-C' -and $null -eq $parsed.Records[2].Kind) 'SMBIOS clasifica externos sin contar header interno'
+Check (([SmbiosPorts]::Parse([byte[]]@(8))).Errors.Count -gt 0 -and ([SmbiosPorts]::Parse([byte[]]@(8,2,0,0))).Errors.Count -gt 0) 'SMBIOS rechaza estructura truncada o longitud inválida'
+$raw=[byte[]](@(0,3,7,0)+[BitConverter]::GetBytes([uint32]$table.Length)+$table)
+Check (([SmbiosPorts]::ParseRaw($raw)).Version -eq '3.7') 'SMBIOS decodifica cabecera RSMB con versión'
+Check (([SmbiosPorts]::Kind('Video',255,28)) -eq 'Vídeo (tipo N/D)') 'SMBIOS vídeo genérico no inventa HDMI o DisplayPort'
+$rawCounts=Get-SmbiosCounts $parsed.Records
+Check ($rawCounts.HDMI -eq 1 -and $rawCounts['USB-C'] -eq 1 -and $rawCounts.Count -eq 2) 'SMBIOS suma sólo conectores externos clasificados'
+
+
+$script:fixtures=@{'MSSmBios_RawSMBiosTables'=@([pscustomobject]@{SMBiosData=(New-SmbiosEntry 1 'HDMI')});'Win32_PortConnector'=@([pscustomobject]@{ExternalReferenceDesignator='HDMI 1';PortType=28;Tag='A'},[pscustomobject]@{ExternalReferenceDesignator='HDMI 2';PortType=28;Tag='B'})}
+# Inject the table reader for Windows too: this check must not depend on host firmware.
+function Read-SmbiosConnectors {return ,@(([SmbiosPorts]::Parse((New-SmbiosEntry 1 'HDMI'))).Records)}
+$fromFirmware=Get-AuditData 'Puertos' $catalog
+Check ($fromFirmware.Meta.Counts.HDMI -eq 1 -and $fromFirmware.Meta.Counts.Count -eq 1) 'SMBIOS directo tiene prioridad, sin duplicar la proyección WMI'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

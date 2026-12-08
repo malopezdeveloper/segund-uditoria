@@ -6,6 +6,7 @@ from .diagnostics import error_details
 from .display_ports import native_targets,video_counts
 from .usb_ports import usb_counts
 from .network_ports import ethernet_count
+from .smbios_ports import read_connectors, counts as firmware_counts
 from .ports import MAX_PER_TYPE, default_usb_counts
 
 USB_FAMILY = {'USB (tipo N/D)', 'USB-A', 'USB-C', 'USB-C/Thunderbolt', 'USB-B', 'miniUSB', 'microUSB'}
@@ -48,7 +49,7 @@ def connector_kind(record):
     return None
 
 
-def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, video_targets=(), legacy_adapters=(), pnp_devices=()):
+def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, video_targets=(), legacy_adapters=(), pnp_devices=(), firmware_records=()):
     inventory = Counter()
     seen = set()
     for record in connectors:
@@ -57,6 +58,9 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, vid
         if kind and identity and (kind, identity) not in seen:
             inventory[kind] += 1
             seen.add((kind, identity))
+    # A complete Type 8 table takes precedence over its WMI projection.
+    # This also prevents generic WMI video + named raw HDMI becoming two ports.
+    if firmware_records:inventory=Counter(firmware_counts(firmware_records))
     counts = dict(inventory)
     native = usb_counts(usb_records)
     # Sources describe the same connectors: don't add SMBIOS + USB root-hub counts.
@@ -87,7 +91,8 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, vid
     if serial:
         counts['Serie RS232'] = max(counts.get('Serie RS232', 0), len(serial))
     sources = []
-    if inventory: sources.append('Conectores publicados por el equipo (SMBIOS)')
+    if inventory: sources.append('Conectores publicados por el equipo (SMBIOS/WMI)')
+    if firmware_records:sources.append('SMBIOS directo: estructuras tipo 8, sin perfiles de modelo')
     if usb_records: sources.append('Hubs raíz USB y propiedades de conectores')
     if ethernet: sources.append('Controladores Ethernet físicos')
     if monitors: sources.append('Conexiones de vídeo comunicadas por el controlador')
@@ -102,6 +107,7 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, vid
 def collect_port_proposal(wmi):
     from .usb_ports import root_usb_ports
     connectors = wmi.optional('SELECT Tag, ExternalReferenceDesignator, ConnectorType, PortType FROM Win32_PortConnector')
+    firmware=read_connectors(wmi)
     # Native USB failure leaves the other sources available.
     try:
         usb = root_usb_ports()
@@ -116,4 +122,9 @@ def collect_port_proposal(wmi):
     try: targets=native_targets()
     except (OSError,ValueError) as exc:
         logging.getLogger(__name__).warning('CCD no disponible: %s',error_details(exc));targets=[]
-    return propose_ports(connectors, usb, adapters, monitors, serial,targets,legacy,devices)
+    proposal=propose_ports(connectors, usb, adapters, monitors, serial,targets,legacy,devices,firmware['records'] if not firmware['errors'] else ())
+    proposal['firmware']=firmware
+    if firmware['errors']:proposal['notes'].append('SMBIOS directo incompleto/no disponible: se conserva WMI; detalles en el log.')
+    if not firmware['records']:proposal['notes'].append('SMBIOS directo: firmware sin conectores tipo 8 o lectura no disponible; consultar log.')
+    elif any(not record.get('kind') for record in firmware['records']):proposal['notes'].append('SMBIOS contiene conectores internos o sin tipo identificable; detalles en el log.')
+    return proposal

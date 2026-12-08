@@ -91,6 +91,28 @@ function Is-UsbDisk($disk,$buses,$physical) {
     }
     return $physical.Count -eq 1 -and [string]$physical[0].BusType -in '4','1394','7','USB','12','SD','9','iSCSI'
 }
+function Read-SmbiosConnectors {
+    try {
+        if (!('SmbiosPorts' -as [type])) {Add-Type -Path (Join-Path $PSScriptRoot 'smbios_ports.cs')}
+        $source='GetSystemFirmwareTable/RSMB'
+        try {$result=[SmbiosPorts]::ParseRaw([SmbiosPorts]::ReadRaw())}
+        catch {
+            Write-AuditLog 'SMBIOS' 'RSMB no disponible; se intenta tabla WMI sin procesar.' $_ 'WARN'
+            $raw=@(Query 'MSSmBios_RawSMBiosTables' 'root/wmi')
+            if (!$raw.Count) {throw 'Tabla SMBIOS WMI sin registros'}
+            $result=[SmbiosPorts]::Parse([byte[]]$raw[0].SMBiosData);$source='MSSmBios_RawSMBiosTables'
+        }
+        Write-AuditLog 'SMBIOS' ("fuente=$source; version="+$result.Version+"; tipo8="+$result.Records.Count)
+        foreach ($issue in $result.Errors) {Write-AuditLog 'SMBIOS' $issue $null 'WARN'}
+        foreach ($port in $result.Records) {Write-AuditLog 'SMBIOS-tipo8' ($port.ToString())}
+        if (!$result.Records.Count) {Write-AuditLog 'SMBIOS' 'Firmware sin estructuras tipo 8; no declara inventario de conectores.' $null 'WARN'}
+        if ($result.Errors.Count) {Write-AuditLog 'SMBIOS' 'Tabla incompleta: se conserva el inventario WMI para no usar un recuento parcial.' $null 'WARN';return ,@()}
+        return ,@($result.Records)
+    } catch {Write-AuditLog 'SMBIOS' 'No se pudo leer el inventario de conectores del firmware.' $_ 'WARN';return ,@()}
+}
+function Get-SmbiosCounts($records) {
+    $counts=@{};foreach ($port in $records) {if ($port.Kind) {$counts[$port.Kind]=1+[int]$counts[$port.Kind]}};return $counts
+}
 function Get-AuditData($kind,$catalog) {
     switch ($kind) {
         'Opcionales' {
@@ -216,7 +238,11 @@ function Get-AuditData($kind,$catalog) {
                 $id=[string]$port.Tag;if (!$id) {$id=$name};$id="$type/$id"
                 if ($type -and !$seen.ContainsKey($id)) {$seen[$id]=$true;$counts[$type]=1+[int]$counts[$type]}
             }
-            if ($counts.Count) {$sources+='Conectores externos del firmware'}
+            if ($counts.Count) {$sources+='Conectores externos del firmware (WMI)'}
+            $smbios=Read-SmbiosConnectors;$smbiosCounts=Get-SmbiosCounts $smbios
+            # Tabla completa prioritaria; no sumar la proyección WMI de esos mismos puertos.
+            if ($smbios.Count) {$counts=$smbiosCounts}
+            if ($smbios.Count) {$sources+='SMBIOS directo: estructuras tipo 8'}
             $network=@(Optional 'MSFT_NetAdapter' 'root/StandardCimv2')
             $legacy=@(Optional 'Win32_NetworkAdapter')
             $pnpNet=@(Optional 'Win32_PnPEntity' 'root/cimv2' "PNPClass='Net' OR ConfigManagerErrorCode=28")
@@ -234,7 +260,7 @@ function Get-AuditData($kind,$catalog) {
             $serial=@(Optional 'Win32_SerialPort' | Where-Object {$_.PNPDeviceID -match '^(PCI|ACPI)\\'})
             if ($serial.Count) {$counts['Serie RS232']=[Math]::Max([int]$counts['Serie RS232'],$serial.Count)}
             foreach ($key in @($counts.Keys)) {$counts[$key]=[Math]::Min(32,$counts[$key])}
-            return (Result $kind @() @{Counts=$counts;Sources=$sources;Note='Propuesta editable; no cuenta puertos USB desde el número de controladores o dispositivos conectados.'})
+            return (Result $kind @() @{Counts=$counts;Sources=$sources;Smbios=$smbios;Note='Propuesta editable; no cuenta puertos USB desde el número de controladores o dispositivos conectados.'})
         }
     }
 }

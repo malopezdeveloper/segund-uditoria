@@ -14,6 +14,14 @@ Almacenamiento excluye unidades USB/UASP identificadas por bus, memorias extraí
 
 Los nombres de entradas proceden del inventario PnP presente, consultado en segundo plano y actualizado periódicamente. Micrófono y altavoces se identifican por sus endpoints de audio y nombres publicados; no se presupone que una salida de altavoces sea integrada ni que emita sonido correctamente; un controlador de audio por sí solo no lo acredita. «No identificado» indica que Windows no lo ha identificado, no una prueba fallida ni ausencia confirmada. «Detectado» acredita presencia, no funcionamiento; se mantienen las pruebas manuales. Los nombres completos se conservan en el contexto del informe aunque la línea visible se abrevie.
 
+## Conectores declarados en firmware: SMBIOS directo
+
+Python y PowerShell consultan `GetSystemFirmwareTable(RSMB)` y decodifican las estructuras **SMBIOS Tipo 8**, con alternativa `MSSmBios_RawSMBiosTables` si falla la API. Una tabla Tipo 8 completa tiene prioridad sobre su proyección `Win32_PortConnector`; no se suman ambas. Si la tabla está dañada o no publica Tipo 8, se conserva la alternativa WMI y el resto de fuentes disponibles.
+
+La lectura distingue conector externo, referencia interna, nombre del conector y tipo de puerto; ignora los declarados internos/sin conector externo. Usa códigos SMBIOS originales, distintos de algunos códigos CIM. HDMI/DisplayPort se identifican cuando están nombrados explícitamente; el código genérico de vídeo no basta y se muestra como **Vídeo (tipo N/D)**. No hay perfiles nuevos por modelo ni recuento a partir de rutas de la GPU.
+
+El log del SN en `snapshoot` registra método, versión cuando está disponible, cada Tipo 8 (handle, referencias y códigos), estructuras inválidas, duplicados y ausencia de declaración. No guarda el volcado completo del firmware. Es una declaración del fabricante, **no una prueba de funcionamiento**; si el firmware omite HDMI, esta lectura no puede recuperarlo ni demostrar que no exista. Las correcciones del técnico mantienen prioridad.
+
 ## Probar la aplicación Python
 
 En el **PC de desarrollo**, instala Python **3.12 de 64 bits**. Descarga el repositorio completo desde **Code → Download ZIP**, extráelo y ejecuta:
