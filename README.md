@@ -6,21 +6,25 @@ Aplicación Windows para fotografiar la información del equipo durante la audit
 
 En Python y PowerShell, el bloque izquierdo muestra equipo, licencia, resolución y **RAM siempre a la izquierda**. **Audio y entradas siempre a la derecha**, junto a batería/webcam: micrófono, altavoces, teclado y touchpad sólo cuando está detectado o indicado por el técnico. Una línea por entrada y un máximo de dos para las pantallas; con más monitores se resume el total.
 
-El inventario físico de vídeo **no se calcula a partir de rutas CCD ni de tecnologías WMI de monitores**: pueden ser rutas inactivas o vídeo por USB-C/bases. Se conservan como diagnóstico en el log; el inventario usa conectores explícitos del firmware, perfil del modelo o corrección del técnico. Si Windows no publica las tomas reales, hay que introducirlas; una ruta DisplayPort no demuestra un DisplayPort físico.
+## Prueba de puertos mediante inserciones
 
-En **Probar puertos → Editar lista de puertos**, cambia las cantidades (0 elimina la toma). La lista se sincroniza con la pantalla principal y las pruebas avanzadas durante la sesión. Conserva las comprobaciones que caben en el nuevo inventario y los puertos añadidos quedan pendientes. Esta corrección no guarda automáticamente un perfil por modelo.
+En Python y PowerShell la pantalla principal empieza sin puertos. **Probar puertos** abre una sola lista vacía en la primera prueba: espera a que termine «Preparando detección» y conecta dispositivos/cables directamente al equipo, sin bases ni adaptadores. Las conexiones ya presentes al iniciar se toman como referencia, sin contabilizarlas: desconecta, espera a que el programa observe la retirada y reconecta para probarlas.
+
+Cada nueva toma con comunicación e identidad estable se añade en verde y aparece en la pantalla principal. La clave procede de la topología del conector USB (incluyendo información de puertos compañeros cuando está disponible), del conector de vídeo publicado por el controlador o del adaptador LAN físico; **no del SN, nombre ni número de funciones del periférico**. Cambiar de dispositivo, repetir inserciones o desconectar no aumenta el recuento de una toma reconocida. La misma unidad probada en otra toma sí puede registrar esa otra ubicación. Los dispositivos tras un hub se agrupan bajo la toma del equipo.
+
+Se conservan las comprobaciones y la identidad de sus tomas al volver a abrir la prueba durante esta sesión. El formulario mantiene ✓/✕ del técnico y no permite añadir cantidades mediante el antiguo editor. Las propuestas de firmware/controladores y los perfiles guardados ya no rellenan la pantalla principal; permanecen como diagnóstico. Los resultados sin identidad estable se omiten, se notifican y se registran en el log. La detección automática depende de lo que exponga el controlador: no todos los conectores (por ejemplo ciertos jacks) ofrecen información suficiente. Las rutas DisplayPort que no permiten distinguir una toma DP de vídeo por USB-C no se contabilizan automáticamente como otro conector físico. El recuento representa **tomas comprobadas**, no un inventario completo ni una certificación de todos los conectores del chasis.
 
 Almacenamiento excluye unidades USB/UASP identificadas por bus, memorias extraíbles, tarjetas SD y almacenamiento externo identificado (1394/iSCSI). Un SSD interno NVMe/SATA permanece visible; «flash» no significa excluir SSD internos.
 
 Los nombres de entradas proceden del inventario PnP presente, consultado en segundo plano y actualizado periódicamente. Micrófono y altavoces se identifican por sus endpoints de audio y nombres publicados; no se presupone que una salida de altavoces sea integrada ni que emita sonido correctamente; un controlador de audio por sí solo no lo acredita. «No identificado» indica que Windows no lo ha identificado, no una prueba fallida ni ausencia confirmada. «Detectado» acredita presencia, no funcionamiento; se mantienen las pruebas manuales. Los nombres completos se conservan en el contexto del informe aunque la línea visible se abrevie.
 
-## Conectores declarados en firmware: SMBIOS directo
+## Diagnóstico de firmware: SMBIOS directo
 
-Python y PowerShell consultan `GetSystemFirmwareTable(RSMB)` y decodifican las estructuras **SMBIOS Tipo 8**, con alternativa `MSSmBios_RawSMBiosTables` si falla la API. Una tabla Tipo 8 completa tiene prioridad sobre su proyección `Win32_PortConnector`; no se suman ambas. Si la tabla está dañada o no publica Tipo 8, se conserva la alternativa WMI y el resto de fuentes disponibles.
+Python y PowerShell consultan `GetSystemFirmwareTable(RSMB)` y decodifican las estructuras **SMBIOS Tipo 8**, con alternativa `MSSmBios_RawSMBiosTables` si falla la API. En el diagnóstico, una tabla Tipo 8 completa tiene prioridad sobre su proyección `Win32_PortConnector`; no se suman ambas. Si la tabla está dañada o no publica Tipo 8, se conserva la alternativa WMI y el resto de fuentes disponibles.
 
 La lectura distingue conector externo, referencia interna, nombre del conector y tipo de puerto; ignora los declarados internos/sin conector externo. Usa códigos SMBIOS originales, distintos de algunos códigos CIM. HDMI/DisplayPort se identifican cuando están nombrados explícitamente; el código genérico de vídeo no basta y se muestra como **Vídeo (tipo N/D)**. No hay perfiles nuevos por modelo ni recuento a partir de rutas de la GPU.
 
-El log del SN en `snapshoot` registra método, versión cuando está disponible, cada Tipo 8 (handle, referencias y códigos), estructuras inválidas, duplicados y ausencia de declaración. No guarda el volcado completo del firmware. Es una declaración del fabricante, **no una prueba de funcionamiento**; si el firmware omite HDMI, esta lectura no puede recuperarlo ni demostrar que no exista. Las correcciones del técnico mantienen prioridad.
+El log del SN en `snapshoot` registra método, versión cuando está disponible, cada Tipo 8 (handle, referencias y códigos), estructuras inválidas, duplicados y ausencia de declaración. No guarda el volcado completo del firmware. Es una declaración del fabricante, **no una prueba de funcionamiento**; si el firmware omite HDMI, esta lectura no puede recuperarlo ni demostrar que no exista. Estos datos no se añaden al listado de tomas comprobadas.
 
 ## Probar la aplicación Python
 
@@ -113,32 +117,15 @@ La lista incluye OEM y variantes, Retail/FPP/ESD, MAR/CMAR/Citizenship, MAK, KMS
 
 Referencias del catálogo: [canales y activación por volumen](https://learn.microsoft.com/windows/deployment/volume-activation/plan-for-volume-activation-client), [Microsoft MAR](https://devicepartner.microsoft.com/en-us/communications/comm-resource-center-microsoft-authorized-refurbisher), [CMAR, denominación del proveedor Infotheek](https://infotheek.com/en/microsoft-cmar-licences/), [suscripciones Windows](https://learn.microsoft.com/windows/deployment/windows-subscription-activation) y [claves de suscripciones Visual Studio](https://learn.microsoft.com/visualstudio/subscriptions/find-keys).
 
-### Puertos · propuesta automática y prueba manual
+### Puertos · sólo tomas comprobadas
 
-Al abrir, un hilo independiente obtiene un **esquema inicial de cantidades**, con los checks activados por defecto. La tarjeta se titula **Puertos Disponibles**. El técnico puede revisar las cantidades en **Configurar → Aplicar**.
-
-| Fuente | Uso en la propuesta |
-| --- | --- |
-| `Win32_PortConnector` | Conectores externos publicados por el firmware/SMBIOS, identificados por su referencia externa y tipo |
-| SetupAPI + IOCTL de hubs raíz USB | Puertos accesibles al usuario; relaciona puertos compañeros USB 2/3 y las conexiones que comparten un conector |
-| Propiedades USB Type-C | Se propone USB-C sólo cuando se informa de Type-C; los USB sin formato identificado se proponen como `USB-A` por defecto y pueden corregirse en Configurar |
-| `MSFT_NetAdapter` | Interfaces Ethernet físicas PCI/ACPI; excluye virtuales, Wi-Fi y adaptadores USB externos; no supone RJ45 si sólo se conoce Ethernet |
-| `WmiMonitorConnectionParams` | Conexiones de vídeo comunicadas; no cuenta paneles internos ni un puerto distinto por cada monitor de una cadena MST |
-| `Win32_SerialPort` | Propone conectores serie para controladores PCI/ACPI; hay que comprobar que el conector está expuesto |
-
-Se combinan las fuentes sin sumar dos veces los mismos grupos: por ejemplo, SMBIOS y hubs raíz pueden describir los mismos USB. La detección USB raíz omite hubs externos y conexiones internas no accesibles; puede no incluir conectores detrás de hubs internos. Las salidas de vídeo pueden pasar por USB-C o una base, por lo que también necesitan revisión. No se convierte un controlador de audio en un número supuesto de jacks. Si una fuente falta o no hay permisos, se usan las disponibles; si no hay datos suficientes, se mantiene **Configurar**.
-
-**Configurar** abre un catálogo con búsqueda e iconos. Primero aparecen **USB-A, USB-C, HDMI, Audio (jack) y RJ-45 (LAN)**, seguidos del resto: más de 50 tipos USB/Thunderbolt, vídeo, red, audio, tarjetas, conectores antiguos, docks y alimentación. Cambia las cantidades para añadir o eliminar puertos; **0 elimina**. Si falta un tipo, usa **Añadir otro tipo de conector…** y escribe su nombre. Cada tipo admite hasta 32 conectores. Un conector USB-C que también soporte vídeo/carga/Thunderbolt se cuenta una sola vez, no por cada función.
-
-Cada conector se muestra con **icono propio de su familia**, nombre y número (`USB-A 1`, `USB-A 2`…). **Los checks están activados por defecto**, tanto en la propuesta como al añadir conectores. Pulsa una casilla o nombre para desmarcarlo o volver a marcarlo. El check verde es una selección editable y no acredita una prueba automática; el técnico debe revisar el estado.
-
-Una detección tardía **no sobrescribe** las cantidades que el técnico haya aplicado ni sus checks editados. Los checks de puertos que permanecen se conservan; los de puertos eliminados se descartan. **Desmarcar todos los checks al aplicar** permite empezar de nuevo y **Cancelar** deja el estado intacto. Los checks duran únicamente esa ejecución; las cantidades pueden guardarse como perfil por modelo/SKU.
+La tarjeta empieza vacía. **Probar puertos** abre la lista y registra nuevas inserciones con identidad de conector estable, tal como se describe al comienzo de este documento. No se cargan cantidades desde firmware ni perfiles y los checks no son cantidades o estados editables: representan las tomas comprobadas durante esta sesión. El formulario mantiene los botones ✓ / ✕ para la valoración del técnico.
 
 **Conexión a internet**, a la derecha del recuadro de puertos, lanza un ping a **8.8.8.8** al pulsarlo. El botón brilla en rojo al pasar el ratón. Tras recibir respuesta aparece un check verde junto al texto y el icono se ilumina en verde; queda en naranja si no responde o falla la consulta. La operación es asíncrona y puede repetirse. El indicador se conserva en modo foto. Comprueba conectividad ICMP con esa dirección; no comprueba DNS ni navegación web y un bloqueo de ICMP puede impedir la respuesta aunque exista acceso a Internet.
 
 El botón con el símbolo de apagado está a la derecha del SN inferior. Tiene relieve, textura y un halo rojo al pasar el ratón. Pide confirmación antes de solicitar el apagado de Windows y no fuerza el cierre de aplicaciones. Se oculta en modo foto.
 
-La lista envuelve conectores completos en varias líneas y forma parte del ajuste de tamaño de letra para la foto. **La propuesta no es un inventario físico garantizado ni una prueba automática:** el técnico confirma el esquema y el funcionamiento. La consulta nativa USB necesita validación en Windows real; los parsers, deduplicación, mezcla de fuentes e interfaz se comprueban con fixtures y pruebas gráficas sin hardware Windows.
+La tarjeta envuelve las tomas comprobadas en varias líneas y ajusta su letra para la foto. No acredita que se hayan localizado todos los conectores físicos. La detección real requiere validación en Windows.
 
 Referencias: [conectores WMI](https://learn.microsoft.com/windows/win32/cimwin32prov/win32-portconnector), [propiedades de conectores USB](https://learn.microsoft.com/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_port_connector_properties), [capacidades del puerto USB](https://learn.microsoft.com/windows-hardware/drivers/ddi/usbioctl/ns-usbioctl-_usb_port_properties) y [NetAdapter](https://learn.microsoft.com/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapter).
 
@@ -225,25 +212,9 @@ Ambas versiones omiten los pendrives y HDD/SSD conectados por USB en ALMACENAMIE
 
 La salud estimada presentada nunca supera el **100 %** en ninguna versión. Si máxima/diseño da un resultado superior, se muestra 100 % y el log registra el porcentaje calculado y las capacidades que lo originaron. Las capacidades originales se mantienen sin modificar; los valores no disponibles siguen como N/D.
 
-## Salidas de vídeo y perfiles de puertos
+## Fuentes de vídeo y perfiles conservados
 
-Se añade una consulta nativa **QueryDisplayConfig (CCD)**, además de WMI/SMBIOS, para proponer HDMI, VGA, DVI y DisplayPort cuando el controlador informa de esas salidas, incluidas rutas inactivas con tecnología identificable. Se deduplican rutas hacia el mismo target o conector y no se cuentan paneles internos. Una ruta inactiva con campos predeterminados en cero no se supone VGA. Las cantidades de distintas fuentes se combinan con el máximo, no sumando dos veces el mismo puerto.
-
-**Sigue siendo una propuesta:** Windows puede omitir salidas vacías y DP puede circular por USB-C o una base. Los fallos del controlador y de consulta se registran en el log. La lectura real de CCD debe validarse en Windows. No se asigna HDMI a todos los portátiles.
-
-Se incorpora una pista limitada de modelo: **Dell Latitude 5420 → HDMI 1**, documentada por [Dell](https://www.dell.com/en-us/shop/dell-laptops-and-notebooks/latitude-5420-laptop/spd/latitude-5420-laptop/s021l542014usca). Sólo coincide con el fabricante y modelo exactos; no se extrapola a otros Latitude ni variantes de nombre. Se mantiene editable y no equivale a una prueba física.
-
-### Guardar un esquema revisado
-
-1. Abre **Configurar**, revisa las cantidades y corrige HDMI/VGA u otros puertos.
-2. Deja marcada **Guardar cantidades como perfil de este modelo/SKU** y pulsa Aplicar. Se guarda `perfiles_puertos.json` junto al EXE/main.py o junto a sn.ps1 en PowerShell.
-3. En otra unidad con la misma marca, modelo y SKU, el perfil tiene prioridad sobre la detección y la pista de modelo. Cada unidad empieza con sus checks por defecto; no se guardan estados de pruebas ni SN.
-
-La opción está activada por defecto cuando hay una identidad de modelo válida y deshabilitada en DEMO o equipos con identificadores genéricos. Si el fabricante no informa SKU, se usa un perfil explícito sin SKU que no coincide con equipos que sí informan un SKU; revisa diferencias físicas entre variantes de ese mismo modelo. Cancelar no guarda. Desmarcar la opción sólo cambia esa sesión, sin borrar el perfil anterior.
-
-Python y PowerShell comparten el formato JSON, pero cada una lo busca junto a su propio ejecutable/script. Si las ejecutas desde carpetas diferentes, copia también el JSON para compartir el catálogo. Las cantidades nunca se transfieren por SN. Los perfiles genéricos como System Product Name se rechazan para evitar mezclar equipos distintos.
-
-El archivo se actualiza mediante temporal y sustitución, conservando `.bak` y un bloqueo de escritura `.lock`. Un JSON corrupto no se sobrescribe: se informa en el log y se mantiene la detección. Si queda un `.lock` de una sesión que terminó inesperadamente, cierra las aplicaciones y retíralo antes de volver a guardar. Los perfiles del USB, copias y temporales quedan fuera de Git. La aplicación no descarga catálogos ni requiere Internet para usar perfiles.
+CCD, SMBIOS y los perfiles se conservan para diagnóstico y lectura de informes anteriores. Ya no proponen ni cargan cantidades en la pantalla principal. En la prueba por inserciones, una conexión de vídeo necesita identidad de conector publicada por el controlador; no se usa el ID del monitor como toma física. Las rutas DP ambiguas respecto a USB-C quedan sin contabilizar. No se añaden puertos desde especificaciones de un modelo.
 
 ## Pruebas manuales de salida
 
@@ -411,14 +382,14 @@ Las 21 fichas muestran características esenciales, modelos, SN publicados, MAC 
 
 RAM, CPU y placa muestran **✓ Funcionamiento básico confirmado** por estar ejecutándose la aplicación, separado de un aprobado de diagnóstico. El almacenamiento identifica el disco físico que contiene Windows mediante su partición; no se atribuye esa comprobación al pendrive desde el que se abre la aplicación. La ficha de almacenamiento recoge los datos recibidos de la pantalla principal al abrir el panel, con su fecha de lectura. La salud porcentual se deriva de desgaste publicado (`100 − Wear`, limitado a 0–100), como vida útil restante estimada. Sin desgaste, una comprobación de proveedor/SMART sin alertas se muestra **Salud: OK ✓**. La falta de diagnóstico se conserva como **Sin comprobar**, nunca como un 100 % ni como aprobado.
 
-**Puertos / conectores → Probar puertos** abre el inventario de conectores configurado en la pantalla principal, su cobertura y las conexiones observadas. No se inventan tomas a partir de controladores. Corrige el inventario en Configurar si faltan conectores físicos o sobran propuestas. Verde identifica conexiones/pruebas registradas; el resto mantiene el color estándar. Se conservan las comprobaciones al retirar el periférico y se puede dejar una toma pendiente de nuevo.
+**Puertos / conectores → Probar puertos** utiliza el mismo descubrimiento por inserciones que la pantalla principal, con una sola lista de tomas comprobadas. Sin inventario propuesto ni altas manuales de cantidades.
 
 - USB: SetupAPI enumera dispositivos presentes con controlador iniciado y ubicación Windows; no cuenta interfaces de un dispositivo compuesto como inserciones independientes. La ubicación no identifica por sí sola la etiqueta física USB-A 1/2 ni separa todos los dispositivos internos: el técnico selecciona la conexión y la toma y pulsa **Asociar conexión al puerto**. Una misma conexión no se asigna a varias tomas. Mover el periférico a otra toma permite probarla por separado.
 - Vídeo: CCD detecta rutas externas activas HDMI, VGA, DVI y DP. Sólo se asocia automáticamente una coincidencia única de tipo y un adaptador nativo PCI/ACPI identificado; los casos ambiguos/adaptadores requieren asociación del técnico. La actividad de la ruta no sustituye confirmar la imagen.
 - LAN: se detecta enlace activo de un adaptador Ethernet físico interno, sin exigir acceso a Internet. Varias tomas requieren identificación. La prueba de comunicación es independiente del enlace.
 - Jack, lectores y otros conectores sin notificación fiable pueden verificarse con **Confirmar prueba física manual** después de probarlos.
 
-Las inserciones se supervisan en segundo plano mientras la ventana de puertos está abierta. Al abrir la auditoría avanzada se hace una lectura inicial de conexiones. Cuando todos los conectores del inventario están comprobados, la cobertura indica **TODOS** y los checks de la pantalla principal pasan a verde. **✓ OK / ✕ F**, arriba a la derecha de la prueba, registran la valoración global del técnico, cierran la prueba y la auditoría avanzada y vuelven a la pantalla principal. Un OK manual con tomas pendientes no inventa comprobaciones individuales. Cerrar sin valorar vuelve al panel avanzado.
+Las inserciones se supervisan en segundo plano mientras la ventana de puertos está abierta. La referencia inicial se toma al abrir la prueba. ✓ / ✕ registra la valoración del técnico; sólo las tomas identificadas y comprobadas pasan a la pantalla principal.
 
 La sincronización se hace por un mensaje JSON/base64 acotado en la salida del proceso, validando etiqueta, tipo e inventario actual. Los checks activados por defecto del inventario anterior no se consideran pruebas realizadas. Se registran evidencias y errores en el log del SN en `snapshoot`, y el informe completo incorpora los puertos verificados. Los estados duran la sesión; un nuevo equipo comienza sin verificaciones.
 
@@ -444,9 +415,9 @@ La prueba compartida de pantalla principal y avanzada muestra **una sola lista**
 
 Las tomas externas que ya tienen comunicación se acreditan al abrir. Las nuevas inserciones en ubicaciones físicas distintas completan las filas pendientes; el verde se conserva al desconectar. Sondeo repetido, cambio de periférico en la misma toma y cerrar/reabrir la prueba no deben sumar comprobaciones nuevas. La identidad física se conserva durante la sesión en ambos lanzadores. Los botones ✓ / ✕ mantienen su valoración global y sincronización; la confirmación manual opcional cubre conectores que no notifican actividad o controladores sin información suficiente.
 
-USB consulta propiedades de conector del hub con **IOCTL_USB_GET_PORT_CONNECTOR_PROPERTIES** (lectura, sin reinicio/ciclo), la topología de padres y la capacidad de extracción publicada por Windows como alternativa cuando faltan propiedades. Los componentes internos declarados como tales se excluyen y los descendientes de un hub externo se agrupan bajo la toma del equipo que lo conecta. Los conectores compañeros USB 2/USB 3 comparten identidad cuando el controlador publica esa relación. Si el tipo C se publica se muestra USB-C; si no puede identificarse la forma se muestra USB y la evidencia indica el tipo no publicado, sin certificar arbitrariamente A o C. La información depende del controlador/firmware: una lectura insuficiente queda pendiente y puede confirmarse mediante prueba física, no se inventa una toma comprobada.
+USB consulta IOCTL_USB_GET_PORT_CONNECTOR_PROPERTIES y la topología de padres para identificar tomas externas y puertos compañeros USB 2/3. Los dispositivos internos y los descendientes de un hub externo no generan tomas adicionales. Si faltan metadatos de conector estable, se registra la limitación sin añadir una toma.
 
-Se mantienen checks verdes y blancos en una lista con desplazamiento, cabecera medida según el texto y controles manuales accesibles en tamaños pequeños. Al dejar una toma pendiente se evita reacreditarla inmediatamente mientras siga conectada; se puede volver a insertar para repetir la detección. Las pruebas nuevas cubren conexiones ocupadas, nuevas ubicaciones, persistencia al reabrir, agrupación de hubs/componentes internos y metadatos de identidad. Debe validarse la detección real en Windows.
+La lista tiene desplazamiento y muestra las tomas registradas en verde. Las identidades se conservan durante la sesión; no se permiten altas manuales ni usar una retirada para borrar la memoria de una toma y contabilizarla de nuevo.
 
 Actualizar **Scripts y Engine completos** antes de recompilar: se añade `Scripts/usb_socket.cs` al auxiliar compartido.
 

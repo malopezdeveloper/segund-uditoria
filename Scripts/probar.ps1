@@ -320,4 +320,12 @@ $script:fixtures=@{'MSSmBios_RawSMBiosTables'=@([pscustomobject]@{SMBiosData=(Ne
 function Read-SmbiosConnectors {return ,@(([SmbiosPorts]::Parse((New-SmbiosEntry 1 'HDMI'))).Records)}
 $fromFirmware=Get-AuditData 'Puertos' $catalog
 Check ($fromFirmware.Meta.Counts.HDMI -eq 1 -and $fromFirmware.Meta.Counts.Count -eq 1) 'SMBIOS directo tiene prioridad, sin duplicar la proyección WMI'
+
+
+$packet=@{inventory_edited=$true;discovery_only=$true;ports=@(@{label='USB-A 1';kind='USB-A';verified=$true;stable_socket=$true;socket='USB:canonical';location='USB:root-port';evidence='Comunicación'})}|ConvertTo-Json -Compress -Depth 10
+Receive-PortResult ('AUDIT_PORTS:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($packet)))
+Check ((Ports).Count -eq 1 -and $script:portVerification['USB-A 1'].stable_socket) 'Modo inserciones muestra sólo toma comprobada con identidad estable'
+$packet=@{inventory_edited=$true;discovery_only=$true;ports=@(@{label='USB-A 1';kind='USB-A';verified=$true;stable_socket=$false;socket='USB:unknown';evidence='No fiable'})}|ConvertTo-Json -Compress -Depth 10
+Receive-PortResult ('AUDIT_PORTS:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($packet)))
+Check ($script:portVerification['USB-A 1'].socket -eq 'USB:canonical') 'Resultado sin identidad estable rechazado sin alterar comprobación'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

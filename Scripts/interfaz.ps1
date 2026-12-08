@@ -74,11 +74,11 @@ function Get-AdvancedContext {
     }
     $ports=@();foreach ($port in (Ports)) {$ports+=@{label=$port.Name;value=$(if ($script:checks[$port.Key]) {'Marcado'} else {'Desmarcado'});tone='normal'}}
     if ($null -ne $script:portVerification) {foreach ($row in $ports) {$v=$script:portVerification[$row.label];$row.value=$(if ($v -and $v.verified) {'✓ Conexión comprobada'} else {'Pendiente de prueba'});$row.tone=$(if ($v -and $v.verified) {'good'} else {'normal'})}}
-    $ports+=@{label='Checks';value='Estado manual de la pantalla principal; no equivale a prueba automática.';tone='info'}
+    $ports+=@{label='Checks';value='Sólo tomas comprobadas; no acredita el total de conectores del chasis.';tone='info'}
     $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
     $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
-    $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''});display=$(if ($v) {$v.display} else {$null});socket=$(if ($v) {$v.socket} else {$null});location=$(if ($v) {$v.location} else {$null})}}
-    return @{optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
+    $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''});display=$(if ($v) {$v.display} else {$null});socket=$(if ($v) {$v.socket} else {$null});location=$(if ($v) {$v.location} else {$null});stable_socket=[bool]($v -and $v.stable_socket)}}
+    return @{port_discovery_only=$true;optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
 }
 function Receive-PortResult([string]$line) {
     if (!$line.StartsWith('AUDIT_PORTS:')) {return}
@@ -99,8 +99,13 @@ function Receive-PortResult([string]$line) {
             }
         }
         if (@($packet.ports).Count -ne $expected.Count) {throw 'El inventario ha cambiado'}
+        $discovery=$packet.discovery_only -is [bool] -and $packet.discovery_only
+        $sockets=@{};$locations=@{}
         $verified=@{};foreach ($p in $packet.ports) {
+            if ($discovery -and (!$p.verified -or $p.stable_socket -isnot [bool] -or !$p.stable_socket -or !$p.socket)) {throw 'Sólo se admiten tomas comprobadas con identidad estable'}
             if (!$expected.ContainsKey($p.label) -or $verified.ContainsKey($p.label) -or $expected[$p.label] -ne $p.kind -or $p.verified -isnot [bool]) {throw 'Resultado de puerto incompatible'}
+            if ($p.verified -and $p.socket) {if ($sockets.ContainsKey([string]$p.socket)) {throw 'Toma física duplicada'};$sockets[[string]$p.socket]=$true}
+            if ($p.verified -and $p.location) {if ($locations.ContainsKey([string]$p.location)) {throw 'Ubicación física duplicada'};$locations[[string]$p.location]=$true}
             $verified[$p.label]=$p
         }
         if ($edited) {Set-Ports $newCounts $true;Write-AuditLog 'puertos-inventario' 'Inventario corregido desde prueba de puertos.'}
@@ -282,7 +287,7 @@ function Layout($g,$size,$area,$steps,$separate=$false) {
         if ($name -eq 'Puertos') {
             $portLines=Port-Lines $g $s ($area.Width-2*$pad);$n=[Math]::Max(1,$portLines.Count)
             foreach ($line in $portLines) {$total=0;foreach ($item in $line) {$total+=$item.Width+10};$width=[Math]::Max($width,$total-10)}
-            if (!(Ports).Count) {$width=Measure-Text $g 'Configura los puertos del equipo' $s}
+            if (!(Ports).Count) {$width=Measure-Text $g 'Sin tomas comprobadas · Pulsa Probar puertos' $s}
         }
         $groups[$name]=@{Name=$name;Rows=$rows;Size=$s;LineH=$lineH;Height=($heading+$n*$lineH);Heading=$heading}
         $widths[$name]=$width;$heights[$name]=$groups[$name].Height
@@ -323,6 +328,7 @@ function Best-Layout($g,$area) {
     };$script:active=$applied;return $best
 }
 function Apply-PortProfile {
+    return # Display only physically tested connectors.
     if ($Demo -or $script:reviewed -or $script:profileLoaded -or !$script:data.ContainsKey('Equipo')) {return}
     if (!$script:profileChecked) {
         $meta=$script:data.Equipo.Meta
@@ -452,7 +458,7 @@ $panel.Add_Paint({
         $y=$r.Y+10
         foreach ($name in $block.Names) {
             $group=$layout.Groups[$name];$s=$group.Size
-            $reserve=36;if ($name -eq 'Puertos') {$reserve=350}
+            $reserve=36;if ($name -eq 'Puertos') {$reserve=380}
             $cardTitle=$script:titles[$name];if ($name -eq 'Bateria' -and (Get-OptionalHardware).battery -ne $true) {$cardTitle='CARGADOR'}
             $titleColor=$script:cyan;if ($name -eq 'Puertos') {if ($script:testResults['puertos'] -eq 'OK') {$titleColor=[Drawing.Color]::LightGreen} elseif ($script:testResults['puertos'] -eq 'F') {$titleColor=[Drawing.Color]::Tomato}}
             Text $g $cardTitle 12 $titleColor (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
@@ -469,9 +475,9 @@ $panel.Add_Paint({
                 else {Fill $g $netRect ([Drawing.Color]::FromArgb(25,45,55));Border $g $netRect $color}
                 Text $g '▤ Conexión a internet' 12 $color (Rect ($netRect.X+7) $netRect.Y ($netRect.Width-30) $netRect.Height)
                 if ($script:net -eq 'ok') {Text $g '✓' 19 ([Drawing.Color]::LightGreen) (Rect ($netRect.Right-24) $netRect.Y 22 25) $true $true}
-                if (!$script:photo) {Hit 'internet' '' $netRect;Button $g 'Configurar' (Rect ($r.Right-340) $y 85 24) 'configure'}
+                if (!$script:photo) {Hit 'internet' '' $netRect;Button $g 'Probar puertos' (Rect ($r.Right-370) $y 110 24) 'configure'}
                 $y+=28;$portLines=Port-Lines $g $s ($r.Width-20)
-                if (!$portLines.Count) {Text $g 'Configura los puertos del equipo' $s $script:muted (Rect ($r.X+10) $y ($r.Width-20) $group.LineH)}
+                if (!$portLines.Count) {Text $g 'Sin tomas comprobadas · Pulsa Probar puertos' $s $script:muted (Rect ($r.X+10) $y ($r.Width-20) $group.LineH)}
                 foreach ($line in $portLines) {
                     $x=$r.X+10
                     foreach ($item in $line) {
@@ -546,8 +552,8 @@ $panel.Add_MouseClick({
     switch ($hit.Kind) {
         'photo' {Set-Photo $true}
         {$_ -like 'test-*'} {Start-ManualTest ($hit.Kind.Substring(5))}
-        'configure' {[void](Show-PortDialog)}
-        'port' {if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
+        'configure' {Start-ManualTest 'puertos'}
+        'port' {if (!$Demo) {break};if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
         'plus' {
             $name=$hit.Value;$current=[int]$script:active[$name];$script:boost[$name]=$current+2
             $panel.Invalidate();$panel.Update()
@@ -616,7 +622,7 @@ $timer.Add_Tick({
                 $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
                 if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
                 if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN;if ((!$script:manualProcess -or $script:manualProcess.HasExited) -and (!$script:reportProcess -or $script:reportProcess.HasExited)) {Set-AuditSerial $script:sn}}
-                if ($job.Name -eq 'Puertos' -and !$script:reviewed -and !$script:profileLoaded -and $null -ne $result.Meta.Counts) {$script:baseProposal=$result.Meta.Counts;Set-Ports $result.Meta.Counts $false}
+                if ($job.Name -eq 'Puertos') {$script:baseProposal=$result.Meta.Counts}
                 Apply-PortProfile
             } catch {Write-AuditLog 'recolector' ("Falló grupo="+$job.Name) $_ 'ERROR';$script:data[$job.Name]=[pscustomobject]@{Kind=$job.Name;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}}
             $job.Done=$true;$job.PS.Dispose();$changed=$true

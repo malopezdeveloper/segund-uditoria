@@ -26,9 +26,10 @@ class ProposalInterfaceTests(unittest.TestCase):
             def poll(self):return [Section('puertos','PUERTOS',metadata={'counts':counts,'sources':['Prueba']})]
         self.window.collector=Fake();self.window.poll();self.app.processEvents()
 
-    def test_collector_proposal_populates_screen_with_default_checks(self):
+    def test_collector_proposal_is_diagnostic_and_does_not_populate_screen(self):
         self.deliver({'USB-C':2,'HDMI':1})
-        self.assertEqual(len(self.window.port_hit_rects),3)
+        self.assertEqual(len(self.window.port_hit_rects),0)
+        self.assertEqual(self.window.ports.proposal['counts'],{'USB-C':2,'HDMI':1})
         self.assertEqual(self.window.ports.confirmed,set(self.window.ports.ports))
         self.assertEqual(self.window.ports.title,'Puertos Disponibles')
 
@@ -67,12 +68,12 @@ class ProposalInterfaceTests(unittest.TestCase):
         c=port_icon('USB-C').pixmap(32,32).toImage()
         self.assertNotEqual(a,c)
 
-    def test_timeout_keeps_manual_configuration_available(self):
+    def test_timeout_keeps_insertion_test_available(self):
         class Fake:
             pending=set()
             def poll(self):return [Section('puertos','PUERTOS',status='error')]
         self.window.collector=Fake();self.window.poll();self.app.processEvents()
-        self.assertIn('Configurar',self.window.empty_ports_text())
+        self.assertIn('Probar puertos',self.window.empty_ports_text())
         self.assertFalse(self.window.port_config_rect.isEmpty())
 
     def test_priority_ports_are_first_in_catalogue_with_clear_names(self):
@@ -81,3 +82,11 @@ class ProposalInterfaceTests(unittest.TestCase):
                          ['USB-A','USB-C','HDMI','Audio (jack)','RJ-45 (LAN)'])
         self.assertEqual(len(dialog.inputs),len(PORT_TYPES))
         dialog.close()
+
+    def test_card_button_opens_same_insertion_test_as_footer(self):
+        from unittest.mock import patch
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt
+        with patch.object(self.window.manual_tests,'start') as start:
+            QTest.mouseClick(self.window,Qt.MouseButton.LeftButton,pos=self.window.port_config_rect.center().toPoint())
+            start.assert_called_once_with('puertos')

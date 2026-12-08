@@ -24,6 +24,7 @@ using System.Runtime.Serialization.Json;
     [DataMember(Name="optional",EmitDefaultValue=false)] public OptionalHardwareData Optional;
     [DataMember(Name="port_verdict",EmitDefaultValue=false)] public string PortVerdict;
     [DataMember(Name="ports",EmitDefaultValue=false)] public AuditPort[] Ports;
+    [DataMember(Name="port_discovery_only")] public bool PortDiscoveryOnly;
     public static AuditContext Current;
     public static AuditContext ParseBase64(string encoded) {
         if(String.IsNullOrWhiteSpace(encoded) || encoded.Length>2800000)throw new InvalidDataException("Resumen no recibido o demasiado grande.");

@@ -112,8 +112,7 @@ class PortInterfaceTests(unittest.TestCase):
                 dialog.reject()
         QTimer.singleShot(0, respond)
         QTimer.singleShot(1000, guard)
-        QTest.mouseClick(self.window, Qt.MouseButton.LeftButton,
-                         pos=self.window.port_config_rect.center().toPoint())
+        self.window.configure_ports()  # Standalone legacy editor remains independently testable.
         self.app.processEvents()
         self.assertEqual(responses, ['closed'])
 

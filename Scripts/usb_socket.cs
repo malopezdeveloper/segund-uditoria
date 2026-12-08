@@ -25,7 +25,7 @@ public static class UsbSocketRules {
    while(current!=null && visited.Add(current.Instance)){if(Eligible(current))root=current;UsbSocketNode parent;if(!map.TryGetValue(current.Parent,out parent))break;current=parent;}
    if(root==null)continue;string location=root.Connector!=null && root.Connector.Known?root.Connector.Key:root.Location;
    if(String.IsNullOrWhiteSpace(location))continue;string key="USB:"+location.ToUpperInvariant();
-   if(!grouped.ContainsKey(key))grouped[key]=new PortConnection(key,"USB",root.Name,"USB externo en comunicación · "+root.Name,true){LocationKey="USB:"+root.Location.ToUpperInvariant(),SocketKind=root.Connector!=null && root.Connector.Known && root.Connector.TypeC?"USB-C":null};
+   if(!grouped.ContainsKey(key))grouped[key]=new PortConnection(key,"USB",root.Name,"USB externo en comunicación · "+root.Name,true){StableSocket=root.Connector!=null && root.Connector.Known && !String.IsNullOrWhiteSpace(root.Connector.Key),LocationKey=String.IsNullOrWhiteSpace(root.Location)?null:"USB:"+root.Location.ToUpperInvariant(),SocketKind=root.Connector!=null && root.Connector.Known?(root.Connector.TypeC?"USB-C":"USB-A"):null};
   }
   return new List<PortConnection>(grouped.Values);
  }

@@ -111,3 +111,31 @@ class EditedInventoryTests(unittest.TestCase):
             self.assertEqual(w.ports.counts['HDMI'],1);self.assertEqual(w.ports.counts['DisplayPort'],0)
             self.assertTrue(w.ports.reviewed);self.assertIsNone(w.ports.audit_result)
         finally:w.close()
+
+class DiscoveryPacketTests(unittest.TestCase):
+    def test_only_verified_stable_socket_is_accepted_in_insertion_mode(self):
+        p=record(verified=True);p.update(stable_socket=True,socket='USB:canonical',location='USB:location')
+        result,verdict,edited=decode_port_packet(encoded([p],inventory_edited=True,discovery_only=True),{},with_inventory=True)
+        self.assertTrue(result['USB-A 1']['stable_socket']);self.assertTrue(edited)
+        for update in ({'verified':False},{'stable_socket':False},{'socket':None}):
+            with self.assertRaises(ValueError):decode_port_packet(encoded([{**p,**update}],inventory_edited=True,discovery_only=True),{},with_inventory=True)
+        self.assertEqual(decode_port_packet(encoded([],inventory_edited=True,discovery_only=True),{},with_inventory=True)[0],{})
+
+    def test_socket_metadata_survives_frontend_and_snapshot_for_reopening(self):
+        from auditoria.demo import sections
+        from auditoria.ui import AuditWindow
+        from auditoria.audit_context import window_context
+        from PySide6.QtWidgets import QApplication
+        app=QApplication.instance() or QApplication([]);w=AuditWindow(sections(False))
+        try:
+            p=record(verified=True);p.update(stable_socket=True,socket='USB:canonical',location='USB:location')
+            packet={'USB-A 1':p};w.adopt_port_inventory(packet);w.apply_port_verification(packet)
+            saved=window_context(w)
+            self.assertTrue(saved['port_discovery_only']);self.assertTrue(saved['ports'][0]['stable_socket'])
+            self.assertEqual(saved['ports'][0]['socket'],'USB:canonical')
+        finally:w.close()
+
+    def test_two_aliases_of_one_physical_location_cannot_be_counted_twice(self):
+        a=record(verified=True);a.update(stable_socket=True,socket='USB:a',location='USB:same')
+        b={**a,'label':'USB-A 2','socket':'USB:b'}
+        with self.assertRaises(ValueError):decode_port_packet(encoded([a,b],inventory_edited=True,discovery_only=True),{},with_inventory=True)

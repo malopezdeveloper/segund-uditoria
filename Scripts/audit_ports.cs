@@ -15,6 +15,7 @@ using System.Windows.Forms;
     [DataMember(Name="label")] public string Label;
     [DataMember(Name="kind")] public string Kind;
     [DataMember(Name="verified")] public bool Verified;
+    [DataMember(Name="stable_socket")] public bool StableSocket;
     [DataMember(Name="evidence")] public string Evidence;
     [DataMember(Name="display",EmitDefaultValue=false)] public string Display;
     [DataMember(Name="socket",EmitDefaultValue=false)] public string Socket;
@@ -24,11 +25,12 @@ using System.Windows.Forms;
     [DataMember(Name="ports")] public AuditPort[] Ports;
     [DataMember(Name="complete")] public bool Complete;
     [DataMember(Name="inventory_edited")] public bool InventoryEdited;
+    [DataMember(Name="discovery_only")] public bool DiscoveryOnly;
     [DataMember(Name="verdict",EmitDefaultValue=false)] public string Verdict;
 }
 public sealed class PortConnection {
     public string Key,Kind,Name,Proof,SocketKind,LocationKey;
-    public bool CanAutoMap;
+    public bool CanAutoMap,StableSocket;
     public PortConnection(string key,string kind,string name,string proof,bool autoMap){Key=key;Kind=kind;Name=name;Proof=proof;CanAutoMap=autoMap;}
 }
 public sealed class PortAuditState {
@@ -37,25 +39,48 @@ public sealed class PortAuditState {
     private readonly Dictionary<string,string> bindings=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> blocked=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public event Action Changed;
-    public string Verdict;public bool InventoryEdited;
+    public string Verdict;public bool InventoryEdited,DiscoveryOnly,BaselineReady;public int UnidentifiedCount;
+    private readonly HashSet<string> unidentifiedLogged=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> lastObserved=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public static string Family(string kind){string k=(kind??"").ToUpperInvariant();if(k.Contains("USB"))return "USB";if(k.Contains("HDMI"))return "HDMI";if(k=="VGA")return "VGA";if(k=="DVI")return "DVI";if(k.Contains("DISPLAYPORT")||k.Contains("MINIDP"))return "DP";if(k.Contains("RJ45")||k.Contains("RJ-45")||k.StartsWith("ETHERNET"))return "LAN";return k;}
-    public static PortAuditState FromContext(AuditContext context){PortAuditState state=new PortAuditState();state.Verdict=context.PortVerdict=="F"?"INCIDENCIA":null;HashSet<string> seen=new HashSet<string>();foreach(AuditPort p in context.Ports??new AuditPort[0])if(p!=null && !String.IsNullOrWhiteSpace(p.Label) && seen.Add(p.Label)){
-        AuditPort saved=new AuditPort{Label=p.Label,Kind=p.Kind,Verified=p.Verified,Evidence=p.Evidence,Display=p.Display,Socket=p.Socket,Location=p.Location};
+    public static PortAuditState FromContext(AuditContext context){PortAuditState state=new PortAuditState();state.DiscoveryOnly=context.PortDiscoveryOnly;state.InventoryEdited=state.DiscoveryOnly;state.Verdict=context.PortVerdict=="F"?"INCIDENCIA":null;HashSet<string> seen=new HashSet<string>();foreach(AuditPort p in context.Ports??new AuditPort[0])if(p!=null && !String.IsNullOrWhiteSpace(p.Label) && seen.Add(p.Label)){
+        if(state.DiscoveryOnly && (!p.Verified||!p.StableSocket||String.IsNullOrWhiteSpace(p.Socket)))continue;
+        AuditPort saved=new AuditPort{StableSocket=p.StableSocket,Label=p.Label,Kind=p.Kind,Verified=p.Verified,Evidence=p.Evidence,Display=p.Display,Socket=p.Socket,Location=p.Location};
         if(saved.Verified && ((!String.IsNullOrEmpty(saved.Socket)&&state.bindings.ContainsKey(saved.Socket))||(!String.IsNullOrEmpty(saved.Location)&&state.bindings.ContainsKey(saved.Location)))){saved.Verified=false;saved.Socket=null;saved.Location=null;saved.Evidence="Identidad duplicada; repetir comprobación";}
+        if(state.DiscoveryOnly){if(!saved.Verified)continue;saved.Label=saved.Kind+" "+(1+state.Ports.FindAll(delegate(AuditPort x){return x.Kind==saved.Kind;}).Count);}
         state.Ports.Add(saved);if(saved.Verified){if(!String.IsNullOrEmpty(saved.Socket))state.bindings[saved.Socket]=saved.Label;if(!String.IsNullOrEmpty(saved.Location))state.bindings[saved.Location]=saved.Label;}
     }return state;}
     public bool Complete {get{if(Ports.Count==0)return false;foreach(AuditPort p in Ports)if(!p.Verified)return false;return true;}}
     public int VerifiedCount {get{int n=0;foreach(AuditPort p in Ports)if(p.Verified)n++;return n;}}
     public bool Assign(string label,PortConnection connection,bool manual){
+        if(DiscoveryOnly && (connection==null||!connection.StableSocket))return false;
         AuditPort port=Ports.Find(delegate(AuditPort p){return p.Label==label;});if(port==null)return false;
         if(connection!=null && Family(port.Kind)!=connection.Kind)return false;
         if(connection==null && !manual)return false;
         if(connection!=null){string prior;if(bindings.TryGetValue(connection.Key,out prior)&&prior!=label)return false;if(!String.IsNullOrEmpty(connection.LocationKey)&&bindings.TryGetValue(connection.LocationKey,out prior)&&prior!=label)return false;bindings[connection.Key]=label;if(!String.IsNullOrEmpty(connection.LocationKey))bindings[connection.LocationKey]=label;}
+        port.StableSocket=connection!=null && connection.StableSocket;
         port.Socket=connection==null?null:connection.Key;port.Location=connection==null?null:connection.LocationKey;port.Verified=true;port.Display=connection!=null && connection.Kind=="USB"?(connection.SocketKind??"USB"):port.Kind;port.Evidence=connection!=null?connection.Proof+(connection.Kind=="USB" && connection.SocketKind==null?" · tipo de conector no publicado":"")+(manual?" · puerto identificado por técnico":" · detección automática"):"Prueba física confirmada por técnico";
         AuditTestLog.Write("puertos",port.Label+" | ✓ Conexión comprobada | "+port.Evidence);Publish();return true;
     }
-    public void Reset(string label){AuditPort p=Ports.Find(delegate(AuditPort x){return x.Label==label;});if(p==null)return;if(!String.IsNullOrEmpty(p.Socket))blocked.Add(p.Socket);p.Verified=false;p.Socket=null;p.Location=null;p.Display=null;p.Evidence="Pendiente de inserción/prueba";foreach(string key in new List<string>(bindings.Keys))if(bindings[key]==label)bindings.Remove(key);AuditTestLog.Write("puertos",label+" | Verificación retirada por técnico");Publish();}
+    public void Reset(string label){if(DiscoveryOnly)return;AuditPort p=Ports.Find(delegate(AuditPort x){return x.Label==label;});if(p==null)return;if(!String.IsNullOrEmpty(p.Socket))blocked.Add(p.Socket);p.Verified=false;p.Socket=null;p.Location=null;p.Display=null;p.Evidence="Pendiente de inserción/prueba";foreach(string key in new List<string>(bindings.Keys))if(bindings[key]==label)bindings.Remove(key);AuditTestLog.Write("puertos",label+" | Verificación retirada por técnico");Publish();}
+    private void ObserveDiscovered(List<PortConnection> connections){
+        HashSet<string> now=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(PortConnection c in connections)if(c!=null&&!String.IsNullOrWhiteSpace(c.Key))now.Add(c.Key);
+        UnidentifiedCount=0;foreach(PortConnection c in connections)if(c!=null && (!c.CanAutoMap||!c.StableSocket)){UnidentifiedCount++;if(unidentifiedLogged.Add(c.Key??c.Name??"sin identificador"))AuditTestLog.Write("puertos-no-contabilizado",c.Kind+" | "+c.Name+" | sin identidad de toma estable; no se suma");}
+        if(!BaselineReady){BaselineReady=true;lastObserved=now;AuditTestLog.Write("puertos","Línea base establecida; conexiones iniciales no cuentan. Desconectar y reconectar para probar.");Publish();return;}
+        foreach(PortConnection c in connections){
+            if(c==null||!c.CanAutoMap||!c.StableSocket||String.IsNullOrWhiteSpace(c.Key))continue;
+            string previous;
+            if(bindings.TryGetValue(c.Key,out previous)||(!String.IsNullOrWhiteSpace(c.LocationKey)&&bindings.TryGetValue(c.LocationKey,out previous))){bindings[c.Key]=previous;if(!String.IsNullOrWhiteSpace(c.LocationKey))bindings[c.LocationKey]=previous;continue;}
+            if(lastObserved.Contains(c.Key))continue; // Require an insertion after baseline, not an already occupied socket.
+            string kind=c.Kind=="USB"?(c.SocketKind??"USB-A"):c.Kind=="DP"?"DisplayPort":c.Kind=="LAN"?"RJ45":c.Kind;
+            if(String.IsNullOrWhiteSpace(kind))continue;
+            int number=1+Ports.FindAll(delegate(AuditPort p){return p.Kind==kind;}).Count;if(number>32||Ports.Count>=2048)continue;
+            AuditPort added=new AuditPort{Kind=kind,Label=kind+" "+number};Ports.Add(added);Verdict=null;Assign(added.Label,c,false);
+        }
+        lastObserved=now;Publish();
+    }
     public void Observe(List<PortConnection> connections){
+        if(DiscoveryOnly){ObserveDiscovered(connections);return;}
         blocked.RemoveWhere(delegate(string key){return !connections.Exists(delegate(PortConnection c){return c.Key==key;});});
         HashSet<string> observed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(PortConnection c in connections){if(!c.CanAutoMap||blocked.Contains(c.Key)||!observed.Add(c.Key))continue;string label;
@@ -74,6 +99,7 @@ public sealed class PortAuditState {
         }
     }
     public void EditInventory(Dictionary<string,int> counts){
+        if(DiscoveryOnly)throw new InvalidOperationException("En modo inserciones no se añaden cantidades manuales");
         int total=0;foreach(KeyValuePair<string,int> entry in counts){if(entry.Value<0||entry.Value>32||String.IsNullOrWhiteSpace(entry.Key)||entry.Key.Length>40)throw new ArgumentException("Inventario no válido");total+=entry.Value;}if(total>2048)throw new ArgumentException("Inventario demasiado grande");
         List<AuditPort> old=new List<AuditPort>(Ports);Ports.Clear();bindings.Clear();blocked.Clear();Verdict=null;
         foreach(KeyValuePair<string,int> entry in counts){if(entry.Value<0||entry.Value>32||String.IsNullOrWhiteSpace(entry.Key)||entry.Key.Length>40)throw new ArgumentException("Inventario no válido");List<AuditPort> same=old.FindAll(delegate(AuditPort p){return p.Kind==entry.Key;});same.Sort(delegate(AuditPort a,AuditPort b){return b.Verified.CompareTo(a.Verified);});
@@ -81,7 +107,7 @@ public sealed class PortAuditState {
         }
         InventoryEdited=true;if(AuditContext.Current!=null)AuditContext.Current.Ports=Ports.ToArray();AuditTestLog.Write("puertos-inventario","Inventario corregido por técnico; tomas="+Ports.Count);Publish();
     }
-    public void Publish(){PortAuditPacket packet=new PortAuditPacket{Ports=Ports.ToArray(),Complete=Complete,InventoryEdited=InventoryEdited,Verdict=Verdict=="INCIDENCIA"?"F":Verdict=="OK (manual)"?"OK":null};using(MemoryStream stream=new MemoryStream()){new DataContractJsonSerializer(typeof(PortAuditPacket)).WriteObject(stream,packet);Console.WriteLine("AUDIT_PORTS:"+Convert.ToBase64String(stream.ToArray()));Console.Out.Flush();}if(Changed!=null)Changed();}
+    public void Publish(){if(DiscoveryOnly && AuditContext.Current!=null)AuditContext.Current.Ports=Ports.ToArray();PortAuditPacket packet=new PortAuditPacket{Ports=Ports.ToArray(),Complete=Complete,InventoryEdited=InventoryEdited,DiscoveryOnly=DiscoveryOnly,Verdict=Verdict=="INCIDENCIA"?"F":Verdict=="OK (manual)"?"OK":null};using(MemoryStream stream=new MemoryStream()){new DataContractJsonSerializer(typeof(PortAuditPacket)).WriteObject(stream,packet);Console.WriteLine("AUDIT_PORTS:"+Convert.ToBase64String(stream.ToArray()));Console.Out.Flush();}if(Changed!=null)Changed();}
 }
 public static class NativePortConnections {
     [StructLayout(LayoutKind.Sequential)]private struct Info {public uint Size;public Guid ClassGuid;public uint DevInst;public UIntPtr Reserved;}
@@ -115,9 +141,9 @@ public static class NativePortConnections {
         try{foreach(AuditVideoNative.VideoTarget target in AuditVideoNative.Read()){
             if(!target.active)continue;string kind=target.technology==0?"VGA":target.technology==4?"DVI":target.technology==5?"HDMI":target.technology==10?"DP":null;if(kind==null)continue;
             string key="VIDEO:"+target.adapter+":"+target.technology+":"+(target.name_valid?target.connector.ToString():target.target.ToString());if(!seen.Add(key))continue;
-            result.Add(new PortConnection(key,kind,"Pantalla externa · "+kind,"Ruta de vídeo activa · confirmar imagen en pantalla externa",target.name_valid && target.adapter_native));
+            result.Add(new PortConnection(key,kind,"Pantalla externa · "+kind,"Ruta de vídeo activa · confirmar imagen en pantalla externa",target.name_valid && target.adapter_native){StableSocket=kind!="DP" && target.name_valid && target.adapter_native && target.connector>=0});
         }}catch(Exception ex){Failure("Vídeo/CCD",ex);}
-        try{using(ManagementObjectSearcher query=new ManagementObjectSearcher(new ManagementScope("root\\StandardCimv2"),new ObjectQuery("SELECT Name,InterfaceGuid,PnPDeviceID,MediaConnectState FROM MSFT_NetAdapter WHERE HardwareInterface=True AND Virtual=False AND InterfaceType=6 AND MediaConnectState=1"),new EnumerationOptions{Timeout=TimeSpan.FromSeconds(4),ReturnImmediately=false}))using(ManagementObjectCollection rows=query.Get())foreach(ManagementObject row in rows)using(row){string pnp=Convert.ToString(row["PnPDeviceID"]);if(!pnp.StartsWith("PCI\\",StringComparison.OrdinalIgnoreCase)&&!pnp.StartsWith("ACPI\\",StringComparison.OrdinalIgnoreCase))continue;string key="LAN:"+Convert.ToString(row["InterfaceGuid"]);if(!seen.Add(key))continue;result.Add(new PortConnection(key,"LAN",Convert.ToString(row["Name"]),"Enlace Ethernet activo (no equivale a acceso a Internet)",true));}}
+        try{using(ManagementObjectSearcher query=new ManagementObjectSearcher(new ManagementScope("root\\StandardCimv2"),new ObjectQuery("SELECT Name,InterfaceGuid,PnPDeviceID,MediaConnectState FROM MSFT_NetAdapter WHERE HardwareInterface=True AND Virtual=False AND InterfaceType=6 AND MediaConnectState=1"),new EnumerationOptions{Timeout=TimeSpan.FromSeconds(4),ReturnImmediately=false}))using(ManagementObjectCollection rows=query.Get())foreach(ManagementObject row in rows)using(row){string pnp=Convert.ToString(row["PnPDeviceID"]);if(!pnp.StartsWith("PCI\\",StringComparison.OrdinalIgnoreCase)&&!pnp.StartsWith("ACPI\\",StringComparison.OrdinalIgnoreCase))continue;string key="LAN:"+Convert.ToString(row["InterfaceGuid"]);if(!seen.Add(key))continue;result.Add(new PortConnection(key,"LAN",Convert.ToString(row["Name"]),"Enlace Ethernet activo (no equivale a acceso a Internet)",true){StableSocket=!String.IsNullOrWhiteSpace(Convert.ToString(row["InterfaceGuid"]))});}}
         catch(Exception ex){Failure("Ethernet/enlace",ex);}
         return result;
     }
@@ -132,16 +158,16 @@ public sealed class PortsTestForm:AuditTestForm {
     public PortsTestForm(PortAuditState model,Action<bool> evaluated=null):base("Probar puertos"){
         state=model;Rectangle area=Screen.FromPoint(Cursor.Position).WorkingArea;Size=new Size(Math.Min(1100,area.Width),Math.Min(760,area.Height));MinimumSize=new Size(Math.Min(650,area.Width),Math.Min(420,area.Height));
         ports.Columns.Add("Puerto",180);ports.Columns.Add("Estado",170);ports.Columns.Add("Dispositivo / comprobación",520);ports.BackColor=Color.FromArgb(16,26,40);ports.ForeColor=Color.WhiteSmoke;
-        buttons.Controls.Add(ActionButton("Editar lista de puertos",EditList));buttons.Controls.Add(ActionButton("Confirmar prueba manual",Manual));buttons.Controls.Add(ActionButton("Dejar pendiente",Reset));
+        if(!state.DiscoveryOnly){buttons.Controls.Add(ActionButton("Editar lista de puertos",EditList));buttons.Controls.Add(ActionButton("Confirmar prueba manual",Manual));buttons.Controls.Add(ActionButton("Dejar pendiente",Reset));}else {buttons.Height=0;buttons.Visible=false;}
         Controls.Add(ports);Controls.Add(buttons);Controls.Add(info);state.Changed+=StateChanged;timer.Interval=1800;timer.Tick+=delegate{Poll();};
-        Shown+=delegate{Render();if(!LayoutTestMode){state.Publish();Poll();timer.Start();}};Resize+=delegate{ResizeContent();};
+        Shown+=delegate{if(state.DiscoveryOnly)state.BaselineReady=false;Render();if(!LayoutTestMode){state.Publish();Poll();timer.Start();}};Resize+=delegate{ResizeContent();};
         FormClosed+=delegate{closing=true;timer.Stop();timer.Dispose();state.Changed-=StateChanged;};
         ManualTestVerdict.Attach(this,"puertos",delegate(bool passed){state.Verdict=passed?"OK (manual)":"INCIDENCIA";AuditTestLog.Write("puertos","Valoración global manual="+state.Verdict+"; cobertura="+state.VerifiedCount+"/"+state.Ports.Count);state.Publish();if(evaluated!=null)evaluated(passed);else ManualTestVerdict.Code=passed?20:21;});
     }
     public bool ValidateSingleList(){int count=0;foreach(Control c in Controls)if(c is ListView)count++;return count==1 && ports.Height>=64 && info.Bottom<=ports.Top && ports.Bottom<=buttons.Top+1;}
     private void StateChanged(){if(!closing)Render();}
-    private void ResizeContent(){int width=Math.Max(160,ClientSize.Width-Padding.Horizontal);info.Height=Math.Max(66,TextRenderer.MeasureText(info.Text,info.Font,new Size(width-16,int.MaxValue),TextFormatFlags.WordBreak).Height+16);int total=0,row=48,rows=1;foreach(Control b in buttons.Controls){if(total+b.Width+b.Margin.Horizontal>width){rows++;total=0;}total+=b.Width+b.Margin.Horizontal;row=Math.Max(row,b.Height+b.Margin.Vertical);}buttons.Height=Math.Min(Math.Max(60,rows*row+8),Math.Max(80,ClientSize.Height/3));if(ports.Columns.Count>2)ports.Columns[2].Width=Math.Max(200,width-360);}
-    private void Render(){string selected=Selected();int top=ports.TopItem==null?0:ports.TopItem.Index;ports.BeginUpdate();ports.Items.Clear();foreach(AuditPort p in state.Ports){ListViewItem item=new ListViewItem(p.Verified?(p.Display??p.Kind):p.Kind){Tag=p.Label,ForeColor=p.Verified?Color.LightGreen:Color.WhiteSmoke};item.SubItems.Add(p.Verified?"✓ Comprobado":"Pendiente");item.SubItems.Add(p.Verified?p.Evidence:"Inserta un dispositivo o cable");ports.Items.Add(item);item.Selected=p.Label==selected;}if(top<ports.Items.Count && ports.Items.Count>0)ports.TopItem=ports.Items[top];ports.EndUpdate();info.Text=state.VerifiedCount+" / "+state.Ports.Count+" comprobados"+(state.Complete?" · ✓ TODOS COMPROBADOS":"")+"\r\nVerde: conexión comprobada · Blanco: pendiente. Las tomas ocupadas se reconocen y las nuevas inserciones completan la lista.\r\nSe conserva el verde al desconectar. Componentes internos y dispositivos de un hub no cuentan como tomas adicionales. Confirma imagen, audio y comunicación. Si falta información del controlador, utiliza la confirmación manual.";ResizeContent();}
+    private void ResizeContent(){int width=Math.Max(160,ClientSize.Width-Padding.Horizontal);info.Height=Math.Max(66,TextRenderer.MeasureText(info.Text,info.Font,new Size(width-16,int.MaxValue),TextFormatFlags.WordBreak).Height+16);int total=0,row=48,rows=1;foreach(Control b in buttons.Controls){if(total+b.Width+b.Margin.Horizontal>width){rows++;total=0;}total+=b.Width+b.Margin.Horizontal;row=Math.Max(row,b.Height+b.Margin.Vertical);}buttons.Height=Math.Min(Math.Max(60,rows*row+8),Math.Max(80,ClientSize.Height/3));if(state.DiscoveryOnly)buttons.Height=0;if(ports.Columns.Count>2)ports.Columns[2].Width=Math.Max(200,width-360);}
+    private void Render(){string selected=Selected();int top=ports.TopItem==null?0:ports.TopItem.Index;ports.BeginUpdate();ports.Items.Clear();foreach(AuditPort p in state.Ports){ListViewItem item=new ListViewItem(p.Verified?(p.Display??p.Kind):p.Kind){Tag=p.Label,ForeColor=p.Verified?Color.LightGreen:Color.WhiteSmoke};item.SubItems.Add(p.Verified?"✓ Comprobado":"Pendiente");item.SubItems.Add(p.Verified?p.Evidence:"Inserta un dispositivo o cable");ports.Items.Add(item);item.Selected=p.Label==selected;}if(top<ports.Items.Count && ports.Items.Count>0)ports.TopItem=ports.Items[top];ports.EndUpdate();info.Text=state.VerifiedCount+" / "+state.Ports.Count+" comprobados"+(state.Complete?" · ✓ TODOS COMPROBADOS":"")+"\r\nVerde: conexión comprobada · Blanco: pendiente. Las tomas ocupadas se reconocen y las nuevas inserciones completan la lista.\r\nSe conserva el verde al desconectar. Componentes internos y dispositivos de un hub no cuentan como tomas adicionales. Confirma imagen, audio y comunicación. Si falta información del controlador, utiliza la confirmación manual.";if(state.DiscoveryOnly)info.Text=state.VerifiedCount+" tomas comprobadas · Cada toma cuenta una sola vez.\r\n"+(state.BaselineReady?"Conecta ahora dispositivos o cables. Para probar una toma ya ocupada, desconecta, espera y reconecta.":"Preparando detección: espera antes de insertar dispositivos.")+"\r\nPrueba conexiones directas, sin bases/adaptadores. Se conserva el registro al desconectar. Sin identidad estable: "+state.UnidentifiedCount+" conexiones no se contabilizan. Esto no certifica que no existan más puertos.";ResizeContent();}
     private string Selected(){return ports.SelectedItems.Count>0?Convert.ToString(ports.SelectedItems[0].Tag):null;}
     private void EditList(){
         using(Form dialog=new Form{Text="Corregir conectores físicos del equipo",Size=new Size(500,620),StartPosition=FormStartPosition.CenterParent,BackColor=BackColor,ForeColor=ForeColor}){

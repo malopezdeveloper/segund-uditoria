@@ -228,7 +228,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
         choices.MouseMove+=delegate(object sender,MouseEventArgs e){int index=choices.IndexFromPoint(e.Location);fullText.SetToolTip(choices,index>=0?Convert.ToString(choices.Items[index]):"");};
         BuildOverview();UpdateProgress();choices.SelectedIndex=0;
         Shown+=delegate{if(!LayoutTestMode)BeginInvoke((Action)delegate{choices.SelectedIndex=1;});};
-        Shown+=delegate{if(!LayoutTestMode){portState.Publish();Thread initial=new Thread(delegate(){try{List<PortConnection> observed=NativePortConnections.Read();Ui(delegate{portState.Observe(observed);});}catch(Exception ex){AuditTestLog.Write("puertos","No se pudo leer conexiones iniciales",ex);}});initial.IsBackground=true;initial.Start();}};
+        Shown+=delegate{if(!LayoutTestMode){portState.Publish();if(portState.DiscoveryOnly)return;Thread initial=new Thread(delegate(){try{List<PortConnection> observed=NativePortConnections.Read();Ui(delegate{portState.Observe(observed);});}catch(Exception ex){AuditTestLog.Write("puertos","No se pudo leer conexiones iniciales",ex);}});initial.IsBackground=true;initial.Start();}};
         FormClosing+=delegate(object sender,FormClosingEventArgs e){cancel=true;if(busy){e.Cancel=true;closeAfterJob=true;running.Text="Cancelando y limpiando archivos temporales…";}else closing=true;};
         FormClosed+=delegate{portState.Changed-=PortsChanged;fullText.Dispose();AuditTestLog.Write("avanzada","Panel cerrado; valoraciones registradas="+results.Count);};
     }

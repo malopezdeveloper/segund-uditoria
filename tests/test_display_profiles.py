@@ -105,7 +105,7 @@ class ProfileUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
 
-    def test_saved_profile_has_priority_over_late_driver_proposal(self):
+    def test_saved_profile_and_late_proposal_never_populate_production_screen(self):
         with TemporaryDirectory() as temp:
             store=ProfileStore(Path(temp)/'profiles.json')
             data=sections(True);data['equipo'].metadata['sku']='SKU1'
@@ -113,14 +113,14 @@ class ProfileUiTests(unittest.TestCase):
             store.save(ident,{'HDMI':1,'USB-A':2})
             window=AuditWindow(data,profile_store=store);window.demo=False
             window.apply_port_profile()
-            self.assertTrue(window.profile_loaded)
+            self.assertFalse(window.profile_loaded)
             class Fake:
                 pending=set()
                 def poll(self):return [Section('puertos','PUERTOS',metadata={'counts':{'DisplayPort':5}})]
             window.collector=Fake();window.poll()
-            self.assertEqual(window.ports.counts['HDMI'],1)
+            self.assertEqual(window.ports.counts['HDMI'],0)
             self.assertEqual(window.ports.counts['DisplayPort'],0)
-            self.assertEqual(len(window.ports.confirmed),3)
+            self.assertEqual(len(window.ports.confirmed),0)
             window.close()
 
     def test_manual_changes_before_profile_arrival_preserved(self):

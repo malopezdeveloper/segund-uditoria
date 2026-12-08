@@ -149,8 +149,8 @@ class AuditWindow(QWidget):
             self.data[section.key] = section
             if section.key == 'puertos':
                 if section.metadata:
-                    if not self.profile_loaded:
-                        self.ports.apply_proposal(with_model_hints(section.metadata,self.port_identity()))
+                    self.ports.proposal=section.metadata
+                    self.ports.detection_state='done'
                 elif section.status == 'error':
                     self.ports.detection_state = 'error'
         self.apply_port_profile()
@@ -304,11 +304,12 @@ class AuditWindow(QWidget):
                     return
             if self.port_config_rect.contains(event.position()):
                 self.label_editor.cancel()
-                self.configure_ports()
+                self.manual_tests.start('puertos')
                 event.accept()
                 return
             for rect, port in self.port_hit_rects:
                 if rect.contains(event.position()):
+                    if not self.demo:return
                     self.label_editor.cancel()
                     self.ports.toggle(port)
                     self.update()
@@ -442,6 +443,7 @@ class AuditWindow(QWidget):
         return identity(values.get('MARCA'),values.get('MODELO'),equipment.metadata.get('sku'))
 
     def apply_port_profile(self):
+        if not self.demo:return  # Counts come exclusively from tested socket insertions.
         if self.demo or self.profile_loaded or self.ports.reviewed or self.ports.checks_edited:return
         identifier=self.port_identity()
         if not identifier:return
@@ -999,11 +1001,7 @@ class AuditWindow(QWidget):
         return QColor('#65e5a0') if result=='OK' else QColor('#ff4c61') if result=='F' else INK
 
     def empty_ports_text(self):
-        if self.ports.detection_state == 'pending' and not self.ports.reviewed:
-            return 'Detectando puertos… Puedes configurarlos manualmente'
-        if self.ports.detection_state in {'done', 'error'} and not self.ports.reviewed:
-            return 'Recuento no disponible · Pulsa Configurar'
-        return 'Configura los puertos del equipo'
+        return 'Sin tomas comprobadas · Pulsa Probar puertos e inserta dispositivos'
 
     def paint_ports(self, p, block, y, size, measures):
         pad, _, _, line_h, heading_h = measures
@@ -1012,14 +1010,14 @@ class AuditWindow(QWidget):
         header_font = font(max(11, min(size * 0.53, 18)))
         p.setFont(header_font)
         p.setPen(QColor("#8aefb5") if self.ports.audit_result=="OK" else QColor("#ff4c61") if self.ports.audit_result=="F" else CYAN)
-        button_width = QFontMetricsF(header_font).horizontalAdvance('Configurar') + 18
+        button_width = QFontMetricsF(header_font).horizontalAdvance('Probar puertos') + 18
         self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-252,y-2,button_width,heading_h+3)
         p.drawText(QRectF(x,y,width-(button_width+264 if not self.photo_mode else 220),heading_h),
                    Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.ports.title)
         if not self.photo_mode:
             p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
             p.drawRoundedRect(self.port_config_rect,5,5);p.setPen(INK)
-            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Configurar')
+            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Probar puertos')
         self.paint_internet(p,QRectF(x+width-210,y-2,210,heading_h+3))
         y += heading_h
         lines, (checkbox, inner_gap, spacing, port_icon_size) = self.port_lines(size, width)

@@ -176,3 +176,37 @@ $editedCounts['USB-A']=33;$rejected=$false
 try {$editedState.EditInventory($editedCounts)} catch {$rejected=$true}
 if(!$rejected -or $editedState.Ports.Count -ne 2){throw 'Inventario inválido no se rechazó atómicamente'}
 Write-Output 'Edición de inventario: conserva comprobaciones, retira puertos, deja nuevos pendientes y rechaza cantidades inválidas.'
+
+# New insertion-only mode: no declared inventory, baseline first, stable socket identities only.
+$discoveryContext=[AuditContext]::new();$discoveryContext.PortDiscoveryOnly=$true
+$discoveryContext.Ports=@([AuditPort]@{Label='HDMI 1';Kind='HDMI';Verified=$false})
+$discovery=[PortAuditState]::FromContext($discoveryContext)
+if($discovery.Ports.Count-ne 0){throw 'Se copió inventario propuesto a descubrimiento'}
+function Discovery-Connection($key,$location,$kind='USB',$shape='USB-A',$stable=$true) {
+ $c=[PortConnection]::new($key,$kind,'Dispositivo distinto','Comunicación detectada',$true)
+ $c.LocationKey=$location;$c.SocketKind=$shape;$c.StableSocket=$stable;return $c
+}
+function Observe-Discovery($state,$connections) {
+ $list=[Collections.Generic.List[PortConnection]]::new();foreach($c in $connections){$list.Add($c)};$state.Observe($list)
+}
+$occupied=Discovery-Connection 'USB:canonical-a' 'USB:location-a'
+Observe-Discovery $discovery @($occupied)
+if(!$discovery.BaselineReady -or $discovery.Ports.Count-ne 0){throw 'Se contó conexión inicial sin inserción'}
+Observe-Discovery $discovery @();Observe-Discovery $discovery @($occupied)
+if($discovery.Ports.Count-ne 1 -or !$discovery.Ports[0].Verified -or !$discovery.Ports[0].StableSocket){throw 'No se registró primera inserción'}
+Observe-Discovery $discovery @();$otherDevice=Discovery-Connection 'USB:canonical-a' 'USB:location-a';$otherDevice.Name='Otro pendrive/ratón/teclado'
+Observe-Discovery $discovery @($otherDevice)
+if($discovery.Ports.Count-ne 1){throw 'Otro dispositivo en misma toma duplica registro'}
+Observe-Discovery $discovery @();$newAlias=Discovery-Connection 'USB:new-alias' 'USB:location-a';Observe-Discovery $discovery @($newAlias)
+if($discovery.Ports.Count-ne 1){throw 'Alias nuevo misma ubicación duplica registro'}
+Observe-Discovery $discovery @();$secondSocket=Discovery-Connection 'USB:canonical-b' 'USB:location-b' 'USB' 'USB-C';Observe-Discovery $discovery @($secondSocket)
+if($discovery.Ports.Count-ne 2){throw 'Mismo periférico en otra toma no suma'}
+Observe-Discovery $discovery @();$ambiguous=Discovery-Connection 'USB:device-instance' $null 'USB' $null $false;Observe-Discovery $discovery @($ambiguous)
+if($discovery.Ports.Count-ne 2 -or $discovery.UnidentifiedCount-ne 1){throw 'Se contó identidad no estable'}
+$resumeContext=[AuditContext]::new();$resumeContext.PortDiscoveryOnly=$true;$resumeContext.Ports=$discovery.Ports.ToArray()
+$resumed=[PortAuditState]::FromContext($resumeContext);Observe-Discovery $resumed @();Observe-Discovery $resumed @($occupied)
+if($resumed.Ports.Count-ne 2){throw 'Reabrir y reinsertar pierde deduplicación'}
+$invalid=[Collections.Generic.Dictionary[string,int]]::new();$invalid.Add('HDMI',9);$rejected=$false
+try {$resumed.EditInventory($invalid)}catch{$rejected=$true}
+if(!$rejected -or $resumed.Ports.Count-ne 2){throw 'Edición manual creó puertos sin inserción'}
+Write-Output 'Descubrimiento: vacío inicial, línea base, reinserciones, otros dispositivos, alias, tomas distintas, ambigüedad y reapertura comprobados.'

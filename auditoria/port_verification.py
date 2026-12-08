@@ -24,8 +24,10 @@ def decode_port_packet(line, expected, with_verdict=False, with_inventory=False)
             if counts[kind]>32 or label!=kind+' '+str(counts[kind]):raise ValueError('Identidad corregida no válida')
             expected[label]=kind
     if not isinstance(ports,list) or len(ports)!=len(expected):raise ValueError('Inventario de puertos diferente')
+    discovery=packet.get('discovery_only',False)
+    if type(discovery) is not bool:raise ValueError('Modo de descubrimiento no válido')
     result={}
-    sockets=set()
+    sockets=set();locations=set()
     for port in ports:
         if not isinstance(port,dict):raise ValueError('Puerto mal formado')
         label=port.get('label');kind=port.get('kind');verified=port.get('verified');evidence=port.get('evidence') or ''
@@ -36,7 +38,15 @@ def decode_port_packet(line, expected, with_verdict=False, with_inventory=False)
             if value is not None:
                 if not isinstance(value,str) or len(value)>2048:raise ValueError('Metadatos de puerto no válidos')
                 result[label][field]=value
+        stable=port.get('stable_socket',False)
+        if type(stable) is not bool:raise ValueError('Identidad estable no válida')
+        result[label]['stable_socket']=stable
+        location=port.get('location')
+        if verified and location:
+            if location in locations:raise ValueError('Ubicación física duplicada')
+            locations.add(location)
         socket=port.get('socket')
+        if discovery and (not verified or not stable or not socket):raise ValueError('Sólo se admiten tomas comprobadas con identidad estable')
         if verified and socket:
             if socket in sockets:raise ValueError('Toma física duplicada')
             sockets.add(socket)
