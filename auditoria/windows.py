@@ -90,15 +90,12 @@ def equipment(wmi: Wmi) -> list[Section]:
             Row('SN', clean(bios.get('SerialNumber')), 'barcode')]
     from .device_types import infer_device
     sections = [Section('equipo', 'EQUIPO', rows, metadata={'device_type':infer_device(pc,chassis),'sku':clean(sku,'')})]
-    if is_portable(pc, chassis):
-        try:
-            sections.append(screen_section())
-        except Exception as exc:
-            log.warning('Pantalla no disponible (%s)', type(exc).__name__)
-            sections.append(Section('pantalla', 'PANTALLA',
-                                   [Row('PANTALLA', ND, 'screen', 'warning')], 'error'))
-    else:
-        sections.append(Section('pantalla', 'PANTALLA', [], 'hidden'))
+    try:
+        sections.append(screen_section())
+    except Exception as exc:
+        log.warning('Pantalla no disponible (%s)', type(exc).__name__)
+        sections.append(Section('pantalla', 'PANTALLA',
+                               [Row('PANTALLA', ND, 'screen', 'warning')], 'error'))
     return sections
 
 
@@ -121,6 +118,7 @@ def screen_section() -> Section:
             rows.append(Row(f'PANTALLA {len(rows) + 1}', f'{mode.PelsWidth} × {mode.PelsHeight}{primary}', 'screen'))
         except win32api.error:
             rows.append(Row(f'PANTALLA {len(rows) + 1}', ND, 'screen', 'warning'))
+    rows.sort(key=lambda row:'Principal' not in row.value)
     return Section('pantalla', 'PANTALLA', rows or [Row('PANTALLA', ND, 'screen', 'warning')])
 
 

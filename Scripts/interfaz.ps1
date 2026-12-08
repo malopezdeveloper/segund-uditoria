@@ -18,7 +18,7 @@ $script:photo=$false;$script:blink=$false;$script:optionalOverrides=@{};$script:
 $script:net='idle';$script:ping=$null;$script:pingTask=$null;$script:hover='';$script:labelHover=''
 $script:customLabel='';$script:customLabelKey='';$script:closing=$false
 $script:stamp=Get-Date -Format 'dd/MM/yyyy · HH:mm:ss'
-$script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS Y LICENCIA';Bateria='BATERÍA';Pantalla='PANTALLA';RAM='MEMORIA RAM';Discos='ALMACENAMIENTO';Puertos='Puertos Disponibles'}
+$script:titles=@{Equipo='EQUIPO';Licencia='WINDOWS Y LICENCIA';Bateria='BATERÍA';Pantalla='PANTALLA';Webcam='WEBCAM';Entrada='DISPOSITIVOS DE ENTRADA';RAM='MEMORIA RAM';Discos='ALMACENAMIENTO';Puertos='Puertos Disponibles'}
 $script:bg=[Drawing.ColorTranslator]::FromHtml('#0a101c')
 $script:card=[Drawing.ColorTranslator]::FromHtml('#101d2d')
 $script:cyan=[Drawing.Color]::Turquoise;$script:muted=[Drawing.Color]::LightSteelBlue
@@ -51,12 +51,10 @@ function Text($g,$text,$size,$color,$r,$bold=$true,$center=$false) {
 function Fill($g,$r,$color) {$b=New-Object Drawing.SolidBrush($color);try {$g.FillRectangle($b,$r)} finally {$b.Dispose()}}
 function Border($g,$r,$color,$width=1) {$p=New-Object Drawing.Pen($color,[single]$width);try {$g.DrawRectangle($p,$r.X,$r.Y,$r.Width,$r.Height)} finally {$p.Dispose()}}
 function Get-AdvancedContext {
-    $sections=@();$mapping=@{Equipo='equipo';Licencia='licencia';RAM='ram';Discos='discos';Bateria='bateria';Pantalla='pantalla';Webcam='webcam'}
-    foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Pantalla','Webcam')) {
+    $sections=@();$mapping=@{Equipo='equipo';Licencia='licencia';RAM='ram';Discos='discos';Bateria='bateria';Pantalla='pantalla';Webcam='webcam';Entrada='entrada'}
+    foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Pantalla','Webcam','Entrada')) {
         $rows=@()
         $source=Lines $name
-        # Pantalla already includes webcam in this interface; retain that single presentation.
-        if ($name -eq 'Webcam') {continue}
         foreach ($row in $source) {
             $label=[string]$row.Label
             if ($row.Editable -and $row.Value -eq $script:customLabelKey -and $script:customLabel) {$label='CLAVE '+$script:customLabel}
@@ -172,7 +170,7 @@ function Get-OptionalHardware {
     if ((Device) -eq 'Sobremesa' -and $battery -ne $true) {$power=$false}
     if ($null -eq $power) {if ($battery -eq $true -or (Device) -in @('Portátil','Mini PC','Tablet','Móvil')) {$power=$true;$evidence+='Alimentación externa según tipo de equipo/batería; no identifica físicamente el cargador'} elseif ((Device) -eq 'Sobremesa' -and $battery -ne $true) {$power=$false}}
     foreach ($key in @('touchpad','battery','external_power')) {if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey($key)) {switch ($key) {'touchpad' {$touch=$script:optionalOverrides[$key]} 'battery' {$battery=$script:optionalOverrides[$key]} 'external_power' {$power=$script:optionalOverrides[$key]}};$pending=$false;$evidence+='Corrección del técnico: '+$key}}
-    return @{power_override=$(if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey('external_power')) {$script:optionalOverrides.external_power} else {$null});touchpad=$touch;battery=$battery;external_power=$power;pending=$pending;evidence=@($evidence);errors=@($errors)}
+    return @{power_override=$(if ($script:optionalOverrides -and $script:optionalOverrides.ContainsKey('external_power')) {$script:optionalOverrides.external_power} else {$null});touchpad=$touch;battery=$battery;external_power=$power;pending=$pending;evidence=@($evidence);errors=@($errors);keyboards=@($(if ($raw) {$raw.Keyboards}));microphones=@($(if ($raw) {$raw.Microphones}));touchpads=@($(if ($raw) {$raw.Touchpads}))}
 }
 function Draw-Device($g,$kind,$r) {
     $pen=New-Object Drawing.Pen($script:cyan,2);$x=$r.X;$y=$r.Y;$w=$r.Width;$h=$r.Height
@@ -214,14 +212,28 @@ function Lines($name) {
             return @()
         }
     }
-    if ($name -eq 'Pantalla') {
-        $rows=@()
-        if (!$script:data.ContainsKey('Equipo')) {$rows+=Row 'PANTALLA' 'Consultando…'}
-        elseif ($script:data.Equipo.Meta.Portable -and $Demo) {$rows+=Row 'PANTALLA 1' '1920 × 1080 | Principal'}
-        elseif ($script:data.Equipo.Meta.Portable) {
-            $n=0;foreach ($screen in [Windows.Forms.Screen]::AllScreens) {$n++;$primary='';if ($screen.Primary) {$primary=' | Principal'};$rows+=Row "PANTALLA $n" "$($screen.Bounds.Width) × $($screen.Bounds.Height)$primary"}
+    if ($name -eq 'Entrada') {
+        $optional=Get-OptionalHardware;$rows=@()
+        foreach ($item in @(@('microphones','MICRÓFONO'),@('keyboards','TECLADO'),@('touchpads','TOUCHPAD'))) {
+            if ($item[0] -eq 'touchpads' -and $optional.touchpad -ne $true) {continue}
+            $values=@($optional[$item[0]] | Where-Object {$_} | ForEach-Object {([string]$_ -replace '\s+',' ').Trim()} | Select-Object -Unique)
+            if ($values.Count) {
+                $value=$values[0];if ($value.Length -gt 76) {$value=$value.Substring(0,76)+'…'}
+                if ($values.Count -gt 1) {$value+=' | +'+($values.Count-1)+' más'};$value+=' | Detectado'
+            } elseif ($optional.pending) {$value='Consultando…'} elseif ($item[0] -eq 'touchpads') {$value='Nombre no disponible'} else {$value='No identificado'}
+            $rows+=Row $item[1] $value
         }
-        if ($script:data.ContainsKey('Webcam')) {$rows+=@($script:data.Webcam.Rows)} else {$rows+=Row 'WEBCAM' 'Consultando…'}
+        return ,$rows
+    }
+    if ($name -eq 'Pantalla') {
+        if ($script:data.ContainsKey('Pantalla')) {return ,@($script:data.Pantalla.Rows | Select-Object -First 2)}
+        if ($Demo) {return ,@((Row 'PANTALLA' '1920 × 1080 | Principal'))}
+        $rows=@()
+        try {
+            $screens=@([Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending)
+            foreach ($screen in ($screens | Select-Object -First 2)) {$primary='';if ($screen.Primary) {$primary=' | Principal'};$rows+=Row 'PANTALLA' "$($screen.Bounds.Width) × $($screen.Bounds.Height)$primary"}
+            if ($screens.Count -gt 2) {$rows=@($rows[0],(Row 'PANTALLAS' "$($screens.Count) conectadas"))}
+        } catch { $rows+=Row 'PANTALLA' 'Resolución no disponible' }
         return ,$rows
     }
     if ($script:data.ContainsKey($name)) {return ,@($script:data[$name].Rows)}
@@ -249,7 +261,7 @@ function Port-Lines($g,$size,$width) {
 function Layout($g,$size,$area,$steps,$separate=$false) {
     $pad=10;$gap=10;$heading=28
     $groups=@{};$widths=@{};$heights=@{}
-    foreach ($name in @('Equipo','Licencia','Bateria','Pantalla','RAM','Discos','Puertos')) {
+    foreach ($name in @('Equipo','Licencia','Bateria','Pantalla','Webcam','Entrada','RAM','Discos','Puertos')) {
         $s=$size+[int]$steps[$name];$font=Font $s;$lineH=$font.GetHeight($g)*1.12;$font.Dispose()
         $rows=Lines $name;if ($name -eq 'Puertos') {$rows=@()}
         $width=1;foreach ($row in $rows) {$width=[Math]::Max($width,(Measure-Text $g (Display-Text $row) $s))}
@@ -263,7 +275,8 @@ function Layout($g,$size,$area,$steps,$separate=$false) {
         $widths[$name]=$width;$heights[$name]=$groups[$name].Height
     }
     $left=@('Equipo');if (!$separate) {$left+='Licencia'}
-    $right=@('Bateria','Pantalla') | Where-Object {$groups[$_].Rows.Count}
+    $left+=@('Pantalla','Entrada')
+    $right=@('Bateria','Webcam','RAM') | Where-Object {$groups[$_].Rows.Count}
     $leftW=1;foreach ($name in $left) {$leftW=[Math]::Max($leftW,$widths[$name])}
     $rightW=1;foreach ($name in $right) {$rightW=[Math]::Max($rightW,$widths[$name])}
     $lw=$area.Width;$rw=0
@@ -272,7 +285,7 @@ function Layout($g,$size,$area,$steps,$separate=$false) {
     $rh=2*$pad;foreach ($name in $right) {$rh+=$heights[$name]}
     $topH=[Math]::Max($lh,$rh);$blocks=@(@{Rect=(Rect $area.X $area.Y $lw $topH);Names=$left})
     if ($right.Count) {$blocks+=@{Rect=(Rect ($area.X+$lw+$gap) $area.Y $rw $topH);Names=$right}}
-    $y=$area.Y+$topH+$gap;$bottom=@();if ($separate) {$bottom+='Licencia'};$bottom+=@('RAM','Discos','Puertos')
+    $y=$area.Y+$topH+$gap;$bottom=@();if ($separate) {$bottom+='Licencia'};$bottom+=@('Discos','Puertos')
     foreach ($name in $bottom) {$h=2*$pad+$heights[$name];$blocks+=@{Rect=(Rect $area.X $y $area.Width $h);Names=@($name)};$y+=$h+$gap}
     $fits=$y-$gap -le $area.Bottom
     foreach ($block in $blocks) {foreach ($name in $block.Names) {if ($widths[$name]+2*$pad -gt $block.Rect.Width) {$fits=$false}}}
@@ -636,7 +649,7 @@ if ($Demo) {
     $script:data.Licencia=Result 'Licencia' @((Row 'WINDOWS' '11 Pro | OEM_DM | ACTIVADO' 'good'),(Row 'CLAVE OEM' 'ABCDE-12345-FGHIJ-67890-KLMNO'))
     $script:data.RAM=Result 'RAM' @((Row 'RAM TOTAL' '16 GB'),(Row 'RAM 1' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'),(Row 'RAM 2' '8 GB | DDR4 | 3200 MHz | Kingston DEMO'))
     $script:data.Discos=Result 'Discos' @((Row 'DISCO 1' 'SSD | DEMO DISK | 512 GB | SN: DEMO-SSD-001'))
-    $script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=[bool]$Portatil;Battery=[bool]$Portatil;ExternalPower=$(if ($Portatil) {$true} else {$null});Evidence=@('DATOS SIMULADOS');Errors=@()}}
+    $script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=[bool]$Portatil;Battery=[bool]$Portatil;ExternalPower=$(if ($Portatil) {$true} else {$null});Keyboards=@('Teclado HID');Microphones=$(if ($Portatil) {@('Micrófono integrado')} else {@()});Touchpads=$(if ($Portatil) {@('Precision Touchpad')} else {@()});Evidence=@('DATOS SIMULADOS');Errors=@()}}
     $script:data.Bateria=Result 'Bateria' @();$script:data.Webcam=Result 'Webcam' @()
     if ($Portatil) {$script:data.Bateria=Result 'Bateria' @((Row 'BATERÍA 1' 'Carga: 86 % | Salud estimada: 88.9 %'),(Row 'ESTADO' 'Cargando | Con cargador'),(Row 'CAPACIDAD' 'Restante: 40 Wh | Máxima: 48 Wh | Diseño: 54 Wh'),(Row 'DATOS' '12 V | 18 W | 1500 mA aprox. | Ciclos: 124'));$script:data.Webcam=Result 'Webcam' @((Row 'WEBCAM 1' 'Integrated Camera | Detectada'))}
     Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false

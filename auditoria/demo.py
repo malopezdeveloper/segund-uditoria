@@ -7,7 +7,7 @@ def sections(laptop=False):
         'equipo': Section('equipo', 'EQUIPO', [
             Row('MARCA', 'Dell Inc.', 'computer'),
             Row('MODELO', 'Latitude 5420' if laptop else 'OptiPlex 7090', 'computer'),
-            Row('SN', 'DEMO123', 'barcode')],metadata={'optional_hardware':{'touchpad':laptop,'battery':laptop,'external_power':True if laptop else None,'pending':False,'evidence':['DATOS SIMULADOS']}}),
+            Row('SN', 'DEMO123', 'barcode')],metadata={'optional_hardware':{'touchpad':laptop,'battery':laptop,'external_power':True if laptop else None,'pending':False,'keyboards':['Teclado HID'],'microphones':['Micrófono integrado'] if laptop else [],'touchpads':['Precision Touchpad'] if laptop else [],'evidence':['DATOS SIMULADOS']}}),
         'licencia': Section('licencia', 'WINDOWS Y LICENCIA', license_rows('Windows 11 Pro',
             [{'LicenseStatus': 1, 'PartialProductKey': 'KLMNO', 'Description': 'Windows(R) Operating System, OEM_DM channel'}],
             'ABCDE-12345-FGHIJ-67890-KLMNO', 'ABCDE-12345-FGHIJ-67890-KLMNO')),
@@ -22,7 +22,7 @@ def sections(laptop=False):
             [{'SerialNumber': '50026B778273409E', 'MediaType': 4},
              {'SerialNumber': 'DEMO-NVME-002', 'MediaType': 'SSD'}])),
         'bateria': Section('bateria', 'BATERÍA', [], 'hidden'),
-        'pantalla': Section('pantalla', 'PANTALLA', [], 'hidden'),
+        'pantalla': Section('pantalla', 'PANTALLA', [Row('PANTALLA 1','1920 × 1080 | Principal','screen')]),
     }
     if laptop:
         data['bateria'] = Section('bateria', 'BATERÍA', [Row('BATERÍA 1', 'Carga: 86 %', 'battery')] +

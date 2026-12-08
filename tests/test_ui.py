@@ -44,11 +44,11 @@ class LayoutTests(unittest.TestCase):
         data['discos'].rows.extend(Row(f'DISCO {i}','SSD | OEM MODEL | 512 GB | SN: '+'X'*40,'disk') for i in range(3,7))
         self.check_layout(data,1366,768)
 
-    def test_desktop_hides_screen_and_battery(self):
+    def test_desktop_shows_screen_but_hides_battery(self):
         w=AuditWindow(sections(False))
         _,blocks,_=w.best_layout(QRectF(20,85,1326,640))
         keys=[s.key for b in blocks for s in b.sections]
-        self.assertNotIn('pantalla',keys)
+        self.assertIn('pantalla',keys)
         self.assertNotIn('bateria',keys)
         w.close()
 

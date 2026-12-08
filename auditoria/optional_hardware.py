@@ -19,15 +19,22 @@ def touchpad_record(row):
     return any(TOUCHPAD_HID.search(str(value)) for value in ids)
 
 def detect(provider):
-    state={'touchpad':None,'battery':None,'external_power':None,'pending':False,'evidence':[],'errors':[]}
+    state={'touchpad':None,'battery':None,'external_power':None,'pending':False,'evidence':[],'errors':[],'keyboards':[],'microphones':[],'touchpads':[]}
     good=0;found=False
     queries=("SELECT Name, Description, PointingType, PNPDeviceID, ConfigManagerErrorCode FROM Win32_PointingDevice",
-             "SELECT Name, PNPDeviceID, HardwareID, CompatibleID, Present, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE Present=True")
+             "SELECT Name, PNPClass, PNPDeviceID, HardwareID, CompatibleID, Present, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE Present=True")
     for query in queries:
         try:
             rows=provider.query(query)
             for row in rows:
-                if touchpad_record(row):found=True;state['evidence'].append('Touchpad: '+str(row.get('Name') or row.get('PNPDeviceID') or 'HID 0D/05'))
+                name=' '.join(str(row.get('Name') or row.get('Description') or '').split())
+                present=row.get('Present') is not False and row.get('ConfigManagerErrorCode') not in (24,45)
+                category=str(row.get('PNPClass') or '').lower()
+                if present and category=='keyboard' and name and name not in state['keyboards']:state['keyboards'].append(name)
+                if present and category=='audioendpoint' and re.search(r'microphone|micr[oó]fono|microfon|mikrofon',name,re.I) and name not in state['microphones']:state['microphones'].append(name)
+                if touchpad_record(row):
+                    found=True;state['evidence'].append('Touchpad: '+str(row.get('Name') or row.get('PNPDeviceID') or 'HID 0D/05'))
+                    if name and name not in state['touchpads']:state['touchpads'].append(name)
                 if row.get('Present') is not False and row.get('ConfigManagerErrorCode') not in (24,45) and re.search(r'ACPI\\ACPI0003(?:\\|$)',str(row.get('PNPDeviceID') or ''),re.I):
                     state['external_power']=True;state['evidence'].append('Adaptador CA publicado por ACPI')
             good+=1

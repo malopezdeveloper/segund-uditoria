@@ -115,7 +115,7 @@ $grown=Layout $null 16 $area @{'RAM'=4} $false
 Check ($initial.Fits -and $grown.Fits) 'Distribución en una pantalla con conectores'
 $old=($initial.Blocks | Where-Object {$_.Names -contains 'RAM'}).Rect.Height
 $new=($grown.Blocks | Where-Object {$_.Names -contains 'RAM'}).Rect.Height
-Check ($new -gt $old) 'El recuadro crece al aumentar RAM'
+Check ($new -ge $old -and $grown.Groups.RAM.LineH -gt $initial.Groups.RAM.LineH) 'RAM aumenta la letra aprovechando el espacio del recuadro'
 Check ($grown.Groups.Discos.Size -eq $initial.Groups.Discos.Size) 'Aumentar RAM no reduce el texto de discos'
 $fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Apply-FullScreen'},$false)
 . ([scriptblock]::Create($fn.Extent.Text))
@@ -276,4 +276,15 @@ $ports=$context.sections | Where-Object {$_.key -eq 'puertos'} | Select-Object -
 Check (@($ports.rows | Where-Object {$_.value -eq 'Desmarcado'}).Count -eq 2) 'Contexto no convierte puertos desmarcados en aprobados'
 $roundtrip=$context | ConvertTo-Json -Depth 10 -Compress | ConvertFrom-Json
 Check ($roundtrip.sections.Count -gt 1 -and $roundtrip.device -eq 'Portátil' -and $roundtrip.optional.battery -eq $false -and @($roundtrip.sections | Where-Object {$_.key -eq 'bateria' -and $_.title -eq 'CARGADOR'}).Count -eq 1) 'Contexto JSON sin batería conserva sólo cargador cuando corresponde'
+
+$script:data.Opcionales=Result 'Opcionales' @() @{Optional=[pscustomobject]@{Touchpad=$false;Battery=$false;ExternalPower=$null;Evidence=@();Errors=@();Keyboards=@('Teclado HID');Microphones=@('Micrófono USB');Touchpads=@()}}
+$inputRows=Lines 'Entrada'
+Check ($inputRows.Count -eq 2 -and $inputRows[0].Value -match 'Micrófono USB' -and $inputRows[1].Value -match 'Teclado HID') 'Resumen de entradas reales, sin touchpad ausente'
+$script:data.Opcionales.Meta.Optional.Touchpad=$true;$script:data.Opcionales.Meta.Optional.Touchpads=@('Precision Touchpad')
+$inputRows=Lines 'Entrada'
+Check ($inputRows.Count -eq 3 -and $inputRows[2].Value -match 'Precision Touchpad') 'Touchpad presente añade una sola línea'
+$script:data.Pantalla=Result 'Pantalla' @((Row 'PANTALLA' '1920 × 1080 | Principal'))
+$layout=Layout $null 14 $area @{} $false
+Check ($layout.Blocks[0].Names -contains 'Entrada' -and $layout.Blocks[0].Names -contains 'Pantalla') 'Pantalla y entradas en el bloque izquierdo'
+
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

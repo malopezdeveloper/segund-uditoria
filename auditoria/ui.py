@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent, QLinearGradient, QPainterPath
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent, QLinearGradient, QPainterPath, QCursor
 from PySide6.QtWidgets import QWidget, QDialog, QMessageBox, QMenu
 from .model import Row, Section
 from .collector import Collector, TITLES
@@ -221,7 +221,7 @@ class AuditWindow(QWidget):
         if not editor.isVisible():
             return
         combo = editor.combo
-        if editor.underMouse() or combo.view().isVisible() or combo.hasFocus() or combo.lineEdit().hasFocus():
+        if editor.rect().contains(editor.mapFromGlobal(QCursor.pos())) or combo.view().isVisible() or combo.hasFocus() or combo.lineEdit().hasFocus():
             return
         editor.cancel()
 
@@ -403,6 +403,16 @@ class AuditWindow(QWidget):
         sections = []
         for name in names:
             section = self.data.get(name)
+            if name=='entrada':
+                optional=self.optional_hardware();rows=[]
+                for field,label in (('microphones','MICRÓFONO'),('keyboards','TECLADO'),('touchpads','TOUCHPAD')):
+                    if field=='touchpads' and optional.get('touchpad') is not True:continue
+                    values=list(dict.fromkeys(' '.join(str(v).split()) for v in optional.get(field,[]) if v))
+                    value=(values[0][:76]+('…' if len(values[0])>76 else '')+(' | +'+str(len(values)-1)+' más' if len(values)>1 else '')+' | Detectado') if values else ('Consultando…' if optional.get('pending') else 'Nombre no disponible' if field=='touchpads' else 'No identificado')
+                    rows.append(Row(label,value,'info'))
+                section=Section('entrada','DISPOSITIVOS DE ENTRADA',rows)
+            if name=='pantalla' and section and len(section.rows)>2:
+                section=replace(section,rows=[section.rows[0],Row('PANTALLAS',str(len(section.rows))+' conectadas','screen')])
             if name=='bateria':
                 optional=self.optional_hardware()
                 if optional.get('battery') is not True:section=None
@@ -610,9 +620,9 @@ class AuditWindow(QWidget):
         icon_gap = max(7, size * 0.27)
         gap = max(10, size * 0.42)
         heading_h = max(24, size * 0.72)
-        left = self.visible(['equipo'] if separate_license else ['equipo', 'licencia'])
-        right = self.visible(['bateria', 'pantalla', 'webcam'])
-        bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['ram']), self.visible(['discos'])]
+        left = self.visible((['equipo'] if separate_license else ['equipo', 'licencia'])+['pantalla','entrada'])
+        right = self.visible(['bateria', 'webcam', 'ram'])
+        bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['discos'])]
         port_width = max(1, area.width() - 2 * pad)
         port_lines, _ = self.port_lines(size + adjustments.get("puertos",0), port_width)
         port_rows = [Row('', '  '.join(self.ports.display(port) for port, _ in line)) for line in port_lines]

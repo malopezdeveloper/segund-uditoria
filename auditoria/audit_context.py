@@ -16,7 +16,7 @@ def encode_context(context):
 def window_context(window):
     sections=[]
     # Apply the same presentation and manually edited licence labels as the main window.
-    for key in ('equipo','licencia','ram','discos','bateria','pantalla','webcam'):
+    for key in ('equipo','licencia','ram','discos','bateria','pantalla','webcam','entrada'):
         for section in window.visible([key]):
             sections.append({'key':key,'title':section.title,'status':section.status,
                 'rows':[{'label':r.label,'value':r.value,'tone':r.tone} for r in section.rows]})
