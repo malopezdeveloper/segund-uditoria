@@ -23,7 +23,7 @@ class AuditContextTests(unittest.TestCase):
             decoded=json.loads(base64.b64decode(encode_context(context)))
             self.assertEqual(decoded,context);self.assertEqual(context['serial'],'DEMO123')
             ports=next(s for s in context['sections'] if s['key']=='puertos')
-            self.assertEqual(ports['rows'][0]['value'],'Desmarcado')
+            self.assertEqual(ports['rows'][0]['value'],'Marcado')
             self.assertTrue(any(r['value']=='Respuesta recibida' for r in ports['rows']))
             self.assertIn('webcam',{s['key'] for s in context['sections']})
         finally:w.close()

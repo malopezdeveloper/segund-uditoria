@@ -91,7 +91,7 @@ $context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A';Verified
 $state=[PortAuditState]::FromContext($context)
 $live=[Collections.Generic.List[PortConnection]]::new()
 $usb=[PortConnection]::new('USB:physical1','USB','Pendrive','Dispositivo iniciado',$false)
-$lan=[PortConnection]::new('LAN:pci1','LAN','Ethernet','Enlace activo',$true)
+$lan=[PortConnection]::new('LAN:pci1','LAN','Ethernet','Enlace activo',$true);$lan.StableSocket=$true
 $live.Add($usb);$live.Add($lan);$state.Observe($live)
 if($state.VerifiedCount -ne 1 -or $state.Complete){throw 'USB ambiguo asignado automáticamente o LAN único no detectado'}
 if(!$state.Assign('USB-A 1',$usb,$true)){throw 'No se pudo asociar primera inserción'}
@@ -125,14 +125,14 @@ Write-Output 'Teclado: tres distribuciones físicas sin solapamientos, identidad
 # Single-list automatic credits: one external socket, one retained result; internal functions and hub children do not multiply counts.
 $context=[AuditContext]::new();$context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A'},[AuditPort]@{Label='USB-A 2';Kind='USB-A'},[AuditPort]@{Label='USB-A 3';Kind='USB-A'},[AuditPort]@{Label='USB-C 1';Kind='USB-C'})
 $state=[PortAuditState]::FromContext($context);$live=[Collections.Generic.List[PortConnection]]::new()
-foreach($key in @('physical-a','physical-b','physical-c')) {$c=[PortConnection]::new($key,'USB','Periférico','Comunicación externa',$true);$c.LocationKey='loc-'+$key;$live.Add($c)}
+foreach($key in @('physical-a','physical-b','physical-c')) {$c=[PortConnection]::new($key,'USB','Periférico','Comunicación externa',$true);$c.LocationKey='loc-'+$key;$c.StableSocket=$true;$c.SocketKind='USB-A';$live.Add($c)}
 $state.Observe($live);if($state.VerifiedCount -ne 3){throw 'Las conexiones externas ya ocupadas no se verifican automáticamente'}
 $state.Observe($live);if($state.VerifiedCount -ne 3){throw 'Sondeos repetidos consumen tomas pendientes'}
 $restored=[AuditContext]::new();$restored.Ports=$state.Ports.ToArray();$state=[PortAuditState]::FromContext($restored);$state.Observe($live)
 if($state.VerifiedCount -ne 3){throw 'Reabrir la prueba duplica tomas ya verificadas'}
-$renamed=[PortConnection]::new('canonical-new','USB','Periférico','Metadatos disponibles',$true);$renamed.LocationKey='loc-physical-a';$changed=[Collections.Generic.List[PortConnection]]::new();$changed.Add($renamed);$state.Observe($changed)
+$renamed=[PortConnection]::new('canonical-new','USB','Periférico','Metadatos disponibles',$true);$renamed.LocationKey='loc-physical-a';$renamed.StableSocket=$true;$renamed.SocketKind='USB-A';$changed=[Collections.Generic.List[PortConnection]]::new();$changed.Add($renamed);$state.Observe($changed)
 if($state.VerifiedCount -ne 3){throw 'Cambio de metadatos de la misma ubicación duplica puerto'}
-$state.Observe([Collections.Generic.List[PortConnection]]::new());$new=[PortConnection]::new('physical-d','USB','Periférico movido','Comunicación externa',$true);$new.SocketKind='USB-C';$changed.Clear();$changed.Add($new);$state.Observe($changed)
+$state.Observe([Collections.Generic.List[PortConnection]]::new());$new=[PortConnection]::new('physical-d','USB','Periférico movido','Comunicación externa',$true);$new.SocketKind='USB-C';$new.StableSocket=$true;$changed.Clear();$changed.Add($new);$state.Observe($changed)
 if(!$state.Complete){throw 'Nueva inserción distinta no completa el puerto restante'}
 $usbNodes=[Collections.Generic.List[UsbSocketNode]]::new()
 $usbNodes.Add([UsbSocketNode]@{Instance=1;Parent=0;Id='USB\ROOT_HUB30';Started=$true;Location='root'})
@@ -210,3 +210,17 @@ $invalid=[Collections.Generic.Dictionary[string,int]]::new();$invalid.Add('HDMI'
 try {$resumed.EditInventory($invalid)}catch{$rejected=$true}
 if(!$rejected -or $resumed.Ports.Count-ne 2){throw 'Edición manual creó puertos sin inserción'}
 Write-Output 'Descubrimiento: vacío inicial, línea base, reinserciones, otros dispositivos, alias, tomas distintas, ambigüedad y reapertura comprobados.'
+
+# Model capacity and repeated insertions: three different USB-A sockets, never a fourth.
+$model=[AuditContext]::new();$model.Ports=[AuditPort[]]@(1..3 | ForEach-Object {[AuditPort]@{Kind='USB-A';Label=('USB-A '+$_)}})
+$state=[PortAuditState]::FromContext($model)
+$connections=[Collections.Generic.List[PortConnection]]::new()
+foreach($n in 1..4){$socket=[PortConnection]::new(('socket-'+$n),'USB','Periférico','Comunicación',$true);$socket.StableSocket=$true;$socket.SocketKind='USB-A';$socket.LocationKey='loc-'+$n;$connections.Clear();$connections.Add($socket);$state.Observe($connections);$state.Observe($connections);if($state.VerifiedCount -ne [Math]::Min($n,3)){throw 'Identidad repetida o capacidad del modelo incumplida'}}
+if($state.Ports.Count -ne 3 -or !$state.Complete){throw 'Se añadieron conectores fuera del modelo'}
+# A manual pending choice survives a monitor restart until the connector is removed.
+$state.Ports[0].Verified=$false;$model.Ports=$state.Ports.ToArray();$state=[PortAuditState]::FromContext($model)
+$c=[PortConnection]::new('socket-1','USB','Otro periférico','Comunicación',$true);$c.StableSocket=$true;$c.SocketKind='USB-A';$c.LocationKey='loc-1';$connections.Clear();$connections.Add($c);$state.Observe($connections)
+if($state.VerifiedCount -ne 2){throw 'Se perdió desmarcado manual al reiniciar monitor'}
+$state.Observe([Collections.Generic.List[PortConnection]]::new());$state.Observe($connections)
+if($state.VerifiedCount -ne 3){throw 'Reconexión tras desmarcado no restaura el check'}
+Write-Output 'Modelo: capacidad máxima, tres tomas distintas, reinserciones sin duplicados y desmarcado manual preservado.'

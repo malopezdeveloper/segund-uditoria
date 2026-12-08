@@ -236,6 +236,14 @@ def batteries(wmi: Wmi) -> list[Section]:
 
 def port_inventory(wmi):
     from .port_detection import collect_port_proposal
+    from .model_catalog import ModelCatalog,machine_identity
+    pc=first(wmi.query('SELECT Manufacturer, Model, PCSystemType, SystemSKUNumber FROM Win32_ComputerSystem'))
+    product=first(wmi.optional('SELECT Version FROM Win32_ComputerSystemProduct'))
+    try:
+        ident=machine_identity(pc.get('Manufacturer'),pc.get('Model'),pc.get('SystemSKUNumber'),'portatil' if pc.get('PCSystemType')==2 else 'sobremesa',product.get('Version',''))
+        if ModelCatalog().find(ident):
+            return [Section('puertos','PUERTOS',metadata={'counts':{},'sources':['Catálogo JSON; sin inventario de controladores'],'catalog_known':True})]
+    except (OSError,ValueError) as exc:log.warning('Catálogo no disponible para omitir detección: %s',error_details(exc))
     proposal = collect_port_proposal(wmi)
     return [Section('puertos', 'PUERTOS', metadata=proposal)]
 

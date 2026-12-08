@@ -1,7 +1,7 @@
 ﻿# Shared portable model catalog. Expected ports only; never marks a unit PASS.
 function Normalize-ModelText($value) {
  $text=([string]$value).Normalize([Text.NormalizationForm]::FormKD).ToUpperInvariant()
- return (($text -replace '[^A-Z0-9]+',' ') -replace '\s+',' ').Trim()
+ return ((($text -replace '\p{Mn}','') -replace '[^A-Z0-9]+',' ') -replace '\s+',' ').Trim()
 }
 function Normalize-ModelBrand($value) {
  $name=Normalize-ModelText $value
@@ -37,22 +37,20 @@ function Read-ModelDocument($path) {
  }
  return $doc
 }
+function Get-ModelEntries($builtin,$userPath) {
+ $merged=@{};foreach ($doc in @((Read-ModelDocument $builtin),(Read-ModelDocument $userPath))) {foreach ($entry in $doc.models) {$merged[[string]$entry.id]=$entry}}
+ return ,@($merged.Values | Sort-Object manufacturer,@{Expression={$_.models[0]}},variant)
+}
 function Find-ModelEntries($identity,$builtin,$userPath) {
- if (!$identity) {return ,@()}
- $local=Read-ModelDocument $userPath;$base=Read-ModelDocument $builtin;$found=@()
- foreach ($doc in @($local,$base)) {
-  foreach ($entry in $doc.models) {
-   $isLocal=$doc -eq $local
-   if ((Normalize-ModelBrand $entry.manufacturer) -ne $identity.manufacturer -or ($isLocal -and $entry.category -ne $identity.category)) {continue}
-   $names=@($entry.models | ForEach-Object {Normalize-ModelText $_})
-   $isLocal=$doc -eq $local
-   if ($identity.model -notin $names -and ($isLocal -or !$identity.product_version -or $identity.product_version -notin $names)) {continue}
-   if ($isLocal -and (Normalize-ModelText $entry.sku) -ne $identity.sku) {continue}
-   $found+=$entry
-  }
-  if ($found.Count) {return ,$found}
+ if (!$identity) {return ,@()};$found=@()
+ foreach ($entry in (Get-ModelEntries $builtin $userPath)) {
+  if ((Normalize-ModelBrand $entry.manufacturer) -ne $identity.manufacturer) {continue}
+  $names=@($entry.models | ForEach-Object {Normalize-ModelText $_})
+  if ($identity.model -notin $names -and (!$identity.product_version -or $identity.product_version -notin $names)) {continue}
+  if ($entry.sku -and (Normalize-ModelText $entry.sku) -ne $identity.sku) {continue}
+  $found+=$entry
  }
- return ,@()
+ return ,$found
 }
 function Model-ExpectedText {
  if (!$script:modelEntry) {return ''}
@@ -62,19 +60,20 @@ function Model-ExpectedText {
  foreach ($kind in $keys) {if ([int]$counts.$kind -gt 0) {$items+=([string]$counts.$kind)+' '+$kind}}
  return "BASE ($origin): "+$(if ($items.Count) {$items -join ' · '} else {'Sin puertos declarados'})
 }
-function Save-ModelEntry($path,$identity,$counts,$custom,$variant,$template=$null) {
+function Save-ModelEntry($path,$identity,$counts,$custom,$variant,$template=$null,$edit=$null) {
  if (!$identity) {throw 'Identificación no disponible'}
  # Reuse the port catalog validator and atomic replacement used by legacy profiles.
  $checked=Convert-PortProfile @{manufacturer=$identity.manufacturer;model=$identity.model;sku=$identity.sku;counts=$counts;custom_types=@($custom)}
- $key=@($identity.manufacturer,$identity.model,$identity.sku,$identity.category) -join '|';$sha=[Security.Cryptography.SHA256]::Create()
+ $key=@($identity.manufacturer,$identity.model,$identity.sku,$identity.category) -join '|';if ($variant) {$key+='|'+(Normalize-ModelText $variant)};$sha=[Security.Cryptography.SHA256]::Create()
  try {$id='auditor-'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($key))).Replace('-','').ToLowerInvariant()).Substring(0,24)} finally {$sha.Dispose()}
  $entry=@{id=$id;manufacturer=$identity.manufacturer;models=@($identity.model);sku=$identity.sku;category=$identity.category;variant=([string]$variant).Trim();counts=$checked.counts;custom_types=@($checked.custom_types);confidence='auditor';sources=@();optional_ports=@();updated=(Get-Date -Format 's')}
  if ($template) {$entry.confidence=$template.confidence;$entry.sources=@($template.sources);$entry.optional_ports=@($template.optional_ports);$entry.notes='Variante elegida por el auditor; identidad/SKU local.'}
+ if ($edit) {$entry.id=$edit.id;$entry.models=@($edit.models);$entry.manufacturer=$edit.manufacturer;$entry.sku=$edit.sku;$entry.category=$edit.category}
  [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path));$lockPath=$path+'.lock';$lock=$null;$temp=$path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
  try {
   for ($i=0;$i -lt 20;$i++) {try {$lock=[IO.File]::Open($lockPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);break} catch [IO.IOException] {if (!(Test-Path $lockPath)) {throw};Start-Sleep -Milliseconds 50}}
   if (!$lock) {throw 'Catálogo en uso o bloqueo anterior (.lock)'}
-  $doc=Read-ModelDocument $path;$models=@($doc.models | Where-Object {$_.id -ne $id})+@($entry)
+  $doc=Read-ModelDocument $path;$models=@($doc.models | Where-Object {$_.id -ne $entry.id})+@($entry)
   $json=@{version=1;models=@($models)}|ConvertTo-Json -Depth 15
   [IO.File]::WriteAllText($temp,$json,(New-Object Text.UTF8Encoding($false)))
   if (Test-Path $path) {[IO.File]::Copy($path,$path+'.bak',$true)}

@@ -99,7 +99,7 @@ class PortChecklist:
         self.custom_types = list(custom)
         self.counts = updated
         existing = set(self.ports)
-        self.confirmed = set() if reset else (self.confirmed & existing) | (existing - previous)
+        self.confirmed = set() if reset else (self.confirmed & existing)
         if reset:
             self.checks_edited = True
         if manual:
@@ -122,8 +122,9 @@ class PortChecklist:
         if self.verification is not None and port in self.ports:
             self.audit_result=None
             current=self.verification.get(port.label,{})
-            self.verification[port.label]={"label":port.label,"kind":port.kind,"verified":not current.get("verified",False),"evidence":"Valoración manual desde pantalla principal"}
+            self.verification[port.label]={**current,"label":port.label,"kind":port.kind,"verified":not current.get("verified",False),"evidence":"Valoración manual desde pantalla principal"}
             self.checks_edited=True
+            self.audit_result="OK" if self.ports and all(self.checked(p) for p in self.ports) else None
             return
         if port not in self.ports:
             raise ValueError('El puerto no pertenece al equipo configurado')
@@ -132,6 +133,7 @@ class PortChecklist:
             self.confirmed.remove(port)
         else:
             self.confirmed.add(port)
+        self.audit_result="OK" if self.ports and all(self.checked(p) for p in self.ports) else None
 
     def display(self, port: Port) -> str:
         return (self.verification or {}).get(port.label,{}).get('display') or port.kind

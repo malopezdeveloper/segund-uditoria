@@ -80,10 +80,10 @@ $functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.La
 foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
 $script:catalog=$catalog;$script:counts=@{};$script:portKeys=@{};$script:checks=@{};$script:customPorts=@();$script:reviewed=$false
 Set-Ports @{'USB-A'=2;'HDMI'=1} $false
-Check ($script:checks.Count -eq 3) 'Checks de puertos activados por defecto'
+Check (@($script:checks.Values | Where-Object {$_}).Count -eq 0) 'Puertos inicialmente pendientes de prueba'
 $script:checks.Remove('USB-A|1')
 Set-Ports @{'USB-A'=2;'HDMI'=2}
-Check (!$script:checks.ContainsKey('USB-A|1') -and $script:checks.ContainsKey('HDMI|2')) 'Conservar desmarcados y marcar conectores añadidos'
+Check (!$script:checks.ContainsKey('USB-A|1') -and !$script:checks['HDMI|2']) 'Conservar desmarcados y mantener nuevos pendientes'
 Set-Ports @{'USB-A'=1} $true $true
 Check ($script:checks.Count -eq 0) 'Desmarcado explícito de todos los checks'
 $script:customLabel='CMAR';$script:customLabelKey='ABC'
@@ -344,14 +344,20 @@ try {
  Check ($ambiguous.Count -eq 3) 'Formato Micro/SFF/Tower requiere elegir variante'
  $saved=Save-ModelEntry $modelPath $id @{'HDMI'=2;'USB-A'=3} @() 'Variante auditada'
  $again=Find-ModelEntries $id $builtModels $modelPath
- Check ($again.Count -eq 1 -and $again[0].confidence -eq 'auditor' -and $again[0].counts.HDMI -eq 2) 'Modelo del auditor guardado y recuperado sin pruebas superadas'
+ Check ($again.Count -eq 2 -and @($again | Where-Object {$_.confidence -eq 'auditor' -and $_.counts.HDMI -eq 2}).Count -eq 1) 'Modelo del auditor guardado y recuperado sin pruebas superadas'
  Check (!(Get-Content $modelPath -Raw).Contains('verified')) 'Catálogo no guarda estado de pruebas'
  $other=Get-ModelIdentity 'Dell' 'Latitude 5420' 'SKU-2' 'Portátil'
  Check ((Find-ModelEntries $other $builtModels $modelPath)[0].confidence -eq 'manufacturer') 'SKU distinto conserva plantilla fabricante, no corrección de otra variante'
  [void](Save-ModelEntry $modelPath $id @{'HDMI'=1} @() 'Otra variante')
  Check (Test-Path ($modelPath+'.bak')) 'Copia de respaldo al actualizar modelo'
- $script:modelEntry=$again[0]
+ $script:modelEntry=@($again | Where-Object {$_.confidence -eq 'auditor'})[0]
  Check ((Model-ExpectedText) -match 'BASE \(auditor\)') 'Configuración base se diferencia de pruebas'
+ $base=$found[0]
+ [void](Save-ModelEntry $modelPath $id @{'USB-A'=4} @() 'Original corregida' $null $base)
+ [void](Save-ModelEntry $modelPath $id @{'USB-A'=3} @() 'Original corregida' $null $base)
+ $merged=Get-ModelEntries $builtModels $modelPath
+ Check (@($merged | Where-Object {$_.id -eq $base.id}).Count -eq 1 -and (Read-ModelDocument $modelPath).models.Count -eq 3) 'Editar dos veces un modelo conserva ID único y versiones'
+ Check ((Normalize-ModelText 'Versión portátil') -eq 'VERSION PORTATIL') 'Normalización de tildes compatible con Python'
  $before=Get-Content $modelPath -Raw;[IO.File]::WriteAllText($modelPath,'{roto')
  $rejected=$false;try {[void](Save-ModelEntry $modelPath $id @{'HDMI'=1} @() '')} catch {$rejected=$true}
  Check ($rejected -and (Get-Content $modelPath -Raw) -eq '{roto') 'Archivo dañado se conserva sin sobrescribir'

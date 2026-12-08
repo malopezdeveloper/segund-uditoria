@@ -48,6 +48,7 @@ public sealed class PortAuditState {
         AuditPort saved=new AuditPort{StableSocket=p.StableSocket,Label=p.Label,Kind=p.Kind,Verified=p.Verified,Evidence=p.Evidence,Display=p.Display,Socket=p.Socket,Location=p.Location};
         if(saved.Verified && ((!String.IsNullOrEmpty(saved.Socket)&&state.bindings.ContainsKey(saved.Socket))||(!String.IsNullOrEmpty(saved.Location)&&state.bindings.ContainsKey(saved.Location)))){saved.Verified=false;saved.Socket=null;saved.Location=null;saved.Evidence="Identidad duplicada; repetir comprobación";}
         if(state.DiscoveryOnly){if(!saved.Verified)continue;saved.Label=saved.Kind+" "+(1+state.Ports.FindAll(delegate(AuditPort x){return x.Kind==saved.Kind;}).Count);}
+        if(!saved.Verified){if(!String.IsNullOrEmpty(saved.Socket))state.blocked.Add(saved.Socket);if(!String.IsNullOrEmpty(saved.Location))state.blocked.Add(saved.Location);}
         state.Ports.Add(saved);if(saved.Verified){if(!String.IsNullOrEmpty(saved.Socket))state.bindings[saved.Socket]=saved.Label;if(!String.IsNullOrEmpty(saved.Location))state.bindings[saved.Location]=saved.Label;}
     }return state;}
     public bool Complete {get{if(Ports.Count==0)return false;foreach(AuditPort p in Ports)if(!p.Verified)return false;return true;}}
@@ -62,7 +63,7 @@ public sealed class PortAuditState {
         port.Socket=connection==null?null:connection.Key;port.Location=connection==null?null:connection.LocationKey;port.Verified=true;port.Display=connection!=null && connection.Kind=="USB"?(connection.SocketKind??"USB"):port.Kind;port.Evidence=connection!=null?connection.Proof+(connection.Kind=="USB" && connection.SocketKind==null?" · tipo de conector no publicado":"")+(manual?" · puerto identificado por técnico":" · detección automática"):"Prueba física confirmada por técnico";
         AuditTestLog.Write("puertos",port.Label+" | ✓ Conexión comprobada | "+port.Evidence);Publish();return true;
     }
-    public void Reset(string label){if(DiscoveryOnly)return;AuditPort p=Ports.Find(delegate(AuditPort x){return x.Label==label;});if(p==null)return;if(!String.IsNullOrEmpty(p.Socket))blocked.Add(p.Socket);p.Verified=false;p.Socket=null;p.Location=null;p.Display=null;p.Evidence="Pendiente de inserción/prueba";foreach(string key in new List<string>(bindings.Keys))if(bindings[key]==label)bindings.Remove(key);AuditTestLog.Write("puertos",label+" | Verificación retirada por técnico");Publish();}
+    public void Reset(string label){if(DiscoveryOnly)return;AuditPort p=Ports.Find(delegate(AuditPort x){return x.Label==label;});if(p==null)return;if(!String.IsNullOrEmpty(p.Socket))blocked.Add(p.Socket);if(!String.IsNullOrEmpty(p.Location))blocked.Add(p.Location);p.Verified=false;p.Socket=null;p.Location=null;p.Display=null;p.Evidence="Pendiente de inserción/prueba";foreach(string key in new List<string>(bindings.Keys))if(bindings[key]==label)bindings.Remove(key);AuditTestLog.Write("puertos",label+" | Verificación retirada por técnico");Publish();}
     private void ObserveDiscovered(List<PortConnection> connections){
         HashSet<string> now=new HashSet<string>(StringComparer.OrdinalIgnoreCase);foreach(PortConnection c in connections)if(c!=null&&!String.IsNullOrWhiteSpace(c.Key))now.Add(c.Key);
         UnidentifiedCount=0;foreach(PortConnection c in connections)if(c!=null && (!c.CanAutoMap||!c.StableSocket)){UnidentifiedCount++;if(unidentifiedLogged.Add(c.Key??c.Name??"sin identificador"))AuditTestLog.Write("puertos-no-contabilizado",c.Kind+" | "+c.Name+" | sin identidad de toma estable; no se suma");}
@@ -81,11 +82,12 @@ public sealed class PortAuditState {
     }
     public void Observe(List<PortConnection> connections){
         if(DiscoveryOnly){ObserveDiscovered(connections);return;}
-        blocked.RemoveWhere(delegate(string key){return !connections.Exists(delegate(PortConnection c){return c.Key==key;});});
+        blocked.RemoveWhere(delegate(string key){return !connections.Exists(delegate(PortConnection c){return c.Key==key||c.LocationKey==key;});});
         HashSet<string> observed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach(PortConnection c in connections){if(!c.CanAutoMap||blocked.Contains(c.Key)||!observed.Add(c.Key))continue;string label;
+        foreach(PortConnection c in connections){if(!c.CanAutoMap||!c.StableSocket||blocked.Contains(c.Key)||(!String.IsNullOrEmpty(c.LocationKey)&&blocked.Contains(c.LocationKey))||!observed.Add(c.Key))continue;string label;
             if(bindings.TryGetValue(c.Key,out label)||(!String.IsNullOrEmpty(c.LocationKey)&&bindings.TryGetValue(c.LocationKey,out label))){
                 AuditPort bound=Ports.Find(delegate(AuditPort p){return p.Label==label;});if(bound!=null && bound.Socket!=c.Key){bindings[c.Key]=label;bound.Socket=c.Key;Publish();}continue;}
+            if(c.Kind=="USB" && String.IsNullOrEmpty(c.SocketKind)){if(unidentifiedLogged.Add(c.Key))AuditTestLog.Write("puertos","Formato USB no publicado; confirmar manualmente sin asignación automática");continue;}
             AuditPort existing=Ports.Find(delegate(AuditPort p){return p.Verified && String.IsNullOrEmpty(p.Socket) && Family(p.Kind)==c.Kind && (c.SocketKind==null||(c.SocketKind=="USB-C"?p.Kind.StartsWith("USB-C",StringComparison.OrdinalIgnoreCase):p.Kind==c.SocketKind)||p.Display=="USB");});
             if(existing!=null){Assign(existing.Label,c,false);continue;}
             // Rows are inventory capacity, not numbered physical sockets. Credit each distinct socket once.

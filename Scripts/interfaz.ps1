@@ -81,7 +81,7 @@ function Get-AdvancedContext {
     $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
     $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
     $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''});display=$(if ($v) {$v.display} else {$null});socket=$(if ($v) {$v.socket} else {$null});location=$(if ($v) {$v.location} else {$null});stable_socket=[bool]($v -and $v.stable_socket)}}
-    return @{port_discovery_only=$true;optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
+    return @{port_discovery_only=(!$script:modelEntry);optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
 }
 function Receive-PortResult([string]$line) {
     if (!$line.StartsWith('AUDIT_PORTS:')) {return}
@@ -122,7 +122,34 @@ function Receive-PortResult([string]$line) {
         $panel.Invalidate()
     } catch {Write-AuditLog 'puertos-IPC' 'Resultado de puertos rechazado.' $_ 'WARN'}
 }
+$script:portMonitor=$null;$script:portMonitorTask=$null;$script:monitorDisabled=$false
+function Stop-PortMonitor {
+ if ($script:portMonitor) {try {if (!$script:portMonitor.HasExited) {$script:portMonitor.Kill()};$script:portMonitor.Dispose()} catch {}; $script:portMonitor=$null;$script:portMonitorTask=$null}
+}
+function Sync-PortMonitor {
+ if ($Demo -or !$script:modelEntry -or $script:monitorDisabled -or $script:closing) {return}
+ if ($script:manualProcess -or $script:modelDialogOpen) {Stop-PortMonitor;return}
+ try {
+  if (!$script:portMonitor) {
+   $start=New-Object Diagnostics.ProcessStartInfo
+   $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+   $start.Arguments='-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'pruebas_hardware.ps1')+'" -Mode portwatch -SnapshotStdin -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession
+   $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true
+   $script:portMonitor=New-Object Diagnostics.Process;$script:portMonitor.StartInfo=$start;[void]$script:portMonitor.Start()
+   $bytes=[Text.Encoding]::UTF8.GetBytes((Get-AdvancedContext | ConvertTo-Json -Depth 10 -Compress))
+   $script:portMonitor.StandardInput.WriteLine([Convert]::ToBase64String($bytes));$script:portMonitor.StandardInput.Close()
+   $script:portMonitorTask=$script:portMonitor.StandardOutput.ReadLineAsync()
+  }
+  for ($i=0;$i -lt 32 -and $script:portMonitorTask -and $script:portMonitorTask.IsCompleted;$i++) {
+   $line=$script:portMonitorTask.GetAwaiter().GetResult()
+   if ($null -eq $line) {$script:portMonitorTask=$null;break}
+   Receive-PortResult $line;$script:portMonitorTask=$script:portMonitor.StandardOutput.ReadLineAsync()
+  }
+  if ($script:portMonitor.HasExited -and !$script:portMonitorTask) {throw 'Monitor de puertos finalizado inesperadamente'}
+ } catch {Write-AuditLog 'puertos-monitor' 'No se pudo mantener supervisión; usar prueba manual.' $_ 'WARN';Stop-PortMonitor;$script:monitorDisabled=$true}
+}
 function Start-ManualTest($mode) {
+    Stop-PortMonitor
     if ($script:manualProcess) {return}
     Set-AuditSerial $script:sn
     try {
@@ -220,7 +247,7 @@ function Ports {
 function Set-Ports($counts,$manual=$true,$reset=$false) {
     $previous=$script:portKeys.Clone()
     $script:counts=$counts;$existing=@{}
-    foreach ($port in (Ports)) {$existing[$port.Key]=$true;if (!$previous.ContainsKey($port.Key)) {$script:checks[$port.Key]=$true}}
+    foreach ($port in (Ports)) {$existing[$port.Key]=$true;if (!$previous.ContainsKey($port.Key)) {$script:checks[$port.Key]=$false}}
     foreach ($key in @($script:checks.Keys)) {if (!$existing.ContainsKey($key) -or $reset) {$script:checks.Remove($key)}}
     $script:portKeys=$existing
     if ($manual) {$script:reviewed=$true}
@@ -330,6 +357,46 @@ function Best-Layout($g,$area) {
         }
     };$script:active=$applied;return $best
 }
+function Apply-ModelPorts {
+ if (!$script:modelEntry) {return};Stop-PortMonitor;$script:monitorDisabled=$false;$script:testResults['puertos']='';$script:titles.Puertos='Puertos Disponibles'
+ $values=@{};$entry=$script:modelEntry
+ if ($entry.counts -is [Collections.IDictionary]) {foreach ($key in $entry.counts.Keys) {$values[$key]=[int]$entry.counts[$key]}} else {foreach ($property in $entry.counts.PSObject.Properties) {$values[$property.Name]=[int]$property.Value}}
+ $script:customPorts=@($entry.custom_types);Set-Ports $values $false
+ $verification=@{};foreach ($p in (Ports)) {$old=$null;if ($script:portVerification) {$old=$script:portVerification[$p.Name]};$verification[$p.Name]=$(if ($old) {$old} else {[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=$false;evidence=''}})};$script:portVerification=$verification
+}
+function Show-ModelsMenu {
+ $menu=New-Object Windows.Forms.ContextMenuStrip
+ [void]$menu.Items.Add('Editar modelo actual',$null,{Apply-ModelCatalog $true})
+ [void]$menu.Items.Add('Todos los modelos / versiones',$null,{Show-ModelsLibrary})
+ $menu.Show([Windows.Forms.Cursor]::Position)
+}
+function Show-ModelsLibrary {
+ if ($script:manualProcess) {return}
+ Stop-PortMonitor;$script:modelDialogOpen=$true
+ $dialog=New-Object Windows.Forms.Form;$dialog.Text='Modelos registrados y versiones';$dialog.Size=New-Object Drawing.Size(1000,650);$dialog.StartPosition='CenterParent'
+ $table=New-Object Windows.Forms.ListView;$table.Dock='Fill';$table.View='Details';$table.FullRowSelect=$true;$table.MultiSelect=$false
+ [void]$table.Columns.Add('Marca',120);[void]$table.Columns.Add('Modelos',330);[void]$table.Columns.Add('Versión',180);[void]$table.Columns.Add('Puertos',300)
+ $search=New-Object Windows.Forms.TextBox;$search.Dock='Top'
+ $load={
+  $table.Items.Clear()
+  foreach ($entry in (Get-ModelEntries (Join-Path $PSScriptRoot 'modelos_puertos.json') $script:modelUserPath)) {
+   $label=$entry.manufacturer+' '+$entry.models[0]+' '+$entry.variant
+   if ($search.Text -and $label.IndexOf($search.Text,[StringComparison]::OrdinalIgnoreCase) -lt 0) {continue}
+   $item=New-Object Windows.Forms.ListViewItem([string]$entry.manufacturer);[void]$item.SubItems.Add([string]$entry.models[0]);[void]$item.SubItems.Add([string]$entry.variant);[void]$item.SubItems.Add(($entry.counts | ConvertTo-Json -Compress));$item.Tag=$entry;[void]$table.Items.Add($item)
+  }
+ }
+ $buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.Dock='Bottom';$buttons.Height=45
+ foreach ($spec in @(@('Editar',$false),@('Crear versión',$true))) {
+  $button=New-Object Windows.Forms.Button;$button.Text=$spec[0];$button.Tag=$spec[1];$button.Width=140
+  $button.Add_Click({param($sender,$eventArgs)
+   if (!$table.SelectedItems.Count) {return};$entry=$table.SelectedItems[0].Tag
+   $identity=@{manufacturer=(Normalize-ModelBrand $entry.manufacturer);model=(Normalize-ModelText $entry.models[0]);sku=(Normalize-ModelText $entry.sku);category=$entry.category}
+   Show-ModelCatalogDialog $identity $entry ([bool]$sender.Tag);& $load
+  });$buttons.Controls.Add($button)
+ }
+ $search.Add_TextChanged($load);$dialog.Controls.Add($table);$dialog.Controls.Add($search);$dialog.Controls.Add($buttons)
+ try {& $load;[void]$dialog.ShowDialog($form)} catch {Write-AuditLog 'catalogo-modelos' 'Error en editor de modelos.' $_ 'ERROR'} finally {$dialog.Dispose();$script:modelDialogOpen=$false;$script:modelChecked='';Apply-ModelCatalog}
+}
 function Add-ModelPortInput($kind,$value) {
  if ($script:modelInputs.ContainsKey($kind)) {return}
  $row=New-Object Windows.Forms.FlowLayoutPanel;$row.Width=590;$row.Height=34
@@ -337,16 +404,17 @@ function Add-ModelPortInput($kind,$value) {
  $spin=New-Object Windows.Forms.NumericUpDown;$spin.Minimum=0;$spin.Maximum=32;$spin.Width=85;$spin.Value=[decimal]$value
  $row.Controls.AddRange(@($label,$spin));$script:modelFlow.Controls.Add($row);$script:modelInputs[$kind]=$spin
 }
-function Show-ModelCatalogDialog($identity,$entry) {
+function Show-ModelCatalogDialog($identity,$entry,$newVersion=$false) {
+ Stop-PortMonitor
  $script:modelInputs=@{};$script:modelFlow=New-Object Windows.Forms.FlowLayoutPanel
  $script:modelFlow.Dock='Fill';$script:modelFlow.AutoScroll=$true;$script:modelFlow.FlowDirection='TopDown';$script:modelFlow.WrapContents=$false
  $dialog=New-Object Windows.Forms.Form;$dialog.Text='Configurar modelo: '+$identity.manufacturer+' '+$identity.model;$dialog.Size=New-Object Drawing.Size(720,650);$dialog.StartPosition='CenterParent';$dialog.BackColor=$script:card;$dialog.ForeColor=[Drawing.Color]::WhiteSmoke
  $note=New-Object Windows.Forms.Label;$note.Dock='Top';$note.Height=100;$note.Text='Cuenta las tomas físicas. 0 elimina. No cuentes DisplayPort sobre USB-C como otra toma. Estos datos no aprueban las pruebas.'+"`r`n"+$identity.manufacturer+' / '+$identity.model+' | SKU: '+$identity.sku+' | '+$identity.category
  if ($entry -and $entry.optional_ports) {$note.Text+="`r`nOpcionales: "+((@($entry.optional_ports) -join '; ') -replace '^(.{300}).+$','$1…')}
  $variantLabel=New-Object Windows.Forms.Label;$variantLabel.Dock='Top';$variantLabel.Height=22;$variantLabel.Text='Variante / formato (opcional)'
- $variant=New-Object Windows.Forms.TextBox;$variant.Dock='Top';$variant.MaxLength=120;if ($entry) {$variant.Text=[string]$entry.variant}
+ $variant=New-Object Windows.Forms.TextBox;$variant.Dock='Top';$variant.MaxLength=120;if ($entry -and !$newVersion) {$variant.Text=[string]$entry.variant}
  $types=@($script:catalog.ports);if ($entry) {$types+=@($entry.custom_types)}
- foreach ($kind in $types) {$value=0;if ($entry -and $null -ne $entry.counts.$kind) {$value=[int]$entry.counts.$kind};Add-ModelPortInput $kind $value}
+ foreach ($kind in $types) {$value=0;if (!$entry -and $script:baseProposal) {$value=[int]$script:baseProposal[$kind]};if ($entry -and $null -ne $entry.counts.$kind) {$value=[int]$entry.counts.$kind};Add-ModelPortInput $kind $value}
  $buttons=New-Object Windows.Forms.FlowLayoutPanel;$buttons.Dock='Bottom';$buttons.Height=48
  $save=New-Object Windows.Forms.Button;$save.Text='Guardar modelo';$save.Width=140;$save.DialogResult='OK'
  $cancel=New-Object Windows.Forms.Button;$cancel.Text='Ahora no';$cancel.Width=100;$cancel.DialogResult='Cancel'
@@ -356,7 +424,15 @@ function Show-ModelCatalogDialog($identity,$entry) {
  try {
   if ($dialog.ShowDialog($form) -eq 'OK') {
    $values=@{};$custom=@();foreach ($kind in $script:modelInputs.Keys) {$values[$kind]=[int]$script:modelInputs[$kind].Value;if ($kind -notin $script:catalog.ports) {$custom+=$kind}}
-   $script:modelEntry=Save-ModelEntry $script:modelUserPath $identity $values $custom $variant.Text
+   if ($newVersion) {
+    if (!$variant.Text.Trim()) {throw 'Escribe un nombre de versión nuevo.'}
+    $versions=Find-ModelEntries $identity (Join-Path $PSScriptRoot 'modelos_puertos.json') $script:modelUserPath
+    if (@($versions | Where-Object {$_.variant -eq $variant.Text.Trim()}).Count) {throw 'Ya existe esa versión; elige otro nombre o edita la existente.'}
+   }
+   $saved=Save-ModelEntry $script:modelUserPath $identity $values $custom $variant.Text $null $(if (!$newVersion) {$entry} else {$null})
+   if ($newVersion -and $entry) {$saved.models=@($entry.models);$saved=Save-ModelEntry $script:modelUserPath $identity $values $custom $variant.Text $null $saved}
+   $current=Get-ModelIdentity $script:data.Equipo.Meta.Manufacturer $script:data.Equipo.Meta.Model $script:data.Equipo.Meta.SKU (Device) $script:data.Equipo.Meta.ProductVersion
+   if ($current -and $current.model -in @($saved.models | ForEach-Object {Normalize-ModelText $_})) {$script:modelEntry=$saved;Apply-ModelPorts}
    Write-AuditLog 'catalogo-modelos' ('Modelo registrado por auditor: '+$identity.model+'; SKU='+$identity.sku)
   }
  } catch {Write-AuditLog 'catalogo-modelos' 'No se pudo guardar modelo; archivo conservado.' $_ 'ERROR';[void][Windows.Forms.MessageBox]::Show($dialog,'No se pudo guardar en el USB. Consulta el log; puedes reintentar desde Modelo.','Modelo no guardado')}
@@ -370,7 +446,7 @@ function Apply-ModelCatalog([bool]$force=$false) {
  if (!$force -and $script:modelChecked -eq $key) {return};if ($script:modelChecked -ne $key) {$script:modelEntry=$null};$script:modelChecked=$key
  try {
   $candidates=Find-ModelEntries $identity (Join-Path $PSScriptRoot 'modelos_puertos.json') $script:modelUserPath
-  if ($candidates.Count -eq 1 -and !$force) {$script:modelEntry=$candidates[0];if (!$script:deviceOverride) {$script:deviceOverride=@{portatil='Portátil';sobremesa='Sobremesa';minipc='Mini PC';tablet='Tablet';movil='Móvil'}[$script:modelEntry.category]};$panel.Invalidate();return}
+  if ($candidates.Count -eq 1 -and !$force) {$script:modelEntry=$candidates[0];Apply-ModelPorts;if (!$script:deviceOverride) {$script:deviceOverride=@{portatil='Portátil';sobremesa='Sobremesa';minipc='Mini PC';tablet='Tablet';movil='Móvil'}[$script:modelEntry.category]};$panel.Invalidate();return}
   $entry=$null;if ($force -and $script:modelEntry) {$entry=$script:modelEntry} elseif ($candidates.Count -eq 1) {$entry=$candidates[0]}
   $script:modelDialogOpen=$true
   if ($candidates.Count -gt 1 -and !$force) {
@@ -380,8 +456,9 @@ function Apply-ModelCatalog([bool]$force=$false) {
    $ok=New-Object Windows.Forms.Button;$ok.Text='Elegir';$ok.Dock='Bottom';$ok.DialogResult='OK';$picker.Controls.Add($combo);$picker.Controls.Add($ok)
    $answer=$picker.ShowDialog($form);$selected=$combo.SelectedIndex;$picker.Dispose()
    if ($answer -ne 'OK') {return}
-   if ($selected -lt $candidates.Count) {$chosen=$candidates[$selected];$identity.category=$chosen.category;$script:deviceOverride=@{portatil='Portátil';sobremesa='Sobremesa';minipc='Mini PC';tablet='Tablet';movil='Móvil'}[$chosen.category];$counts=@{};foreach ($property in $chosen.counts.PSObject.Properties) {$counts[$property.Name]=[int]$property.Value};$script:modelEntry=Save-ModelEntry $script:modelUserPath $identity $counts @($chosen.custom_types) $chosen.variant $chosen;return}
+   if ($selected -lt $candidates.Count) {$chosen=$candidates[$selected];$script:modelEntry=$chosen;$script:deviceOverride=@{portatil='Portátil';sobremesa='Sobremesa';minipc='Mini PC';tablet='Tablet';movil='Móvil'}[$chosen.category];$identity.category=$chosen.category;$script:modelChecked=@($identity.manufacturer,$identity.model,$identity.sku,$identity.category) -join '|';Apply-ModelPorts;return}
   }
+  if (!$entry -and !$force -and @($script:jobs | Where-Object {$_.Name -eq 'Puertos' -and !$_.Done}).Count) {$script:modelChecked='';return}
   Show-ModelCatalogDialog $identity $entry
  } catch {Write-AuditLog 'catalogo-modelos' 'No se pudo leer catálogo; archivo conservado.' $_ 'ERROR'}
  finally {$script:modelDialogOpen=$false;$panel.Invalidate()}
@@ -417,7 +494,7 @@ function Show-PortDialog {
     $table=New-Object Windows.Forms.TableLayoutPanel;$table.Dock='Fill';$table.RowCount=5
     [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',65)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',32)))
     [void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Percent',100)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',36)));[void]$table.RowStyles.Add((New-Object Windows.Forms.RowStyle('Absolute',42)))
-    $note=New-Object Windows.Forms.Label;$note.Text='Propuesta inicial editable. 0 elimina; aumenta la cantidad para añadir. Checks activados por defecto: revísalos. No dupliques USB-C/Thunderbolt.';$note.Dock='Fill';if ($script:portIdentity) {$note.Text+=" Perfil: $($script:portIdentity.model) | SKU: $($script:portIdentity.sku)"}
+    $note=New-Object Windows.Forms.Label;$note.Text='Propuesta inicial editable. 0 elimina; aumenta la cantidad para añadir. Checks pendientes hasta prueba o confirmación manual. No dupliques USB-C/Thunderbolt.';$note.Dock='Fill';if ($script:portIdentity) {$note.Text+=" Perfil: $($script:portIdentity.model) | SKU: $($script:portIdentity.sku)"}
     $search=New-Object Windows.Forms.TextBox;$search.Dock='Fill'
     $flow=New-Object Windows.Forms.FlowLayoutPanel;$flow.Dock='Fill';$flow.AutoScroll=$true;$flow.FlowDirection='TopDown';$flow.WrapContents=$false
     $script:portInputs=@{};$script:portPanels=@{}
@@ -535,14 +612,14 @@ $panel.Add_Paint({
                 else {Fill $g $netRect ([Drawing.Color]::FromArgb(25,45,55));Border $g $netRect $color}
                 Text $g '▤ Conexión a internet' 12 $color (Rect ($netRect.X+7) $netRect.Y ($netRect.Width-30) $netRect.Height)
                 if ($script:net -eq 'ok') {Text $g '✓' 19 ([Drawing.Color]::LightGreen) (Rect ($netRect.Right-24) $netRect.Y 22 25) $true $true}
-                if (!$script:photo) {Hit 'internet' '' $netRect;Button $g 'Modelo' (Rect ($r.Right-340) $y 80 24) 'configure'}
+                if (!$script:photo) {Hit 'internet' '' $netRect;Button $g 'Modelos' (Rect ($r.Right-340) $y 80 24) 'configure'}
                 $y+=28;$portLines=Port-Lines $g $s ($r.Width-20)
                 if ($script:modelEntry) {Text $g (Model-ExpectedText) $s $script:muted (Rect ($r.X+10) $y ($r.Width-20) $group.LineH);$y+=$group.LineH}
                 if (!$portLines.Count) {Text $g 'Sin tomas comprobadas · Pulsa Probar puertos' $s $script:muted (Rect ($r.X+10) $y ($r.Width-20) $group.LineH)}
                 foreach ($line in $portLines) {
                     $x=$r.X+10
                     foreach ($item in $line) {
-                        $port=$item.Port;$pr=Rect $x $y $item.Width $group.LineH;$checked=$script:checks.ContainsKey($port.Key);if ($null -ne $script:portVerification) {$checked=[bool]($script:portVerification.ContainsKey($port.Name) -and $script:portVerification[$port.Name].verified)}
+                        $port=$item.Port;$pr=Rect $x $y $item.Width $group.LineH;$checked=[bool]$script:checks[$port.Key];if ($null -ne $script:portVerification) {$checked=[bool]($script:portVerification.ContainsKey($port.Name) -and $script:portVerification[$port.Name].verified)}
                         $color=$script:muted;$check='☐';if ($checked) {$color=[Drawing.Color]::LightGreen;$check='☑'}
                         Fill $g $pr ([Drawing.Color]::FromArgb(20,48,42))
                         Text $g "$check $(Port-Icon $port.Kind) $(Port-Display $port)" $s $color $pr
@@ -613,8 +690,8 @@ $panel.Add_MouseClick({
     switch ($hit.Kind) {
         'photo' {Set-Photo $true}
         {$_ -like 'test-*'} {Start-ManualTest ($hit.Kind.Substring(5))}
-        'configure' {Apply-ModelCatalog $true}
-        'port' {if (!$Demo) {break};if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks.ContainsKey($hit.Value)) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
+        'configure' {Show-ModelsMenu}
+        'port' {Stop-PortMonitor;if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);socket=$(if ($before) {$before.socket} else {$null});location=$(if ($before) {$before.location} else {$null});stable_socket=[bool]($before -and $before.stable_socket);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks[$hit.Value]) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
         'plus' {
             $name=$hit.Value;$current=[int]$script:active[$name];$script:boost[$name]=$current+2
             $panel.Invalidate();$panel.Update()
@@ -652,6 +729,7 @@ $panel.Add_MouseClick({
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=120;$script:ticks=0
 $timer.Add_Tick({
     if ($script:modelDialogOpen) {return}
+    Sync-PortMonitor
     if ($script:closing) {return}
     if ($script:reportProcess -and $script:reportProcess.HasExited) {
         $reportCode=$script:reportProcess.ExitCode;Write-AuditLog 'informe-completo' ("Finalizado; código="+$reportCode)
@@ -724,7 +802,7 @@ $form.Add_KeyDown({
 $panel.Add_Resize({$panel.Invalidate()})
 $form.Add_FormClosing({param($sender,$eventArgs)
 if ($script:reportProcess -and !$script:reportProcess.HasExited) {$eventArgs.Cancel=$true;$script:closeAfterReport=$true;Set-Photo $false;$panel.Invalidate();return}
-$script:closing=$true;if ($script:reportProcess -and !$script:reportProcess.HasExited) {Write-AuditLog 'informe-completo' 'Cierre durante generación: informe puede estar incompleto.';try {$script:reportProcess.Kill()} catch {}};if ($script:manualProcess -and !$script:manualProcess.HasExited) {try {[void]$script:manualProcess.CloseMainWindow();if (!$script:manualProcess.WaitForExit(700)) {$script:manualProcess.Kill()};Write-AuditLog $script:manualMode 'Cerrada prueba al cerrar auditoría.'} catch {Write-AuditLog 'cierre' 'Error cerrando prueba.' $_ 'WARN'}};Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
+$script:closing=$true;Stop-PortMonitor;if ($script:reportProcess -and !$script:reportProcess.HasExited) {Write-AuditLog 'informe-completo' 'Cierre durante generación: informe puede estar incompleto.';try {$script:reportProcess.Kill()} catch {}};if ($script:manualProcess -and !$script:manualProcess.HasExited) {try {[void]$script:manualProcess.CloseMainWindow();if (!$script:manualProcess.WaitForExit(700)) {$script:manualProcess.Kill()};Write-AuditLog $script:manualMode 'Cerrada prueba al cerrar auditoría.'} catch {Write-AuditLog 'cierre' 'Error cerrando prueba.' $_ 'WARN'}};Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
 if ($Demo) {
     $script:sn='DEMO123';Set-AuditSerial $script:sn;$device='Sobremesa';if ($Portatil) {$device='Portátil'}
     $script:data.Equipo=Result 'Equipo' @((Row 'MARCA' 'Dell Inc.'),(Row 'MODELO' 'MODELO DE DEMOSTRACIÓN')) @{SN='DEMO123';Device=$device;Portable=[bool]$Portatil}

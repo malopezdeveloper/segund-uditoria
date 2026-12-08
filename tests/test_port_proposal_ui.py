@@ -38,7 +38,7 @@ class ProposalInterfaceTests(unittest.TestCase):
         self.window.ports.toggle(Port('USB-A',1))
         self.deliver({'USB-C':4})
         self.assertEqual(self.window.ports.ports,[Port('USB-A',1)])
-        self.assertFalse(self.window.ports.checked(Port('USB-A',1)))
+        self.assertTrue(self.window.ports.checked(Port('USB-A',1)))
 
     def test_search_filters_catalogue_without_removing_counts(self):
         dialog=PortsDialog(self.window.ports,self.window)
@@ -87,6 +87,6 @@ class ProposalInterfaceTests(unittest.TestCase):
         from unittest.mock import patch
         from PySide6.QtTest import QTest
         from PySide6.QtCore import Qt
-        with patch.object(self.window,'ensure_model_catalog') as start:
+        with patch.object(self.window,'show_models_menu') as start:
             QTest.mouseClick(self.window,Qt.MouseButton.LeftButton,pos=self.window.port_config_rect.center().toPoint())
-            start.assert_called_once_with(force=True)
+            start.assert_called_once_with()

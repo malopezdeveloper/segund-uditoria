@@ -230,6 +230,13 @@ function Get-AuditData($kind,$catalog) {
             };return (Result $kind $rows)
         }
         'Puertos' {
+            $pc=@(Query 'Win32_ComputerSystem')[0];$product=@(Optional 'Win32_ComputerSystemProduct')[0]
+            $script:catalog=$catalog
+            try {
+                $identity=Get-ModelIdentity $pc.Manufacturer $pc.Model $pc.SystemSKUNumber $(if ($pc.PCSystemType -eq 2) {'Portátil'} else {'Sobremesa'}) $product.Version
+                $known=Find-ModelEntries $identity (Join-Path $PSScriptRoot 'modelos_puertos.json') (Join-Path (Split-Path $PSScriptRoot -Parent) 'modelos_puertos_usuario.json')
+                if ($known.Count) {return (Result $kind @() @{Counts=@{};Sources=@('Catálogo JSON; sin inventario de controladores');CatalogKnown=$true})}
+            } catch {Write-AuditLog 'catalogo-modelos' 'No se pudo consultar catálogo; se intenta detección.' $_ 'WARN'}
             $counts=@{};$seen=@{};$sources=@()
             foreach ($port in @(Optional 'Win32_PortConnector')) {
                 $name=Clean $port.ExternalReferenceDesignator ''

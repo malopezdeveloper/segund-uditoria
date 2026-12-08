@@ -16,27 +16,27 @@ class PortStateTests(unittest.TestCase):
         self.assertEqual(checklist.ports, [])
         self.assertEqual(checklist.confirmed, set())
 
-    def test_ports_are_individually_numbered_and_initially_checked(self):
+    def test_ports_are_individually_identified_and_initially_pending(self):
         checklist = PortChecklist()
         checklist.configure({'USB-A': 3, 'USB-C': 1, 'HDMI': 1})
         self.assertEqual([p.label for p in checklist.ports], ['USB-A 1', 'USB-A 2', 'USB-A 3', 'USB-C 1', 'HDMI 1'])
-        self.assertTrue(all(checklist.checked(p) for p in checklist.ports))
+        self.assertFalse(any(checklist.checked(p) for p in checklist.ports))
 
     def test_toggle_only_one_physical_port(self):
         checklist = PortChecklist()
         checklist.configure({'USB-A': 2})
         checklist.toggle(Port('USB-A', 2))
-        self.assertEqual(checklist.confirmed, {Port('USB-A', 1)})
+        self.assertEqual(checklist.confirmed, {Port('USB-A', 2)})
         checklist.toggle(Port('USB-A', 2))
-        self.assertEqual(checklist.confirmed,set(checklist.ports))
+        self.assertEqual(checklist.confirmed,set())
 
     def test_configuration_preserves_remaining_tests_and_drops_removed_ports(self):
         checklist = PortChecklist()
         checklist.configure({'USB-A': 2})
         checklist.toggle(Port('USB-A',1))
         checklist.configure({'USB-A': 1, 'HDMI': 1})
-        self.assertEqual(checklist.confirmed, {Port('HDMI', 1)})
-        self.assertFalse(checklist.checked(Port('USB-A', 1)))
+        self.assertEqual(checklist.confirmed, {Port('USB-A', 1)})
+        self.assertTrue(checklist.checked(Port('USB-A', 1)))
 
     def test_explicit_reset_clears_all_checks(self):
         checklist = PortChecklist()
@@ -87,11 +87,11 @@ class PortInterfaceTests(unittest.TestCase):
         rect, port = self.window.port_hit_rects[1]
         QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, pos=rect.center().toPoint())
         self.app.processEvents()
-        self.assertEqual(self.window.ports.confirmed, set(self.window.ports.ports)-{port})
+        self.assertEqual(self.window.ports.confirmed, {port})
         self.assertEqual(self.window.data['licencia'].rows, before)
         rect = next(r for r, p in self.window.port_hit_rects if p == port)
         QTest.mouseClick(self.window, Qt.MouseButton.LeftButton, pos=rect.center().toPoint())
-        self.assertEqual(self.window.ports.confirmed,set(self.window.ports.ports))
+        self.assertEqual(self.window.ports.confirmed,set())
 
     def configure_with_dialog(self, accept):
         responses = []
@@ -119,7 +119,7 @@ class PortInterfaceTests(unittest.TestCase):
     def test_configure_button_applies_real_dialog_counts(self):
         self.configure_with_dialog(True)
         self.assertEqual(len(self.window.ports.ports), 4)
-        self.assertEqual(self.window.ports.confirmed,set(self.window.ports.ports))
+        self.assertEqual(self.window.ports.confirmed,set())
         self.assertEqual(len(self.window.port_hit_rects), 4)
 
     def test_cancel_configuration_preserves_counts_and_checks(self):
@@ -127,7 +127,7 @@ class PortInterfaceTests(unittest.TestCase):
         self.window.update(); self.app.processEvents()
         self.configure_with_dialog(False)
         self.assertEqual(self.window.ports.ports, [Port('HDMI', 1)])
-        self.assertEqual(self.window.ports.confirmed, {Port('HDMI', 1)})
+        self.assertEqual(self.window.ports.confirmed, set())
 
     def test_wrapped_ports_fit_and_hit_areas_do_not_overlap(self):
         self.window.ports.configure({'USB-A': 4, 'USB-C': 2, 'HDMI': 1, 'DisplayPort': 1,
@@ -146,7 +146,7 @@ class PortInterfaceTests(unittest.TestCase):
                         self.assertFalse(rect.intersects(other))
                 self.assertGreaterEqual(self.window.last_font_size, 16)
 
-    def test_default_check_is_green_and_click_removes_green(self):
+    def test_pending_check_turns_green_only_after_technician_click(self):
         self.window.ports.configure({'USB-A': 1})
         self.window.update(); self.app.processEvents()
         rect, port = self.window.port_hit_rects[0]
@@ -158,4 +158,4 @@ class PortInterfaceTests(unittest.TestCase):
             return sum(1 for x in range(int(rect.left()), int(rect.right()))
                        for y in range(int(rect.top()), int(rect.bottom()))
                        if image.pixelColor(x, y).green() > image.pixelColor(x, y).red() + 60)
-        self.assertGreater(greens(before), greens(after))
+        self.assertGreater(greens(after), greens(before))

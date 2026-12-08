@@ -37,7 +37,7 @@ class ModelCatalogTests(unittest.TestCase):
             chosen=next(v for v in options if 'Intel' in v['variant'])
             catalog.save(identity,chosen['counts'],chosen['custom_types'],chosen['variant'],template=chosen)
             again=catalog.find(identity)
-            self.assertEqual(len(again),1);self.assertEqual(again[0]['confidence'],'manufacturer');self.assertEqual(again[0]['sources'],chosen['sources'])
+            self.assertEqual(len(again),3);self.assertTrue(any(v['sources']==chosen['sources'] for v in again))
 
     def test_user_roundtrip_sku_override_and_backup_without_test_results(self):
         with TemporaryDirectory() as temp:
@@ -50,7 +50,7 @@ class ModelCatalogTests(unittest.TestCase):
             self.assertEqual(catalog.find(other),[])
             catalog.save(identity,{'HDMI':1})
             self.assertTrue(Path(str(path)+'.bak').exists())
-            self.assertEqual(catalog.find(identity)[0]['counts'],{'HDMI':1})
+            self.assertEqual(len(catalog.find(identity)),2);self.assertTrue(any(e['counts']=={'HDMI':1} for e in catalog.find(identity)))
             text=path.read_text();self.assertNotIn('verified',text);self.assertNotIn('serial',text)
 
     def test_corruption_and_invalid_counts_never_overwrite_existing_file(self):
@@ -66,6 +66,33 @@ class ModelCatalogTests(unittest.TestCase):
             self.assertFalse(path.exists())
             self.assertIsNone(machine_identity('System manufacturer','System Product Name'))
 
+    def test_edit_builtin_and_add_version_preserve_all_other_models(self):
+        with TemporaryDirectory() as temp:
+            catalog=ModelCatalog(user_path=Path(temp)/'user.json')
+            identity=machine_identity('Dell','Latitude 5420',category='portatil')
+            base=catalog.find(identity)[0];total=len(catalog.entries())
+            edited=catalog.edit(base,{'USB-A':3,'HDMI':1},variant='Configuración A')
+            self.assertEqual(len(catalog.entries()),total)
+            self.assertEqual(catalog.find(identity)[0]['counts']['USB-A'],3)
+            self.assertEqual(edited['confidence'],'auditor')
+            catalog.save(identity,{'USB-A':2},variant='Configuración B')
+            self.assertEqual(len(catalog.entries()),total+1)
+            self.assertEqual(len(catalog.find(identity)),2)
+            self.assertNotIn('verified',catalog.user_path.read_text())
+
+    def test_known_model_skips_port_controller_proposal(self):
+        from auditoria.windows import port_inventory
+        from unittest.mock import Mock
+        wmi=Mock();wmi.query.return_value=[{'Manufacturer':'Dell','Model':'Latitude 5420','PCSystemType':2,'SystemSKUNumber':''}];wmi.optional.return_value=[]
+        with TemporaryDirectory() as temp:
+            catalog=ModelCatalog(user_path=Path(temp)/'user.json')
+            with patch('auditoria.model_catalog.ModelCatalog',return_value=catalog),patch('auditoria.port_detection.collect_port_proposal') as detect:
+                result=port_inventory(wmi)
+                self.assertTrue(result[0].metadata['catalog_known']);detect.assert_not_called()
+            wmi.query.return_value=[{'Manufacturer':'Pruebas','Model':'Sin registrar'}]
+            with patch('auditoria.model_catalog.ModelCatalog',return_value=catalog),patch('auditoria.port_detection.collect_port_proposal',return_value={'counts':{'HDMI':1}}) as detect:
+                result=port_inventory(wmi);detect.assert_called_once_with(wmi);self.assertEqual(result[0].metadata['counts'],{'HDMI':1})
+
 class ModelCatalogUiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -79,7 +106,7 @@ class ModelCatalogUiTests(unittest.TestCase):
         from PySide6.QtTest import QTest
         from PySide6.QtCore import Qt
         with TemporaryDirectory() as temp:
-            w=AuditWindow(sections(False));w.model_catalog=ModelCatalog(user_path=Path(temp)/'user.json');w.model_catalog_enabled=True
+            w=AuditWindow(sections(False));w.model_catalog=ModelCatalog(user_path=Path(temp)/'user.json');w.model_catalog_enabled=True;w.ports.detection_state="done"
             w.resize(1366,768);w.show();self.app.processEvents()
             try:
                 w.ensure_model_catalog();self.app.processEvents()
@@ -87,11 +114,11 @@ class ModelCatalogUiTests(unittest.TestCase):
                 dialog.inputs['HDMI'].setValue(1);dialog.inputs['USB-A'].setValue(2)
                 QTest.mouseClick(dialog.buttons.button(QDialogButtonBox.StandardButton.Ok),Qt.MouseButton.LeftButton);self.app.processEvents()
                 self.assertIsNone(w.model_dialog);self.assertEqual(w.model_entry['counts']['HDMI'],1)
-                self.assertEqual(w.ports.ports,[]);self.assertIn('BASE (auditor)',w.expected_ports_text())
+                self.assertEqual(len(w.ports.ports),3);self.assertFalse(any(w.ports.checked(p) for p in w.ports.ports));self.assertIn('BASE (auditor)',w.expected_ports_text())
                 self.assertTrue(w.best_layout(w.frame_geometry()[0])[0]>0)
                 w.ensure_model_catalog();self.assertIsNone(w.model_dialog)
                 from auditoria.audit_context import window_context
-                self.assertEqual(window_context(w)['ports'],[])
+                self.assertEqual(len(window_context(w)['ports']),3);self.assertFalse(window_context(w)['port_discovery_only'])
                 self.assertTrue(any(r['label']=='BASE DEL MODELO' for s in window_context(w)['sections'] for r in s['rows']))
             finally:w.close()
 
@@ -99,7 +126,7 @@ class ModelCatalogUiTests(unittest.TestCase):
         from auditoria.demo import sections
         from auditoria.ui import AuditWindow
         with TemporaryDirectory() as temp:
-            w=AuditWindow(sections(False));path=Path(temp)/'user.json';w.model_catalog=ModelCatalog(user_path=path);w.model_catalog_enabled=True
+            w=AuditWindow(sections(False));path=Path(temp)/'user.json';w.model_catalog=ModelCatalog(user_path=path);w.model_catalog_enabled=True;w.ports.detection_state="done"
             try:
                 w.ensure_model_catalog();self.assertIsNotNone(w.model_dialog);w.model_dialog.reject();self.app.processEvents()
                 self.assertFalse(path.exists());self.assertIsNone(w.model_entry)
@@ -120,4 +147,34 @@ class ModelCatalogUiTests(unittest.TestCase):
                 self.app.processEvents()
                 for rect,row in w.last_text_rects:self.assertTrue(any(r.adjusted(-.1,-.1,.1,.1).contains(rect) for r in w.section_regions.values()))
                 self.assertEqual(w.ports.ports,[])
+            finally:w.close()
+
+    def test_catalog_manager_lists_and_edits_builtin_without_duplicate_entry(self):
+        from auditoria.ports_dialog import ModelsDialog,PortsDialog
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QApplication
+        with TemporaryDirectory() as temp:
+            catalog=ModelCatalog(user_path=Path(temp)/'user.json');manager=ModelsDialog(catalog)
+            try:
+                total=manager.table.rowCount();self.assertGreaterEqual(total,67);manager.table.selectRow(0)
+                chosen=manager.entries[0]
+                def save():
+                    dialog=manager.findChild(PortsDialog);dialog.inputs['HDMI'].setValue(2);dialog.accept()
+                QTimer.singleShot(0,save);manager.edit_selected()
+                self.assertEqual(manager.table.rowCount(),total)
+                entry=next(e for e in catalog.entries() if e['id']==chosen['id']);self.assertEqual(entry['counts']['HDMI'],2)
+            finally:manager.close()
+
+    def test_unknown_uses_proposal_then_saves_pending_ports(self):
+        from auditoria.demo import sections
+        from auditoria.ui import AuditWindow
+        with TemporaryDirectory() as temp:
+            w=AuditWindow(sections(False));w.model_catalog=ModelCatalog(user_path=Path(temp)/'user.json');w.model_catalog_enabled=True
+            w.ports.proposal={'counts':{'USB-A':3,'HDMI':1}};w.ports.detection_state='done'
+            try:
+                w.ensure_model_catalog();dialog=w.model_dialog
+                self.assertEqual(dialog.inputs['USB-A'].value(),3);self.assertEqual(dialog.inputs['HDMI'].value(),1)
+                dialog.accept();self.app.processEvents()
+                self.assertEqual(len(w.ports.ports),4);self.assertFalse(any(w.ports.checked(p) for p in w.ports.ports))
+                self.assertTrue(w.model_catalog.user_path.exists())
             finally:w.close()

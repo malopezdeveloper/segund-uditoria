@@ -79,30 +79,30 @@ class ModelCatalog:
         self.user_path=Path(user_path) if user_path else application_directory()/'modelos_puertos_usuario.json'
         self._base=None
 
+    def entries(self):
+        if self._base is None:self._base=read_document(self.builtin)
+        merged={e['id']:e for e in self._base['models']}
+        merged.update({e['id']:e for e in read_document(self.user_path)['models']})
+        return sorted(merged.values(),key=lambda e:(e['manufacturer'],e['models'][0],e['variant']))
+
     def find(self,identity):
         if not identity:return []
-        if self._base is None:self._base=read_document(self.builtin)
-        local=read_document(self.user_path)['models']
-        def matches(e,local=False):
-            if manufacturer(e['manufacturer'])!=identity['manufacturer'] or (local and e['category']!=identity['category']):return False
-            aliases={normalized(v) for v in e['models']}
-            if identity['model'] not in aliases and (local or not identity.get('product_version') or identity['product_version'] not in aliases):return False
-            return not local or normalized(e.get('sku',''))==identity['sku']
-        exact=[e for e in local if matches(e,True)]
-        return exact or [e for e in self._base['models'] if matches(e)]
+        found=[]
+        for entry in self.entries():
+            if manufacturer(entry['manufacturer'])!=identity['manufacturer']:continue
+            aliases={normalized(v) for v in entry['models']}
+            if not aliases.intersection({identity['model'],identity.get('product_version','')}):continue
+            if entry.get('sku') and normalized(entry['sku'])!=identity['sku']:continue
+            found.append(entry)
+        return found
 
-    def save(self,identity,counts,custom_types=(),variant='',template=None):
-        if not identity:raise ValueError('Identificación del equipo no disponible')
-        key='|'.join(identity[k] for k in ('manufacturer','model','sku','category'))
-        entry=validate_entry({'id':'auditor-'+hashlib.sha256(key.encode()).hexdigest()[:24],
-            'manufacturer':identity['manufacturer'],'models':[identity['model']],'sku':identity['sku'],'category':identity['category'],
-            'variant':str(variant).strip()[:120],'counts':counts,'custom_types':list(custom_types),'confidence':'auditor',
-            'sources':[],'optional_ports':[],'updated':datetime.now().isoformat(timespec='seconds')})
-        if template is not None:
-            template=validate_entry(template)
-            entry.update(confidence=template['confidence'],sources=template.get('sources',[]),optional_ports=template.get('optional_ports',[]),notes='Variante elegida por el auditor; identidad/SKU local. '+template.get('notes',''))
-            entry=validate_entry(entry)
-        # Shared lock protocol and JSON schema with the PowerShell launcher.
+    def edit(self,entry,counts,custom_types=(),variant=None):
+        updated={**entry,'counts':counts,'custom_types':list(custom_types),
+                 'variant':entry.get('variant','') if variant is None else variant,
+                 'confidence':'auditor','sources':[], 'updated':datetime.now().isoformat(timespec='seconds')}
+        return self._write(validate_entry(updated))
+
+    def _write(self,entry):
         with ProfileStore(self.user_path).locked():
             document=read_document(self.user_path)
             document['models']=[v for v in document['models'] if v['id']!=entry['id']]+[entry]
@@ -114,3 +114,17 @@ class ModelCatalog:
                 os.replace(temp,self.user_path)
             finally:temp.unlink(missing_ok=True)
         return entry
+
+    def save(self,identity,counts,custom_types=(),variant='',template=None):
+        if not identity:raise ValueError('Identificación del equipo no disponible')
+        key='|'.join(identity[k] for k in ('manufacturer','model','sku','category'))
+        if variant:key+='|'+normalized(variant)
+        entry=validate_entry({'id':'auditor-'+hashlib.sha256(key.encode()).hexdigest()[:24],
+            'manufacturer':identity['manufacturer'],'models':[identity['model']],'sku':identity['sku'],'category':identity['category'],
+            'variant':str(variant).strip()[:120],'counts':counts,'custom_types':list(custom_types),'confidence':'auditor',
+            'sources':[],'optional_ports':[],'updated':datetime.now().isoformat(timespec='seconds')})
+        if template is not None:
+            template=validate_entry(template)
+            entry.update(confidence=template['confidence'],sources=template.get('sources',[]),optional_ports=template.get('optional_ports',[]),notes='Variante elegida por el auditor; identidad/SKU local. '+template.get('notes',''))
+            entry=validate_entry(entry)
+        return self._write(entry)

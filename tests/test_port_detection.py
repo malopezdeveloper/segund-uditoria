@@ -120,7 +120,7 @@ class ProposalTests(unittest.TestCase):
 class EditableProposalTests(unittest.TestCase):
     def test_initial_proposal_populates_checked_connectors(self):
         state=PortChecklist();state.apply_proposal({'counts':{'USB-C':2,'HDMI':1}})
-        self.assertEqual(len(state.ports),3);self.assertEqual(state.confirmed,set(state.ports))
+        self.assertEqual(len(state.ports),3);self.assertEqual(state.confirmed,set())
         self.assertEqual(state.title,'Puertos Disponibles')
 
     def test_late_proposal_never_overwrites_technician(self):
@@ -132,7 +132,7 @@ class EditableProposalTests(unittest.TestCase):
         state=PortChecklist();state.apply_proposal({'counts':{'USB-C':1}})
         state.toggle(Port('USB-C',1));state.apply_proposal({'counts':{'USB-A':2}})
         self.assertEqual(state.ports,[Port('USB-C',1)])
-        self.assertFalse(state.checked(Port('USB-C',1)))
+        self.assertTrue(state.checked(Port('USB-C',1)))
 
     def test_custom_connector_with_count_and_icon_family(self):
         from auditoria.ports import port_family
@@ -143,13 +143,13 @@ class EditableProposalTests(unittest.TestCase):
     def test_default_checks_do_not_block_updated_proposal(self):
         state=PortChecklist();state.apply_proposal({'counts':{'USB-C':1}})
         self.assertTrue(state.apply_proposal({'counts':{'USB-C':2}}))
-        self.assertEqual(len(state.confirmed),2)
+        self.assertEqual(len(state.confirmed),0)
 
     def test_removed_connector_readded_is_checked_by_default(self):
         state=PortChecklist();state.configure({'HDMI':1})
         state.toggle(Port('HDMI',1));state.configure({})
         state.configure({'HDMI':1})
-        self.assertTrue(state.checked(Port('HDMI',1)))
+        self.assertFalse(state.checked(Port('HDMI',1)))
 
     def test_proposal_unknown_usb_merges_with_a_but_not_c(self):
         state=PortChecklist()
@@ -157,4 +157,4 @@ class EditableProposalTests(unittest.TestCase):
         self.assertEqual(state.counts['USB-A'],3)
         self.assertEqual(state.counts['USB-C'],1)
         self.assertEqual(state.counts['USB (tipo N/D)'],0)
-        self.assertEqual(len(state.confirmed),4)
+        self.assertEqual(len(state.confirmed),0)

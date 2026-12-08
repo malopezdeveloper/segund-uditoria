@@ -19,7 +19,7 @@ def helper_path():
 
 
 def command(mode, log_path, session):
-    if mode not in dict(MODES) and mode!='informe':raise ValueError('Prueba desconocida')
+    if mode not in dict(MODES) and mode not in ('informe','portwatch'):raise ValueError('Prueba desconocida')
     executable=Path(os.environ.get('SystemRoot',r'C:\Windows'))/'System32/WindowsPowerShell/v1.0/powershell.exe'
     return str(executable), ['-NoProfile','-STA','-WindowStyle','Hidden','-ExecutionPolicy','Bypass',
         '-File',str(helper_path()),'-Mode',mode,'-LogPath',str(log_path),'-SessionId',session]
@@ -57,9 +57,10 @@ class ManualTests(QObject):
         if not helper_path().is_file():
             logging.error('Falta el auxiliar de pruebas: %s',helper_path())
             self.failed.emit('Falta el auxiliar de pruebas. Copia Scripts completo o vuelve a compilar el EXE.');return
+        self.stopping=False
         executable,args=command(mode,self.session_log.path,self.session_log.session)
         payload=None
-        if mode in ('avanzada','puertos','informe') and self.context_provider:
+        if mode in ('avanzada','puertos','informe','portwatch') and self.context_provider:
             try:
                 context=self.context_provider();payload=encode_context(context)
                 self._expected_ports={p["label"]:p["kind"] for p in context.get("ports",[])}

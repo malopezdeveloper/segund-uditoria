@@ -11,7 +11,7 @@ from .label_editor import LicenseLabelEditor
 from .license_labels import label_caption, normalize_label
 from .ports import PortChecklist
 from .model_catalog import ModelCatalog,machine_identity,template_summary
-from .ports_dialog import PortsDialog
+from .ports_dialog import PortsDialog,ModelsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
 from .system_actions import InternetProbe, shutdown_windows
@@ -74,6 +74,13 @@ class AuditWindow(QWidget):
         self.manual_tests.ports_evaluated.connect(self.apply_port_verdict)
         self.manual_tests.ports_inventory_changed.connect(self.adopt_port_inventory)
         self.manual_tests.ports_changed.connect(self.apply_port_verification)
+        self.port_monitor=ManualTests(self,session_log)
+        self.port_monitor.context_provider=lambda:window_context(self)
+        self.port_monitor.ports_changed.connect(self.apply_port_verification)
+        self.port_monitor.failed.connect(self.port_monitor_failed)
+        self.port_watch_timer=QTimer(self);self.port_watch_timer.setInterval(1800)
+        self.port_watch_timer.timeout.connect(self.sync_port_monitor);self.port_watch_timer.start()
+        self.port_watch_token=None;self.port_watch_failed=False
         self.manual_tests.evaluated.connect(lambda mode,result:self.return_from_test())
         self.close_after_report=False
         self.reporter=ManualTests(self,session_log)
@@ -163,7 +170,24 @@ class AuditWindow(QWidget):
         if not self.collector.pending:
             self.timer.stop()
 
+    def port_monitor_failed(self,message):
+        self.port_watch_failed=True
+        logging.error('Monitor de conexiones detenido: %s',message)
+
+    def sync_port_monitor(self):
+        import sys
+        if self.demo or sys.platform!='win32' or not self.model_entry or self.port_watch_failed:return
+        if self.manual_tests.running or self.model_dialog is not None:
+            if self.port_monitor.running:self.port_monitor.stop()
+            self.port_watch_token=None;return
+        token=tuple((p.label,self.ports.checked(p)) for p in self.ports.ports)
+        # Only restart for an explicit edit; packets update the remembered token.
+        if self.port_monitor.running and token!=self.port_watch_token:self.port_monitor.stop()
+        if not self.port_monitor.running:
+            self.port_watch_token=token;self.port_monitor.start('portwatch')
+
     def sync_test_state(self):
+        if hasattr(self,'port_monitor') and self.manual_tests.running:self.port_monitor.stop();self.port_watch_token=None
         if self.close_after_report and not self.reporter.running:QTimer.singleShot(0,self.close)
         if self.session_log and not self.manual_tests.running and not self.reporter.running:
             self.session_log.set_serial(self.serial_number())
@@ -205,6 +229,7 @@ class AuditWindow(QWidget):
         self.blink_timer.stop()
         self.snapshot_timer.stop()
         self.reporter.stop()
+        self.port_watch_timer.stop();self.port_monitor.stop()
         self.manual_tests.stop()
         self.internet.stop()
         self.editor_hide_timer.stop()
@@ -308,13 +333,13 @@ class AuditWindow(QWidget):
                     return
             if self.port_config_rect.contains(event.position()):
                 self.label_editor.cancel()
-                self.ensure_model_catalog(force=True)
+                self.show_models_menu()
                 event.accept()
                 return
             for rect, port in self.port_hit_rects:
                 if rect.contains(event.position()):
-                    if not self.demo:return
                     self.label_editor.cancel()
+                    self.port_monitor.stop();self.port_watch_token=None
                     self.ports.toggle(port)
                     self.update()
                     event.accept()
@@ -453,6 +478,34 @@ class AuditWindow(QWidget):
         values={r.label:r.value for r in equipment.rows}
         return machine_identity(values.get('MARCA'),values.get('MODELO'),equipment.metadata.get('sku',''),self.current_device(),equipment.metadata.get('product_version',''))
 
+    def show_models_menu(self):
+        menu=QMenu(self)
+        menu.addAction('Editar modelo actual',lambda:self.ensure_model_catalog(force=True))
+        menu.addAction('Todos los modelos / crear versiones',self.show_models)
+        menu.exec(QCursor.pos())
+
+    def show_models(self):
+        if self.manual_tests.running:
+            QMessageBox.information(self,'Prueba abierta','Cierra la prueba actual antes de editar el catálogo.');return
+        self.port_monitor.stop()
+        try:
+            dialog=ModelsDialog(self.model_catalog,self);self.model_dialog=dialog
+            dialog.exec();self.model_dialog=None
+            self.model_catalog_checked=None;self.ensure_model_catalog()
+        except (OSError,ValueError) as exc:
+            logging.error('Editor de modelos: %s',error_details(exc));QMessageBox.warning(self,'Catálogo no disponible',str(exc))
+        finally:self.model_dialog=None
+
+    def apply_model_ports(self,entry):
+        if not entry:return
+        self.port_monitor.stop();self.port_watch_token=None;self.port_watch_failed=False
+        before={p.label:p.kind for p in self.ports.ports}
+        self.ports.configure(entry['counts'],custom_types=entry.get('custom_types',[]),manual=False)
+        after={p.label:p.kind for p in self.ports.ports}
+        if before!=after:
+            self.ports.verification={p.label:(self.ports.verification or {}).get(p.label,{'label':p.label,'kind':p.kind,'verified':False,'evidence':''}) for p in self.ports.ports}
+        self.update()
+
     def expected_ports_text(self):
         if not self.model_entry:return ''
         origin='auditor' if self.model_entry['confidence']=='auditor' else 'fabricante'
@@ -478,24 +531,29 @@ class AuditWindow(QWidget):
         if len(candidates)==1 and not force:
             self.model_entry=candidates[0]
             if self.device_override is None and self.model_entry['category']!=identity['category']:self.device_override=self.model_entry['category']
+            self.apply_model_ports(self.model_entry)
             logging.info('Base de puertos: modelo=%s; origen=%s',self.model_entry['id'],self.model_entry['confidence']);self.update();return
         entry=self.model_entry if force and self.model_entry else candidates[0] if len(candidates)==1 else None
         if len(candidates)>1 and not force:
-            labels=[e.get('variant') or e['models'][0] for e in candidates]+['Registrar otra variante']
+            labels=[f"{n+1}. {e.get('variant') or e['models'][0]} · {e['category']}" for n,e in enumerate(candidates)]+['Registrar otra variante']
             choice,ok=QInputDialog.getItem(self,'Elegir variante del equipo','Este nombre coincide con varios formatos. Elige el que tienes delante:',labels,0,False)
             if not ok:return
             if choice!=labels[-1]:
                 entry=candidates[labels.index(choice)]
                 self.device_override=entry['category'];identity={**identity,'category':entry['category']}
-                try:self.model_entry=self.model_catalog.save(identity,entry['counts'],entry.get('custom_types',[]),entry.get('variant',''),template=entry)
-                except (OSError,ValueError) as exc:
-                    self.model_entry=entry;logging.error('Selección de variante no guardada: %s',error_details(exc));QMessageBox.warning(self,'Variante no guardada','Se aplicó sólo en esta sesión; no pudo guardarse en el USB. Consulta el log.')
+                self.model_catalog_checked=tuple(identity.items())
+                self.model_entry=entry;self.apply_model_ports(entry)
                 self.update();return
+        if not entry and not force and self.ports.detection_state not in ('done','error'):
+            self.model_catalog_checked=None;return
         checklist=PortChecklist()
+        if not entry and self.ports.proposal:
+            from .ports import default_usb_counts
+            checklist.configure(default_usb_counts(self.ports.proposal.get('counts',{})),manual=False)
         if entry:checklist.configure(entry['counts'],custom_types=entry.get('custom_types',[]))
         dialog=PortsDialog(checklist,self,catalog_mode=True);self.model_dialog=dialog
         dialog.setWindowTitle('Configurar modelo: '+identity['manufacturer']+' '+identity['model'])
-        note=('Modelo no registrado. Cuenta las tomas físicas del equipo.' if not entry else 'Revisa la configuración base; guardar crea una corrección local para este modelo/SKU.')
+        note=('Modelo no registrado. Revisa la propuesta de controladores y confirma las tomas físicas.' if not entry else 'Revisa la configuración base; guardar crea una corrección local para este modelo/SKU.')
         note+='\n0 indica que no tiene ese puerto. No cuentes DisplayPort sobre USB-C como otra toma. Estos datos no aprueban las pruebas.'
         note+='\nMarca/modelo: '+identity['manufacturer']+' / '+identity['model']+' | SKU: '+(identity['sku'] or 'no publicado')+' | Formato: '+identity['category']
         if entry and entry.get('optional_ports'):note+='\nOpcionales: '+'; '.join(entry['optional_ports'])[:350]
@@ -505,7 +563,8 @@ class AuditWindow(QWidget):
         def finished(code):
             try:
                 if code==QDialog.DialogCode.Accepted:
-                    self.model_entry=self.model_catalog.save(identity,dialog.counts,dialog.custom_types,dialog.variant.text())
+                    self.model_entry=self.model_catalog.edit(entry,dialog.counts,dialog.custom_types,dialog.variant.text()) if entry else self.model_catalog.save(identity,dialog.counts,dialog.custom_types,dialog.variant.text())
+                    self.apply_model_ports(self.model_entry)
                     logging.info('Modelo registrado por auditor: %s; cantidades=%s',self.model_entry['id'],self.model_entry['counts'])
             except (OSError,ValueError) as exc:
                 logging.error('No se pudo guardar modelo: %s',error_details(exc));QMessageBox.warning(self,'Modelo no guardado','No se pudo guardar en el USB. Consulta el log; puedes reintentar desde Modelo.')
@@ -1057,6 +1116,7 @@ class AuditWindow(QWidget):
             logging.warning('Resultado de puertos obsoleto; el inventario se ha modificado');return
         self._ports_result_current=True
         self.ports.verification=packet;self.ports.checks_edited=True
+        self.port_watch_token=tuple((p.label,self.ports.checked(p)) for p in self.ports.ports)
         self.ports.audit_result="OK" if packet and all(p["verified"] for p in packet.values()) else None
         logging.info('Puertos comprobados: %s/%s',sum(p['verified'] for p in packet.values()),len(packet))
         self.update()
@@ -1082,14 +1142,14 @@ class AuditWindow(QWidget):
         header_font = font(max(11, min(size * 0.53, 18)))
         p.setFont(header_font)
         p.setPen(QColor("#8aefb5") if self.ports.audit_result=="OK" else QColor("#ff4c61") if self.ports.audit_result=="F" else CYAN)
-        button_width = QFontMetricsF(header_font).horizontalAdvance('Modelo') + 18
+        button_width = QFontMetricsF(header_font).horizontalAdvance('Modelos') + 18
         self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-252,y-2,button_width,heading_h+3)
         p.drawText(QRectF(x,y,width-(button_width+264 if not self.photo_mode else 220),heading_h),
                    Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.ports.title)
         if not self.photo_mode:
             p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
             p.drawRoundedRect(self.port_config_rect,5,5);p.setPen(INK)
-            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Modelo')
+            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Modelos')
         self.paint_internet(p,QRectF(x+width-210,y-2,210,heading_h+3))
         y += heading_h
         if self.expected_ports_text():

@@ -20,7 +20,7 @@ class VerificationProtocolTests(unittest.TestCase):
         w=AuditWindow(sections(False))
         try:
             w.ports.configure({'USB-A':2})
-            self.assertTrue(all(w.ports.checked(p) for p in w.ports.ports))
+            self.assertFalse(any(w.ports.checked(p) for p in w.ports.ports))
             self.assertFalse(any(p['verified'] for p in window_context(w)['ports']))
             packet=decode_port_packet(encoded([record(),record('USB-A 2')]),{'USB-A 1':'USB-A','USB-A 2':'USB-A'})
             w.apply_port_verification(packet)

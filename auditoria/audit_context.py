@@ -29,10 +29,10 @@ def window_context(window):
     rows.append({'label':'Checks','value':'Sólo tomas comprobadas; no acredita el total de conectores del chasis.','tone':'info'})
     rows.append({'label':'Internet (ping)','value':{'idle':'Sin comprobar','running':'Comprobando','ok':'Respuesta recibida','failed':'Sin respuesta'}.get(window.internet.state,'Sin comprobar'),'tone':'info'})
     sections.append({'key':'puertos','title':'PUERTOS Y CONEXIÓN','status':window.ports.detection_state,'rows':rows})
-    return {'port_discovery_only':True,'optional':window.optional_hardware(),'version':1,'serial':str(window.serial_number()),'device':DEVICE_TYPES.get(window.current_device(),str(window.current_device())),
+    return {'port_discovery_only':not bool(window.model_entry),'optional':window.optional_hardware(),'version':1,'serial':str(window.serial_number()),'device':DEVICE_TYPES.get(window.current_device(),str(window.current_device())),
         'captured':datetime.now().isoformat(timespec='seconds'),'sections':sections,
         'port_verdict':window.ports.audit_result,
-        'ports':[{'label':p.label,'kind':p.kind,'verified':bool((window.ports.verification or {}).get(p.label,{}).get('verified',False)),
+        'ports':[{'label':p.label,'kind':p.kind,'verified':window.ports.checked(p),
                   'evidence':(window.ports.verification or {}).get(p.label,{}).get('evidence',''),
                   'stable_socket':bool((window.ports.verification or {}).get(p.label,{}).get('stable_socket',False)),
                   **{field:(window.ports.verification or {}).get(p.label,{}).get(field) for field in ('display','socket','location')}} for p in window.ports.ports]}
