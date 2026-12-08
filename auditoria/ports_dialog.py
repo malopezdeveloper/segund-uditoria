@@ -7,7 +7,7 @@ from .port_icons import port_icon
 
 
 class PortsDialog(QDialog):
-    def __init__(self, checklist, parent=None):
+    def __init__(self, checklist, parent=None, catalog_mode=False):
         super().__init__(parent)
         self.setWindowTitle('Puertos del equipo');self.resize(700,600)
         self.setMinimumSize(520,440)
@@ -24,7 +24,7 @@ class PortsDialog(QDialog):
         if checklist.proposal:
             sources = checklist.proposal.get('sources', [])
             note += '\nFuentes: ' + ('; '.join(sources) if sources else 'sin datos suficientes; configura manualmente')
-        self.note = QLabel(note,self);self.note.setWordWrap(True);layout.addWidget(self.note)
+        self.note = QLabel(note,self);self.note.setTextFormat(Qt.TextFormat.PlainText);self.note.setWordWrap(True);layout.addWidget(self.note)
         self.search = QLineEdit(self);self.search.setPlaceholderText('Buscar puerto: USB, HDMI, red, audio…')
         self.search.textChanged.connect(self.filter_rows);layout.addWidget(self.search)
         self.table = QTableWidget(0,2,self);self.table.setHorizontalHeaderLabels(['Tipo de conector','Cantidad'])
@@ -37,10 +37,14 @@ class PortsDialog(QDialog):
         custom.clicked.connect(self.add_custom);layout.addWidget(custom)
         reset = QPushButton('Desmarcar todos los checks al aplicar',self);reset.setCheckable(True)
         reset.toggled.connect(self._set_reset);layout.addWidget(reset)
+        reset.setVisible(not catalog_mode)
         self.save_profile=QCheckBox('Guardar cantidades como perfil de este modelo/SKU en el USB',self)
         layout.addWidget(self.save_profile)
+        self.save_profile.setVisible(not catalog_mode)
+        self.variant=QLineEdit(self);self.variant.setMaxLength(120);self.variant.setPlaceholderText("Variante / formato (por ejemplo Micro, SFF, Tower o Flex IO)")
+        self.variant.setVisible(catalog_mode);layout.addWidget(self.variant)
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel,self)
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Aplicar')
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText('Guardar modelo' if catalog_mode else 'Aplicar')
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText('Cancelar')
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject);layout.addWidget(self.buttons)
 

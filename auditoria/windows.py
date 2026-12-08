@@ -85,11 +85,12 @@ def equipment(wmi: Wmi) -> list[Section]:
     bios = first(wmi.optional('SELECT SerialNumber FROM Win32_BIOS'))
     chassis = wmi.optional('SELECT ChassisTypes FROM Win32_SystemEnclosure')
     sku=first(wmi.optional('SELECT SystemSKUNumber FROM Win32_ComputerSystem')).get('SystemSKUNumber')
+    product=first(wmi.optional('SELECT Version FROM Win32_ComputerSystemProduct'))
     rows = [Row('MARCA', clean(pc.get('Manufacturer')), 'computer'),
             Row('MODELO', clean(pc.get('Model')), 'computer'),
             Row('SN', clean(bios.get('SerialNumber')), 'barcode')]
     from .device_types import infer_device
-    sections = [Section('equipo', 'EQUIPO', rows, metadata={'device_type':infer_device(pc,chassis),'sku':clean(sku,'')})]
+    sections = [Section('equipo', 'EQUIPO', rows, metadata={'device_type':infer_device(pc,chassis),'sku':clean(sku,''),'product_version':clean(product.get('Version'),'')})]
     try:
         sections.append(screen_section())
     except Exception as exc:

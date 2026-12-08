@@ -5,6 +5,7 @@
 . (Join-Path $PSScriptRoot 'red_puertos.ps1')
 . (Join-Path $PSScriptRoot 'smart.ps1')
 . (Join-Path $PSScriptRoot 'perfiles.ps1')
+. (Join-Path $PSScriptRoot 'modelos.ps1')
 function Clean($value,$fallback='N/D') {
     $text=([string]$value -replace '\s+',' ').Trim()
     if (!$text) { return $fallback }; return $text
@@ -129,8 +130,9 @@ function Get-AuditData($kind,$catalog) {
             if ($types -contains 30) {$device='Tablet'} elseif ($types -contains 11) {$device='Móvil'}
             elseif ($pc.PCSystemType -eq 2 -or @($types | Where-Object {$_ -in 8,9,10,14,31,32}).Count) {$device='Portátil'}
             elseif ($types -contains 35 -or $pc.Model -match 'mini|micro|tiny|NUC') {$device='Mini PC'}
+            $product=@(Optional 'Win32_ComputerSystemProduct');$productVersion='';if ($product.Count) {$productVersion=[string]$product[0].Version}
             $rows=@((Row 'MARCA' $pc.Manufacturer),(Row 'MODELO' $pc.Model))
-            return (Result $kind $rows @{SN=(Clean $bios.SerialNumber);Device=$device;Portable=($device -in 'Portátil','Tablet');Manufacturer=(Clean $pc.Manufacturer);Model=(Clean $pc.Model);SKU=(Clean $pc.SystemSKUNumber '')})
+            return (Result $kind $rows @{SN=(Clean $bios.SerialNumber);Device=$device;Portable=($device -in 'Portátil','Tablet');Manufacturer=(Clean $pc.Manufacturer);Model=(Clean $pc.Model);SKU=(Clean $pc.SystemSKUNumber '');ProductVersion=$productVersion})
         }
         'Licencia' {
             $os=@(Query 'Win32_OperatingSystem')[0]

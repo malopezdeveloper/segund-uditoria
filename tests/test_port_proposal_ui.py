@@ -83,10 +83,10 @@ class ProposalInterfaceTests(unittest.TestCase):
         self.assertEqual(len(dialog.inputs),len(PORT_TYPES))
         dialog.close()
 
-    def test_card_button_opens_same_insertion_test_as_footer(self):
+    def test_card_button_opens_model_template_editor(self):
         from unittest.mock import patch
         from PySide6.QtTest import QTest
         from PySide6.QtCore import Qt
-        with patch.object(self.window.manual_tests,'start') as start:
+        with patch.object(self.window,'ensure_model_catalog') as start:
             QTest.mouseClick(self.window,Qt.MouseButton.LeftButton,pos=self.window.port_config_rect.center().toPoint())
-            start.assert_called_once_with('puertos')
+            start.assert_called_once_with(force=True)

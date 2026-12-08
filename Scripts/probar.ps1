@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','modelos.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -328,4 +328,32 @@ Check ((Ports).Count -eq 1 -and $script:portVerification['USB-A 1'].stable_socke
 $packet=@{inventory_edited=$true;discovery_only=$true;ports=@(@{label='USB-A 1';kind='USB-A';verified=$true;stable_socket=$false;socket='USB:unknown';evidence='No fiable'})}|ConvertTo-Json -Compress -Depth 10
 Receive-PortResult ('AUDIT_PORTS:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($packet)))
 Check ($script:portVerification['USB-A 1'].socket -eq 'USB:canonical') 'Resultado sin identidad estable rechazado sin alterar comprobación'
+
+
+$builtModels=Join-Path $PSScriptRoot 'modelos_puertos.json'
+$catalogDoc=Read-ModelDocument $builtModels
+Check ($catalogDoc.models.Count -ge 67) 'Catálogo de modelos validado con fuentes y cantidades'
+$folder=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'));$modelPath=Join-Path $folder 'modelos.json'
+try {
+ $id=Get-ModelIdentity 'Dell Inc.' 'Latitude 5420' 'SKU-1' 'Portátil'
+ $found=Find-ModelEntries $id $builtModels $modelPath
+ Check ($found.Count -eq 1 -and $found[0].counts.'USB-C' -eq 2) 'Búsqueda por marca normalizada y modelo exacto'
+ $wrong=Get-ModelIdentity 'Dell' 'Latitude E5420' '' 'Portátil'
+ Check ((Find-ModelEntries $wrong $builtModels $modelPath).Count -eq 0) 'No confundir modelos parecidos ni generaciones'
+ $ambiguous=Find-ModelEntries (Get-ModelIdentity 'Dell' 'OptiPlex 3080' '' 'Sobremesa') $builtModels $modelPath
+ Check ($ambiguous.Count -eq 3) 'Formato Micro/SFF/Tower requiere elegir variante'
+ $saved=Save-ModelEntry $modelPath $id @{'HDMI'=2;'USB-A'=3} @() 'Variante auditada'
+ $again=Find-ModelEntries $id $builtModels $modelPath
+ Check ($again.Count -eq 1 -and $again[0].confidence -eq 'auditor' -and $again[0].counts.HDMI -eq 2) 'Modelo del auditor guardado y recuperado sin pruebas superadas'
+ Check (!(Get-Content $modelPath -Raw).Contains('verified')) 'Catálogo no guarda estado de pruebas'
+ $other=Get-ModelIdentity 'Dell' 'Latitude 5420' 'SKU-2' 'Portátil'
+ Check ((Find-ModelEntries $other $builtModels $modelPath)[0].confidence -eq 'manufacturer') 'SKU distinto conserva plantilla fabricante, no corrección de otra variante'
+ [void](Save-ModelEntry $modelPath $id @{'HDMI'=1} @() 'Otra variante')
+ Check (Test-Path ($modelPath+'.bak')) 'Copia de respaldo al actualizar modelo'
+ $script:modelEntry=$again[0]
+ Check ((Model-ExpectedText) -match 'BASE \(auditor\)') 'Configuración base se diferencia de pruebas'
+ $before=Get-Content $modelPath -Raw;[IO.File]::WriteAllText($modelPath,'{roto')
+ $rejected=$false;try {[void](Save-ModelEntry $modelPath $id @{'HDMI'=1} @() '')} catch {$rejected=$true}
+ Check ($rejected -and (Get-Content $modelPath -Raw) -eq '{roto') 'Archivo dañado se conserva sin sobrescribir'
+} finally {if (Test-Path $folder) {Remove-Item $folder -Recurse -Force};$script:modelEntry=$null}
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

@@ -4,12 +4,13 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent, QLinearGradient, QPainterPath, QCursor
-from PySide6.QtWidgets import QWidget, QDialog, QMessageBox, QMenu
+from PySide6.QtWidgets import QWidget, QDialog, QMessageBox, QMenu, QInputDialog
 from .model import Row, Section
 from .collector import Collector, TITLES
 from .label_editor import LicenseLabelEditor
 from .license_labels import label_caption, normalize_label
 from .ports import PortChecklist
+from .model_catalog import ModelCatalog,machine_identity,template_summary
 from .ports_dialog import PortsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
@@ -58,6 +59,8 @@ class AuditWindow(QWidget):
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
         self.snapshot_time = datetime.now().strftime('%d/%m/%Y · %H:%M:%S')
         self.demo = demo is not None
+        self.model_catalog=ModelCatalog();self.model_entry=None;self.model_catalog_enabled=not self.demo
+        self.model_catalog_checked=None;self.model_dialog=None;self.model_catalog_error=False
         self.data = demo or {key: Section(key, title, [Row(title, 'Consultando…', 'info')], 'loading')
                              for key, title in TITLES.items()}
         self.last_font_size = 0
@@ -154,6 +157,7 @@ class AuditWindow(QWidget):
                 elif section.status == 'error':
                     self.ports.detection_state = 'error'
         self.apply_port_profile()
+        self.ensure_model_catalog()
         self.sync_test_state()
         self.update()
         if not self.collector.pending:
@@ -304,7 +308,7 @@ class AuditWindow(QWidget):
                     return
             if self.port_config_rect.contains(event.position()):
                 self.label_editor.cancel()
-                self.manual_tests.start('puertos')
+                self.ensure_model_catalog(force=True)
                 event.accept()
                 return
             for rect, port in self.port_hit_rects:
@@ -320,6 +324,7 @@ class AuditWindow(QWidget):
         super().mousePressEvent(event)
 
     def poll_optional(self):
+        self.ensure_model_catalog()
         state=self.presence_probe.poll() if self.presence_probe else None
         if state is not None:
             self.optional_state=state
@@ -441,6 +446,71 @@ class AuditWindow(QWidget):
         if equipment is None or equipment.status in {'loading','error'}:return None
         values={row.label:row.value for row in equipment.rows}
         return identity(values.get('MARCA'),values.get('MODELO'),equipment.metadata.get('sku'))
+
+    def catalog_identity(self):
+        equipment=self.data.get('equipo')
+        if not equipment or equipment.status in {'loading','error'}:return None
+        values={r.label:r.value for r in equipment.rows}
+        return machine_identity(values.get('MARCA'),values.get('MODELO'),equipment.metadata.get('sku',''),self.current_device(),equipment.metadata.get('product_version',''))
+
+    def expected_ports_text(self):
+        if not self.model_entry:return ''
+        origin='auditor' if self.model_entry['confidence']=='auditor' else 'fabricante'
+        return 'BASE ('+origin+'): '+template_summary(self.model_entry)
+
+    def ensure_model_catalog(self,force=False):
+        if not self.model_catalog_enabled or self.model_dialog is not None:return
+        identity=self.catalog_identity()
+        if not identity:
+            if force:QMessageBox.information(self,'Modelo no identificado','El firmware publica un nombre genérico. No se guardará como un modelo compartido; las pruebas siguen disponibles.')
+            return
+        token=tuple(identity.items())
+        if not force and self.model_catalog_checked==token:return
+        if self.manual_tests.process is not None or self.photo_mode:return
+        if self.model_catalog_checked!=token:self.model_entry=None
+        self.model_catalog_checked=token
+        try:candidates=self.model_catalog.find(identity)
+        except (OSError,ValueError) as exc:
+            self.model_catalog_error=True;logging.error('Catálogo de modelos no disponible: %s',error_details(exc))
+            if force:QMessageBox.warning(self,'Catálogo no disponible','No se pudo leer el catálogo. Se conserva el archivo; consulta el log.')
+            return
+        self.model_catalog_error=False
+        if len(candidates)==1 and not force:
+            self.model_entry=candidates[0]
+            if self.device_override is None and self.model_entry['category']!=identity['category']:self.device_override=self.model_entry['category']
+            logging.info('Base de puertos: modelo=%s; origen=%s',self.model_entry['id'],self.model_entry['confidence']);self.update();return
+        entry=self.model_entry if force and self.model_entry else candidates[0] if len(candidates)==1 else None
+        if len(candidates)>1 and not force:
+            labels=[e.get('variant') or e['models'][0] for e in candidates]+['Registrar otra variante']
+            choice,ok=QInputDialog.getItem(self,'Elegir variante del equipo','Este nombre coincide con varios formatos. Elige el que tienes delante:',labels,0,False)
+            if not ok:return
+            if choice!=labels[-1]:
+                entry=candidates[labels.index(choice)]
+                self.device_override=entry['category'];identity={**identity,'category':entry['category']}
+                try:self.model_entry=self.model_catalog.save(identity,entry['counts'],entry.get('custom_types',[]),entry.get('variant',''),template=entry)
+                except (OSError,ValueError) as exc:
+                    self.model_entry=entry;logging.error('Selección de variante no guardada: %s',error_details(exc));QMessageBox.warning(self,'Variante no guardada','Se aplicó sólo en esta sesión; no pudo guardarse en el USB. Consulta el log.')
+                self.update();return
+        checklist=PortChecklist()
+        if entry:checklist.configure(entry['counts'],custom_types=entry.get('custom_types',[]))
+        dialog=PortsDialog(checklist,self,catalog_mode=True);self.model_dialog=dialog
+        dialog.setWindowTitle('Configurar modelo: '+identity['manufacturer']+' '+identity['model'])
+        note=('Modelo no registrado. Cuenta las tomas físicas del equipo.' if not entry else 'Revisa la configuración base; guardar crea una corrección local para este modelo/SKU.')
+        note+='\n0 indica que no tiene ese puerto. No cuentes DisplayPort sobre USB-C como otra toma. Estos datos no aprueban las pruebas.'
+        note+='\nMarca/modelo: '+identity['manufacturer']+' / '+identity['model']+' | SKU: '+(identity['sku'] or 'no publicado')+' | Formato: '+identity['category']
+        if entry and entry.get('optional_ports'):note+='\nOpcionales: '+'; '.join(entry['optional_ports'])[:350]
+        dialog.note.setText(note);dialog.note.setMaximumHeight(160);dialog.note.setToolTip('\n'.join(entry.get('sources',[])) if entry else '')
+        dialog.variant.setText(entry.get('variant','') if entry else '')
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        def finished(code):
+            try:
+                if code==QDialog.DialogCode.Accepted:
+                    self.model_entry=self.model_catalog.save(identity,dialog.counts,dialog.custom_types,dialog.variant.text())
+                    logging.info('Modelo registrado por auditor: %s; cantidades=%s',self.model_entry['id'],self.model_entry['counts'])
+            except (OSError,ValueError) as exc:
+                logging.error('No se pudo guardar modelo: %s',error_details(exc));QMessageBox.warning(self,'Modelo no guardado','No se pudo guardar en el USB. Consulta el log; puedes reintentar desde Modelo.')
+            finally:self.model_dialog=None;dialog.deleteLater();self.update()
+        dialog.finished.connect(finished);dialog.open()
 
     def apply_port_profile(self):
         if not self.demo:return  # Counts come exclusively from tested socket insertions.
@@ -631,6 +701,7 @@ class AuditWindow(QWidget):
         port_rows = [Row('', '  '.join(self.ports.display(port) for port, _ in line)) for line in port_lines]
         if not port_rows:
             port_rows = [Row('', self.empty_ports_text())]
+        if self.expected_ports_text():port_rows.insert(0,Row('',self.expected_ports_text(),'info','info'))
         bottom.append([Section('puertos', self.ports.title, port_rows)])
 
         def count(sections):
@@ -723,7 +794,8 @@ class AuditWindow(QWidget):
             spacing=max(16,size*.7)
             if any(sum(w for _,w in line)+max(0,len(line)-1)*spacing>region.width()+.1 for line in lines):
                 return False
-            count=len(lines)
+            count=len(lines)+bool(self.expected_ports_text())
+            if self.expected_ports_text() and QFontMetricsF(font(size)).horizontalAdvance(self.expected_ports_text())>region.width()+.1:return False
         else:
             if self.section_width(section,size)>region.width()+.1:
                 return False
@@ -754,7 +826,7 @@ class AuditWindow(QWidget):
                 heading_h=measures[4]
                 count=len(section.rows)
                 if section.key=='puertos' and self.ports.ports:
-                    count=len(self.port_lines(section_size,region.width())[0])
+                    count=max(1,len(self.port_lines(section_size,region.width())[0]))+bool(self.expected_ports_text())
                 line_h=min(self.section_measures(section_size,pad)[3],
                            (region.height()-heading_h)/max(1,count))
                 section_metrics=(pad,icon,icon_gap,line_h,heading_h)
@@ -1010,16 +1082,21 @@ class AuditWindow(QWidget):
         header_font = font(max(11, min(size * 0.53, 18)))
         p.setFont(header_font)
         p.setPen(QColor("#8aefb5") if self.ports.audit_result=="OK" else QColor("#ff4c61") if self.ports.audit_result=="F" else CYAN)
-        button_width = QFontMetricsF(header_font).horizontalAdvance('Probar puertos') + 18
+        button_width = QFontMetricsF(header_font).horizontalAdvance('Modelo') + 18
         self.port_config_rect=QRectF() if self.photo_mode else QRectF(x+width-button_width-252,y-2,button_width,heading_h+3)
         p.drawText(QRectF(x,y,width-(button_width+264 if not self.photo_mode else 220),heading_h),
                    Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.ports.title)
         if not self.photo_mode:
             p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
             p.drawRoundedRect(self.port_config_rect,5,5);p.setPen(INK)
-            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Probar puertos')
+            p.drawText(self.port_config_rect,Qt.AlignmentFlag.AlignCenter,'Modelo')
         self.paint_internet(p,QRectF(x+width-210,y-2,210,heading_h+3))
         y += heading_h
+        if self.expected_ports_text():
+            p.setFont(font(size));p.setPen(MUTED)
+            base_rect=QRectF(x,y,width,line_h)
+            p.drawText(base_rect,Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,self.expected_ports_text())
+            self.last_text_rects.append((base_rect,Row('BASE DEL MODELO',self.expected_ports_text(),'info','info')));y+=line_h
         lines, (checkbox, inner_gap, spacing, port_icon_size) = self.port_lines(size, width)
         p.setFont(font(size))
         if not lines:

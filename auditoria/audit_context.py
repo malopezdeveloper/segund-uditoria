@@ -25,6 +25,7 @@ def window_context(window):
         for row in rows:
             verified=bool(window.ports.verification.get(row['label'],{}).get('verified',False))
             row['value']='✓ Conexión comprobada' if verified else 'Pendiente de prueba';row['tone']='good' if verified else 'normal'
+    if window.model_entry:rows.append({'label':'BASE DEL MODELO','value':window.expected_ports_text(),'tone':'info'})
     rows.append({'label':'Checks','value':'Sólo tomas comprobadas; no acredita el total de conectores del chasis.','tone':'info'})
     rows.append({'label':'Internet (ping)','value':{'idle':'Sin comprobar','running':'Comprobando','ok':'Respuesta recibida','failed':'Sin respuesta'}.get(window.internet.state,'Sin comprobar'),'tone':'info'})
     sections.append({'key':'puertos','title':'PUERTOS Y CONEXIÓN','status':window.ports.detection_state,'rows':rows})

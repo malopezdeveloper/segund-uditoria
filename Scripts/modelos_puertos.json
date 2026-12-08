@@ -1,0 +1,1884 @@
+{
+  "version": 1,
+  "coverage": {
+    "complete": false,
+    "minimum_release_year": 2017,
+    "reviewed": "2026-12-08",
+    "models": 67,
+    "manufacturers": [
+      "ACER",
+      "APPLE",
+      "ASUS",
+      "DELL",
+      "DYNABOOK",
+      "HP",
+      "LENOVO",
+      "MICROSOFT"
+    ],
+    "note": "Catálogo inicial con fuentes específicas. No incluye todos los equipos lanzados en diez años. Los modelos sin documentación confirmada se registran mediante el auditor."
+  },
+  "models": [
+    {
+      "id": "lenovo-thinkpad-t490",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T490"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T490",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T490/ThinkPad_T490_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t490s",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T490s"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T490s",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Ethernet propietario": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [
+        "Ethernet propietario"
+      ],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x microSD card slot (WLAN models) 1x Nano-SIM + microSD card slot (WWAN model)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T490s/ThinkPad_T490s_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t590",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T590"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T590",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T590/ThinkPad_T590_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-x390",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad X390"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad X390",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Ethernet propietario": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [
+        "Ethernet propietario"
+      ],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x microSD card slot (WLAN models) 1x Nano-SIM + microSD card slot (WWAN model)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_X390/ThinkPad_X390_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-x1-carbon-7th-gen",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad X1 Carbon 7th Gen"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad X1 Carbon 7th Gen",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Ethernet propietario": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [
+        "Ethernet propietario"
+      ],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_X1_Carbon_7th_Gen/ThinkPad_X1_Carbon_7th_Gen_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l490",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L490"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L490",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L490/ThinkPad_L490_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l590",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L590"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L590",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L590/ThinkPad_L590_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-1-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 1 Intel",
+        "ThinkPad T14 Gen 1 (Intel)",
+        "ThinkPad T14 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 1 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_1_Intel/ThinkPad_T14_Gen_1_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-1-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 1 AMD",
+        "ThinkPad T14 Gen 1 (AMD)",
+        "ThinkPad T14 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 1 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_1_AMD/ThinkPad_T14_Gen_1_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t15-gen-1",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T15 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T15 Gen 1",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T15_Gen_1/ThinkPad_T15_Gen_1_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l14-gen-1-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L14 Gen 1 Intel",
+        "ThinkPad L14 Gen 1 (Intel)",
+        "ThinkPad L14 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L14 Gen 1 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L14_Gen_1_Intel/ThinkPad_L14_Gen_1_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l14-gen-1-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L14 Gen 1 AMD",
+        "ThinkPad L14 Gen 1 (AMD)",
+        "ThinkPad L14 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L14 Gen 1 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L14_Gen_1_AMD/ThinkPad_L14_Gen_1_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l15-gen-1-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L15 Gen 1 Intel",
+        "ThinkPad L15 Gen 1 (Intel)",
+        "ThinkPad L15 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L15 Gen 1 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L15_Gen_1_Intel/ThinkPad_L15_Gen_1_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-x13-gen-1-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad X13 Gen 1 Intel",
+        "ThinkPad X13 Gen 1 (Intel)",
+        "ThinkPad X13 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad X13 Gen 1 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Ethernet propietario": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [
+        "Ethernet propietario"
+      ],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM & microSD card slot (WWAN support models) 1x microSD card slot (WLAN models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_X13_Gen_1_Intel/ThinkPad_X13_Gen_1_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-x13-gen-1-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad X13 Gen 1 AMD",
+        "ThinkPad X13 Gen 1 (AMD)",
+        "ThinkPad X13 Gen 1"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad X13 Gen 1 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Ethernet propietario": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [
+        "Ethernet propietario"
+      ],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM & microSD card slot (WWAN support models) 1x microSD card slot (WLAN models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_X13_Gen_1_AMD/ThinkPad_X13_Gen_1_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-2-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 2 Intel",
+        "ThinkPad T14 Gen 2 (Intel)",
+        "ThinkPad T14 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 2 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: [2] 1x Ethernet (RJ-45) 1x Side docking connector 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_2_Intel/ThinkPad_T14_Gen_2_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-2-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 2 AMD",
+        "ThinkPad T14 Gen 2 (AMD)",
+        "ThinkPad T14 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 2 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_2_AMD/ThinkPad_T14_Gen_2_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t15-gen-2",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T15 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T15 Gen 2",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: [2] 1x Ethernet (RJ-45) 1x Side docking connector 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T15_Gen_2/ThinkPad_T15_Gen_2_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l14-gen-2-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L14 Gen 2 Intel",
+        "ThinkPad L14 Gen 2 (Intel)",
+        "ThinkPad L14 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L14 Gen 2 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: [2] 1x Ethernet (RJ-45) 1x Side docking connector 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L14_Gen_2_Intel/ThinkPad_L14_Gen_2_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l14-gen-2-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L14 Gen 2 AMD",
+        "ThinkPad L14 Gen 2 (AMD)",
+        "ThinkPad L14 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L14 Gen 2 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L14_Gen_2_AMD/ThinkPad_L14_Gen_2_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-3-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 3 Intel",
+        "ThinkPad T14 Gen 3 (Intel)",
+        "ThinkPad T14 Gen 3"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 3 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_3_Intel/ThinkPad_T14_Gen_3_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-3-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 3 AMD",
+        "ThinkPad T14 Gen 3 (AMD)",
+        "ThinkPad T14 Gen 3"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 3 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_3_AMD/ThinkPad_T14_Gen_3_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-l14-gen-3-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad L14 Gen 3 Intel",
+        "ThinkPad L14 Gen 3 (Intel)",
+        "ThinkPad L14 Gen 3"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad L14 Gen 3 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "microSD": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_L14_Gen_3_Intel/ThinkPad_L14_Gen_3_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-4-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 4 Intel",
+        "ThinkPad T14 Gen 4 (Intel)",
+        "ThinkPad T14 Gen 4"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 4 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Smart card reader 1x Nano-SIM card slot (WWAN support models)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_4_Intel/ThinkPad_T14_Gen_4_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-t14-gen-5-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad T14 Gen 5 AMD",
+        "ThinkPad T14 Gen 5 (AMD)",
+        "ThinkPad T14 Gen 5"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad T14 Gen 5 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Audio combo": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x Nano-SIM card slot (WWAN support models) 1x Smart card reader"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_T14_Gen_5_AMD/ThinkPad_T14_Gen_5_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-e14-gen-2-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad E14 Gen 2 Intel",
+        "ThinkPad E14 Gen 2 (Intel)",
+        "ThinkPad E14 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad E14 Gen 2 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 1,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_E14_Gen_2_Intel/ThinkPad_E14_Gen_2_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-e14-gen-2-amd",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad E14 Gen 2 AMD",
+        "ThinkPad E14 Gen 2 (AMD)",
+        "ThinkPad E14 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad E14 Gen 2 AMD",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 1,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_E14_Gen_2_AMD/ThinkPad_E14_Gen_2_AMD_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkpad-e15-gen-2-intel",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkPad E15 Gen 2 Intel",
+        "ThinkPad E15 Gen 2 (Intel)",
+        "ThinkPad E15 Gen 2"
+      ],
+      "category": "portatil",
+      "variant": "ThinkPad E15 Gen 2 Intel",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 1,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkPad/ThinkPad_E15_Gen_2_Intel/ThinkPad_E15_Gen_2_Intel_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m720-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M720 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M720 Tiny",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.1 Gen 1 with DisplayPort function) 2x USB 3.1 Gen 1 (via 2-port USB expansion card, PCIe x1) Optional port 2 (serial) 4x serial (via 4-port serial expansion card, PCIe x1) 1x parallel 2x PS/2 (USB to 2x PS/2 dongle)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M720_Tiny/ThinkCentre_M720_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m920-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M920 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M920 Tiny",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 2x USB 3.1 Gen 1 (via 2-port USB expansion card, PCIe x1) 1x Thunderbolt™ 3 (combo USB-C 3.1 Gen 2 / DisplayPort, via Thunderbolt expansion card, PCIe x4) Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.1 Gen 1 with DisplayPort function) Optional port 2 (serial) 4x serial (via 4-port serial expansion card, PCIe x1) 1x pa…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M920_Tiny/ThinkCentre_M920_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m70q",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M70q"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M70q",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort function) 2x USB 3.2 Gen 1 ports (share one USB 3.2 Gen 1 bandwidth, occupy optional port 1 and 2) 2x DisplayPort ports (occupy Optional port 1 and 2) Optional port 2 (serial)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M70q/ThinkCentre_M70q_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m80q",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M80q"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M80q",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort function) 2x USB 3.2 Gen 1 ports (share one USB 3.2 Gen 1 bandwidth, occupy optional port 1 and 2) 2x DisplayPort ports (occupy Optional port 1 and 2) Optional port 2 (serial)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M80q/ThinkCentre_M80q_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m90q",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M90q"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M90q",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort function) 2x USB 3.2 Gen 1 ports (share one USB 3.2 Gen 1 bandwidth, occupy optional port 1 and 2) 4x USB 3.2 Gen 1 (share one USB 3.2 Gen 1 bandwidth, occupy port 1 and 2) 2x DisplayPort ports (occupy Optional port 1 and 2) Optional port…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M90q/ThinkCentre_M90q_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m70q-gen-2",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M70q Gen 2"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M70q Gen 2",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 2.0 with DisplayPort function) 2x USB 3.2 Gen 1 ports (share one USB 3.2 Gen 1 bandwidth, occupy optional port 1 and 2) 2x DisplayPort ports (occupy Optional port 1 and 2) Optional port 2 (serial)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M70q_Gen_2/ThinkCentre_M70q_Gen_2_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m90q-gen-2",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M90q Gen 2"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M90q Gen 2",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort function) 2x USB 3.2 Gen 1 ports (share one USB 3.2 Gen 1 bandwidth, occupy optional port 1 and 2) 4x USB 3.2 Gen 1 (share one USB 3.2 Gen 1 bandwidth, occupy port 1 and 2) 2x DisplayPort ports (occupy Optional port 1 and 2) Optional port…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M90q_Gen_2/ThinkCentre_M90q_Gen_2_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m70q-gen-3",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M70q Gen 3"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M70q Gen 3",
+      "counts": {
+        "USB-A": 6,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   ** [3] Punch out port 1 (one of VGA / DisplayPort / HDMI / serial / USB-C 2.0 with DisplayPort function) Punch out port 2 (one of VGA / DisplayPort / HDMI / serial / RJ-45)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M70q_Gen_3/ThinkCentre_M70q_Gen_3_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m90q-gen-3",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M90q Gen 3"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M90q Gen 3",
+      "counts": {
+        "USB-A": 6,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   Punch out port 1 (one of VGA / DisplayPort / HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort functions) Punch out port 2 (one of VGA / DisplayPort / HDMI / serial / RJ-45) 2x USB 3.2 Gen 1 (share one USB 3.2 Gen 1 bandwidth, occupies port 1 and 2) 4x USB 3.2 Gen 1 (share one USB 3.2 Gen 1 bandwidth, occupy port 1 and 2) 1x 2.5GbE RJ-45, via…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M90q_Gen_3/ThinkCentre_M90q_Gen_3_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m70q-gen-4",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M70q Gen 4"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M70q Gen 4",
+      "counts": {
+        "USB-A": 6,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   *** [3] Punch out port 1 (one of VGA / DisplayPort / HDMI / serial / USB-C 2.0 with DisplayPort function) Punch out port 2 (one of VGA / DisplayPort / HDMI / serial / RJ-45)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M70q_Gen_4/ThinkCentre_M70q_Gen_4_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m90q-gen-4",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M90q Gen 4"
+      ],
+      "category": "minipc",
+      "variant": "ThinkCentre M90q Gen 4",
+      "counts": {
+        "USB-C": 1,
+        "USB-A": 6,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: None   Punch out port 1 (one of VGA / DisplayPort™ / HDMI® / serial / USB-C® 3.2 Gen 1 with DisplayPort™ functions 100W PD in) Punch out port 2 (one of VGA / DisplayPort™ / HDMI® / serial / RJ-45) 1x Thunderbolt™ 4 (supports data transfer, Power Delivery 3.0 and DisplayPort™ 1.4, via Thunderbolt™ expansion card, PCIe® x4) 2x USB 3.2 Gen 1 (share on…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M90q_Gen_4/ThinkCentre_M90q_Gen_4_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m70s",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M70s"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M70s",
+      "counts": {
+        "USB-A": 8,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 2,
+        "Serie RS232": 1,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader None   *** 2x USB-C 3.2 Gen 2 (support data transfer, via 2-port USB-C expansion card, PCIe x4) 2x USB 3.2 Gen 1 (via 2-port USB expansion card, PCIe x1) 1x serial 4x serial (via 4-port serial expansion card, PCIe x1) 1x parallel 2x PS/2"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M70s/ThinkCentre_M70s_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m80s",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M80s"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M80s",
+      "counts": {
+        "USB-A": 8,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 2,
+        "Serie RS232": 1,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader None   *** 2x USB-C 3.2 Gen 2 (support data transfer, via 2-port USB-C expansion card, PCIe x4) 2x USB 2.0 (via 2-port adapter) 2x USB 3.2 Gen 1 (via 2-port USB expansion card, PCIe x1) 1x serial 4x serial (via 4-port serial expansion card, PCIe x1) 1x parallel 2x PS/2"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M80s/ThinkCentre_M80s_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m90s",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M90s"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M90s",
+      "counts": {
+        "USB-A": 8,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "DisplayPort": 2,
+        "Serie RS232": 1,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader None   *** 2x USB-C 3.2 Gen 2 (support data transfer, via 2-port USB-C expansion card, PCIe x4) 2x USB 2.0 (via 2-port adapter) 2x USB 3.2 Gen 1 (via 2-port USB expansion card, PCIe x1) Optional video port (one of HDMI / DisplayPort / USB-C 3.2 Gen 1 with DisplayPort function) 1x serial 4x serial (via 4-port serial expansion card, PC…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M90s/ThinkCentre_M90s_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m720-sff",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M720 SFF"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M720 SFF",
+      "counts": {
+        "USB-A": 8,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "VGA": 1,
+        "DisplayPort": 2,
+        "Serie RS232": 1,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader None   *** 1x USB 2.0 (via 1-port adapter) 2x USB 3.2 Gen 1 (via 2-port USB expansion card, PCIe x1) 2x USB-C 3.2 Gen 2 (via 2-port USB-C expansion card, PCIe x4) 1x serial 4x serial (via 4-port serial expansion card, PCIe x1) 1x parallel 2x PS/2"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M720_SFF/ThinkCentre_M720_SFF_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m920-sff",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M920 SFF"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M920 SFF",
+      "counts": {
+        "USB-A": 8,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "VGA": 1,
+        "DisplayPort": 2,
+        "Serie RS232": 1,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader None   *** 2x USB 2.0 (via 2-port adapter) 2x USB 3.2 Gen 1 (via 2-port USB expansion card, PCIe x1) 2x USB-C 3.2 Gen 2 (via 2-port USB-C expansion card, PCIe x4) 1x Thunderbolt™ 3 (combo USB-C 3.1 Gen 2 / DisplayPort, via Thunderbolt expansion card, PCIe x4) 1x serial 4x serial (via 4-port serial expansion card, PCIe x1) 1x parallel…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M920_SFF/ThinkCentre_M920_SFF_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m70s-gen-3",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M70s Gen 3"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M70s Gen 3",
+      "counts": {
+        "USB-A": 8,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 2,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader   *** 1x USB-C 3.2 Gen 1 with DisplayPort function and 5V@3A charging (Flex IO) 1x HDMI 2.1 TMDS (Flex IO) 1x VGA (Flex IO) 1x DP 1.2 (Flex IO) 2x USB 3.2 Gen 1 (via 2-port USB expansion card, PCIe x1) 1x serial 1x 2nd serial 4x serial (via 4-port serial expansion card, PCIe x1) 1x parallel 2x PS/2"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M70s_Gen_3/ThinkCentre_M70s_Gen_3_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkcentre-m90s-gen-3",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkCentre M90s Gen 3"
+      ],
+      "category": "sobremesa",
+      "variant": "ThinkCentre M90s Gen 3",
+      "counts": {
+        "USB-C": 1,
+        "USB-A": 8,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 2,
+        "RJ45": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 1x card reader   *** 2x USB-C 3.2 Gen 2 (support data transfer, via 2-port USB-C expansion card, PCIe x4) 1x USB-C 3.2 Gen 1 with DisplayPort function and 5V@3A charging (Flex IO) 1x HDMI 2.1 TMDS (Flex IO) 1x VGA (Flex IO) 1x DP 1.2 (Flex IO) 1x USB-C 3.2 Gen 2x2 (support data transfer, via USB-C expansion card, PCIe x4) 2x USB 2.0 (via 2-port ada…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkCentre/ThinkCentre_M90s_Gen_3/ThinkCentre_M90s_Gen_3_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkstation-p330-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkStation P330 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkStation P330 Tiny",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Micrófono": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: 2x USB-C 3.1 Gen 1 (via 2-port USB-C expansion card) Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.1 Gen 1 with DisplayPort function) Optional port 2 (serial) 4x serial (via 4-port serial expansion card, PCIe x1)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkStation/ThinkStation_P330_Tiny/ThinkStation_P330_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkstation-p340-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkStation P340 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkStation P340 Tiny",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort function) 2x USB 3.2 Gen 1 1x Thunderbolt 3 Optional port 2 (serial)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkStation/ThinkStation_P340_Tiny/ThinkStation_P340_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkstation-p350-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkStation P350 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkStation P350 Tiny",
+      "counts": {
+        "USB-A": 5,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: Optional port 1 (one of VGA / 2nd DisplayPort / 2nd HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort function) 1x Thunderbolt 4, via additional PCIe adapter Optional port 2 (serial)"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkStation/ThinkStation_P350_Tiny/ThinkStation_P350_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkstation-p360-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkStation P360 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkStation P360 Tiny",
+      "counts": {
+        "USB-A": 6,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: Punch out port 1 (one of VGA / DisplayPort / HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort and PD 3.0 functions) Punch out port 2 (one of VGA / DisplayPort / HDMI / serial / RJ-45) 1x USB-C 3.2 Gen 1 (DP and PD) 2x USB 3.2 Gen 1 (occupies port 1 and 2) 1x 2.5GbE RJ-45, via RTL8125BGS 2x GbE RJ-45, via additional PCIe adapter 4x GbE RJ-45, via ad…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkStation/ThinkStation_P360_Tiny/ThinkStation_P360_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "lenovo-thinkstation-p3-tiny",
+      "manufacturer": "LENOVO",
+      "models": [
+        "ThinkStation P3 Tiny"
+      ],
+      "category": "minipc",
+      "variant": "ThinkStation P3 Tiny",
+      "counts": {
+        "USB-A": 6,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Opcionales según fabricante: Punch out port 1 (one of VGA / DisplayPort / HDMI / serial / USB-C 3.2 Gen 1 with DisplayPort and PD 3.0 functions) Punch out port 2 (one of VGA / DisplayPort / HDMI / serial / RJ-45) 2x USB 3.2 Gen 1 (occupies port 1 and 2) 4x USB 3.2 Gen 1 (share one USB 3.2 Gen 1 bandwidth, occupy port 1 and 2) 2x GbE RJ-45, via additional PCIe adapter 4x GbE RJ…"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://psref.lenovo.com/syspool/Sys/PDF/ThinkStation/ThinkStation_P3_Tiny/ThinkStation_P3_Tiny_Spec.html"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Sólo conectores de serie de las secciones Standard Ports o Front/Rear Ports. USB-C con vídeo se cuenta una vez. Side docking no añade tomas duplicadas."
+    },
+    {
+      "id": "dell-latitude-5420",
+      "manufacturer": "DELL",
+      "models": [
+        "Latitude 5420"
+      ],
+      "category": "portatil",
+      "variant": "Latitude 5420",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Audio combo": 1,
+        "microSD": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "microSIM opcional",
+        "SmartCard opcional"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://www.dell.com/support/manuals/en-us/latitude-5420-laptop/5420_sp14_setupspecs/ports-and-connectors?guid=guid-38d3f374-dd76-4ab5-97ec-d5a0aa87bd32&lang=en-us"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Modelo de 2021, no Latitude E5420 ni Latitude 5420 Rugged."
+    },
+    {
+      "id": "hp-hp-elitebook-x360-1040-g7-notebook-pc",
+      "manufacturer": "HP",
+      "models": [
+        "HP EliteBook x360 1040 G7 Notebook PC",
+        "HP EliteBook x360 1040 G7"
+      ],
+      "category": "portatil",
+      "variant": "HP EliteBook x360 1040 G7 Notebook PC",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://jp.ext.hp.com/content/dam/jp-ext-hp-com/jp/ja/ec/lib/products/portables/specs/elitebook_x360_1040_g7.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "DisplayPort sobre USB-C no es una toma DP adicional. SIM según configuración."
+    },
+    {
+      "id": "hp-hp-elitebook-840-g7-notebook-pc",
+      "manufacturer": "HP",
+      "models": [
+        "HP EliteBook 840 G7 Notebook PC",
+        "HP EliteBook 840 G7"
+      ],
+      "category": "portatil",
+      "variant": "HP EliteBook 840 G7 Notebook PC",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "Audio combo": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "SmartCard opcional",
+        "Bandeja SIM: puede no ser extraíble sin WWAN"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://support.hp.com/pe-es/document/c06692748"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": ""
+    },
+    {
+      "id": "asus-expertbook-b1400cepe",
+      "manufacturer": "ASUS",
+      "models": [
+        "ExpertBook B1400CEPE",
+        "ASUS ExpertBook B1400CEPE",
+        "B1400CEPE"
+      ],
+      "category": "portatil",
+      "variant": "ExpertBook B1400CEPE",
+      "counts": {
+        "USB-A": 3,
+        "RJ45": 1,
+        "Audio combo": 1,
+        "VGA": 1,
+        "HDMI": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "USB-C/Thunderbolt 4 opcional según mercado",
+        "microSD opcional"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://www.asus.com/co/laptops/for-work/expertbook/expertbook-b1-b1400/techspec/"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "No extrapolar a todas las variantes B1400/B1500."
+    },
+    {
+      "id": "acer-travelmate-p214-53",
+      "manufacturer": "ACER",
+      "models": [
+        "TravelMate P214-53",
+        "TravelMate P214-53G",
+        "TMP214-53",
+        "TMP214-53G"
+      ],
+      "category": "portatil",
+      "variant": "TravelMate P214-53",
+      "counts": {
+        "USB-A": 3,
+        "USB-C": 1,
+        "RJ45": 1,
+        "HDMI": 1,
+        "VGA": 1,
+        "SD": 1,
+        "Audio combo": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "SmartCard opcional",
+        "SIM opcional"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://static.acer.com/up/Resource/Acer/Docs/EE/20211111/TMP214-53_53G%28Timpani_TL%29_ps_v4.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": ""
+    },
+    {
+      "id": "microsoft-surface-laptop-4",
+      "manufacturer": "MICROSOFT",
+      "models": [
+        "Surface Laptop 4"
+      ],
+      "category": "portatil",
+      "variant": "Surface Laptop 4",
+      "counts": {
+        "USB-A": 1,
+        "USB-C": 1,
+        "Audio combo": 1,
+        "Surface Connect": 1
+      },
+      "custom_types": [
+        "Surface Connect"
+      ],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://www.microsoft.com/en-gb/p/surface-laptop-4/946627fb12t1?activetab=pivot%3Atechspecstab"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Base común de conectores de ambas diagonales; Surface Connect es propietario, no USB-C."
+    },
+    {
+      "id": "apple-mac-mini-2018",
+      "manufacturer": "APPLE",
+      "models": [
+        "Mac mini (2018)",
+        "Macmini8,1"
+      ],
+      "category": "minipc",
+      "variant": "Mac mini (2018)",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 4,
+        "HDMI": 1,
+        "RJ45": 1,
+        "Auriculares": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://support.apple.com/en-ie/111912"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Intel; DisplayPort/Thunderbolt utilizan las mismas cuatro tomas USB-C. Ethernet 10Gb opcional no añade otra toma."
+    },
+    {
+      "id": "apple-macbook-air-retina-13-inch-2018",
+      "manufacturer": "APPLE",
+      "models": [
+        "MacBook Air (Retina, 13-inch, 2018)"
+      ],
+      "category": "portatil",
+      "variant": "MacBook Air (Retina, 13-inch, 2018)",
+      "counts": {
+        "USB-C": 2,
+        "Auriculares": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://support.apple.com/en-mk/111933"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Modelo Intel de 2018; no extrapolar a generaciones posteriores."
+    },
+    {
+      "id": "apple-macbook-pro-13-inch-2017-two-thunderbolt-3-ports",
+      "manufacturer": "APPLE",
+      "models": [
+        "MacBook Pro (13-inch, 2017, Two Thunderbolt 3 ports)"
+      ],
+      "category": "portatil",
+      "variant": "MacBook Pro (13-inch, 2017, Two Thunderbolt 3 ports)",
+      "counts": {
+        "USB-C": 2,
+        "Auriculares": 1
+      },
+      "custom_types": [],
+      "optional_ports": [],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://support.apple.com/en-ie/111951"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Variante de DOS tomas Thunderbolt. No aplicar al modelo de cuatro tomas."
+    },
+    {
+      "id": "hp-hp-prodesk-400-g6-desktop-mini-pc",
+      "manufacturer": "HP",
+      "models": [
+        "HP ProDesk 400 G6 Desktop Mini PC",
+        "HP ProDesk 400 G6 Desktop Mini"
+      ],
+      "category": "minipc",
+      "variant": "HP ProDesk 400 G6 Desktop Mini PC",
+      "counts": {
+        "USB-A": 6,
+        "USB-C": 1,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1,
+        "Audio combo": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Flex IO 1: DP, HDMI, VGA, serie o USB-C, alternativas excluyentes",
+        "Flex IO 2: dos USB-A o serie; no incluidos en base"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://media.flixcar.com/f360cdn/HP-5141623294-c06709466.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Ficha técnica original de HP. No confundir Mini G6 con SFF/MT G7 del mismo catálogo comercial."
+    },
+    {
+      "id": "dell-optiplex-3080-micro-micro",
+      "manufacturer": "DELL",
+      "models": [
+        "OptiPlex 3080 Micro",
+        "OptiPlex 3080"
+      ],
+      "category": "minipc",
+      "variant": "Micro",
+      "counts": {
+        "USB-A": 6,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1,
+        "Audio combo": 1,
+        "Salida de línea": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Puerto de vídeo adicional opcional (VGA/HDMI/DP)",
+        "Serie/PS2 y tarjetas de expansión según configuración"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://dl.dell.com/content/manual40950501-optiplex-3080-micro-setup-and-specifications.pdf?language=en-us"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "El nombre SMBIOS sin formato es ambiguo: requiere seleccionar Micro, SFF o Tower. La base no incluye GPU dedicada opcional ni sus conectores."
+    },
+    {
+      "id": "dell-optiplex-3080-sff-sff",
+      "manufacturer": "DELL",
+      "models": [
+        "OptiPlex 3080 SFF",
+        "OptiPlex 3080",
+        "OptiPlex 3080 Small Form Factor"
+      ],
+      "category": "sobremesa",
+      "variant": "SFF",
+      "counts": {
+        "USB-A": 8,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1,
+        "Audio combo": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Puerto de vídeo adicional opcional (VGA/HDMI/DP)",
+        "Serie/PS2 y tarjetas de expansión según configuración"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://dl.dell.com/content/manual61774071-optiplex-3080-small-form-factor-setup-and-specifications.pdf?language=en-us"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "El nombre SMBIOS sin formato es ambiguo: requiere seleccionar Micro, SFF o Tower. La base no incluye GPU dedicada opcional ni sus conectores."
+    },
+    {
+      "id": "dell-optiplex-3080-tower-tower",
+      "manufacturer": "DELL",
+      "models": [
+        "OptiPlex 3080 Tower",
+        "OptiPlex 3080"
+      ],
+      "category": "sobremesa",
+      "variant": "Tower",
+      "counts": {
+        "USB-A": 8,
+        "HDMI": 1,
+        "DisplayPort": 1,
+        "RJ45": 1,
+        "Audio combo": 1,
+        "Salida de línea": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "Puerto de vídeo adicional opcional (VGA/HDMI/DP)",
+        "Serie/PS2 y tarjetas de expansión según configuración"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://dl.dell.com/topicspdf/optiplex-3080-desktop_owners-manual6_en-us.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "El nombre SMBIOS sin formato es ambiguo: requiere seleccionar Micro, SFF o Tower. La base no incluye GPU dedicada opcional ni sus conectores."
+    },
+    {
+      "id": "dynabook-tecra-a50-j",
+      "manufacturer": "DYNABOOK",
+      "models": [
+        "TECRA A50-J"
+      ],
+      "category": "portatil",
+      "variant": "TECRA A50-J",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "microSD": 1,
+        "Audio combo": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "SIM según modelo WWAN"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://aps2.support.emea.dynabook.com/kb0/MAN1604010000R01_MM_A50-J.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Manual de mantenimiento 960-946 de la serie; capítulo 1: dos USB-C y dos USB-A. Capacidades Thunderbolt dependientes de variante no crean tomas adicionales."
+    },
+    {
+      "id": "dynabook-satellite-pro-a50-j",
+      "manufacturer": "DYNABOOK",
+      "models": [
+        "SATELLITE PRO A50-J"
+      ],
+      "category": "portatil",
+      "variant": "SATELLITE PRO A50-J",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "microSD": 1,
+        "Audio combo": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "SIM según modelo WWAN"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://aps2.support.emea.dynabook.com/kb0/MAN1604010000R01_MM_A50-J.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Manual de mantenimiento 960-946 de la serie; capítulo 1: dos USB-C y dos USB-A. Capacidades Thunderbolt dependientes de variante no crean tomas adicionales."
+    },
+    {
+      "id": "dynabook-satellite-pro-r50-j",
+      "manufacturer": "DYNABOOK",
+      "models": [
+        "SATELLITE PRO R50-J"
+      ],
+      "category": "portatil",
+      "variant": "SATELLITE PRO R50-J",
+      "counts": {
+        "USB-A": 2,
+        "USB-C": 2,
+        "HDMI": 1,
+        "RJ45": 1,
+        "microSD": 1,
+        "Audio combo": 1,
+        "Alimentación DC": 1
+      },
+      "custom_types": [],
+      "optional_ports": [
+        "SIM según modelo WWAN"
+      ],
+      "confidence": "manufacturer",
+      "sources": [
+        "https://aps2.support.emea.dynabook.com/kb0/MAN1604010000R01_MM_A50-J.pdf"
+      ],
+      "checked_on": "2026-12-08",
+      "notes": "Manual de mantenimiento 960-946 de la serie; capítulo 1: dos USB-C y dos USB-A. Capacidades Thunderbolt dependientes de variante no crean tomas adicionales."
+    }
+  ]
+}
