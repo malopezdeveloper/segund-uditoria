@@ -86,11 +86,24 @@ function Receive-PortResult([string]$line) {
         if ($line.Length -gt 1MB) {throw 'Paquete de puertos demasiado grande'}
         $packet=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(12))) | ConvertFrom-Json
         $expected=@{};foreach ($p in (Ports)) {$expected[$p.Name]=$p.Kind}
+        $edited=$packet.inventory_edited -is [bool] -and $packet.inventory_edited
+        $newCounts=@{}
+        if ($edited) {
+            $expected=@{};$allowed=@($script:catalog.ports)+@($script:customPorts)
+            if (@($packet.ports).Count -gt 2048) {throw 'Inventario demasiado grande'}
+            foreach ($p in $packet.ports) {
+                if ($p.kind -notin $allowed) {throw 'Tipo de puerto no admitido'}
+                $newCounts[$p.kind]=1+[int]$newCounts[$p.kind]
+                if ($newCounts[$p.kind] -gt 32 -or $p.label -ne ($p.kind+' '+$newCounts[$p.kind])) {throw 'Identidad corregida no válida'}
+                $expected[$p.label]=$p.kind
+            }
+        }
         if (@($packet.ports).Count -ne $expected.Count) {throw 'El inventario ha cambiado'}
         $verified=@{};foreach ($p in $packet.ports) {
             if (!$expected.ContainsKey($p.label) -or $verified.ContainsKey($p.label) -or $expected[$p.label] -ne $p.kind -or $p.verified -isnot [bool]) {throw 'Resultado de puerto incompatible'}
             $verified[$p.label]=$p
         }
+        if ($edited) {Set-Ports $newCounts $true;Write-AuditLog 'puertos-inventario' 'Inventario corregido desde prueba de puertos.'}
         $script:portVerification=$verified;$script:reviewed=$true
         $all=$verified.Count -gt 0 -and @($packet.ports | Where-Object {!$_.verified}).Count -eq 0
         $script:testResults['puertos']=$(if ($all) {'OK'} else {''})
@@ -275,8 +288,8 @@ function Layout($g,$size,$area,$steps,$separate=$false) {
         $widths[$name]=$width;$heights[$name]=$groups[$name].Height
     }
     $left=@('Equipo');if (!$separate) {$left+='Licencia'}
-    $left+=@('Pantalla','Entrada')
-    $right=@('Bateria','Webcam','RAM') | Where-Object {$groups[$_].Rows.Count}
+    $left+=@('Pantalla','RAM')
+    $right=@('Bateria','Webcam','Entrada') | Where-Object {$groups[$_].Rows.Count}
     $leftW=1;foreach ($name in $left) {$leftW=[Math]::Max($leftW,$widths[$name])}
     $rightW=1;foreach ($name in $right) {$rightW=[Math]::Max($rightW,$widths[$name])}
     $lw=$area.Width;$rw=0

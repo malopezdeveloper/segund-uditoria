@@ -91,3 +91,23 @@ class VerificationProtocolTests(unittest.TestCase):
         a=record(verified=True);b=record('USB-A 2',verified=True)
         a['socket']=b['socket']='USB:same-take'
         with self.assertRaises(ValueError):decode_port_packet(encoded([a,b]),{'USB-A 1':'USB-A','USB-A 2':'USB-A'})
+
+class EditedInventoryTests(unittest.TestCase):
+    def test_explicit_correction_is_bounded_and_new_ports_are_pending(self):
+        rows=[record('HDMI 1','HDMI',True),record('USB-A 1','USB-A')]
+        packet=encoded(rows,inventory_edited=True)
+        with self.assertRaises(ValueError):decode_port_packet(packet,{'DisplayPort 1':'DisplayPort'})
+        result,verdict,edited=decode_port_packet(packet,{},with_inventory=True)
+        self.assertTrue(edited);self.assertFalse(result['USB-A 1']['verified'])
+        for invalid in ([record('HDMI 2','HDMI')],[record('USB-A 1','USB-A')]*2):
+            with self.assertRaises(ValueError):decode_port_packet(encoded(invalid,inventory_edited=True),{},with_inventory=True)
+        from auditoria.demo import sections
+        from auditoria.ui import AuditWindow
+        from PySide6.QtWidgets import QApplication
+        app=QApplication.instance() or QApplication([]);w=AuditWindow(sections(False))
+        try:
+            w.ports.configure({'HDMI':3,'DisplayPort':6})
+            w.adopt_port_inventory(result);w.apply_port_verification(result)
+            self.assertEqual(w.ports.counts['HDMI'],1);self.assertEqual(w.ports.counts['DisplayPort'],0)
+            self.assertTrue(w.ports.reviewed);self.assertIsNone(w.ports.audit_result)
+        finally:w.close()

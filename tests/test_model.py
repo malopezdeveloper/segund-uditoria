@@ -131,3 +131,11 @@ class BatteryHealthLimitTests(unittest.TestCase):
         self.assertIn('54000',rows[1].value)
         self.assertEqual(static['DesignedCapacity'],54000)
         self.assertEqual(full['FullChargedCapacity'],57167)
+
+class InternalDiskFilterTests(unittest.TestCase):
+    def test_removable_flash_and_sd_are_excluded_but_internal_nvme_is_kept(self):
+        from auditoria.model import is_usb_disk
+        self.assertTrue(is_usb_disk({'MediaType':'Removable Media','InterfaceType':'SCSI'}))
+        self.assertTrue(is_usb_disk({'Capabilities':[7],'InterfaceType':'SCSI'}))
+        self.assertTrue(is_usb_disk({'Index':0},buses=[{'Number':0,'BusType':12}]))
+        self.assertFalse(is_usb_disk({'Index':0,'MediaType':'Fixed hard disk media','Capabilities':[3,4]},buses=[{'Number':0,'BusType':17}]))

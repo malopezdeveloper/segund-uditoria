@@ -78,15 +78,10 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, vid
     if ethernet:
         unknown=max(0,ethernet-inventory['RJ45'])
         if unknown:counts['Ethernet (tipo N/D)']=unknown
-    video = {5: 'HDMI', 10: 'DisplayPort', 4: 'DVI', 0: 'VGA'}
-    # A connection may traverse MST/dock/USB-C. Suggest at least one per reported technology,
-    # not one physical socket per monitor, and never count internal LVDS/eDP panels.
-    for technology in {m.get('VideoOutputTechnology') for m in monitors}:
-        kind = video.get(technology)
-        if kind:
-            counts[kind] = max(counts.get(kind, 0), 1)
-    for kind,count in video_counts(video_targets).items():
-        counts[kind]=max(counts.get(kind,0),count)
+    if video_targets:
+        logging.getLogger(__name__).info('Vídeo excluido de inventario físico: rutas=%s; tecnologías=%s; firmware=%s',len(video_targets),dict(Counter(str(t.get('technology')) for t in video_targets)),dict(inventory))
+    # CCD/WMI describes logical display routes (USB-C, docks and inactive targets),
+    # never the physical chassis inventory. Keep it as diagnostic evidence only.
     serial = {str(p.get('DeviceID')) for p in serial_ports
               if p.get('DeviceID') and str(p.get('PNPDeviceID') or '').upper().startswith(('ACPI\\', 'PCI\\'))}
     if serial:
@@ -100,7 +95,7 @@ def propose_ports(connectors, usb_records, adapters, monitors, serial_ports, vid
     if serial: sources.append('Controladores serie físicos; revisar si el conector está expuesto')
     return {'counts': default_usb_counts({k: min(n, MAX_PER_TYPE) for k, n in counts.items() if n}),
             'sources': sources, 'notes': ['Revisar el recuento: los datos pueden ser incompletos.',
-                'Vídeo puede usar USB-C o una base; eliminar duplicados físicos.',
+                'Rutas CCD/WMI de vídeo excluidas del recuento físico; corregir tomas en Configurar.',
                 'No se cuenta un controlador de audio como si fuera un jack.']}
 
 

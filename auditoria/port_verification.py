@@ -5,12 +5,24 @@ import json
 PREFIX=b'AUDIT_PORTS:'
 MAX_PACKET=1024*1024
 
-def decode_port_packet(line, expected, with_verdict=False):
+def decode_port_packet(line, expected, with_verdict=False, with_inventory=False):
     if not line.startswith(PREFIX):return None
     if len(line)>MAX_PACKET:raise ValueError('Resultado de puertos demasiado grande')
     packet=json.loads(base64.b64decode(line[len(PREFIX):].strip(),validate=True))
     if not isinstance(packet,dict):raise ValueError('Resultado de puertos mal formado')
     ports=packet.get('ports')
+    edited=packet.get('inventory_edited',False)
+    if type(edited) is not bool:raise ValueError('Corrección de inventario no válida')
+    if edited and with_inventory:
+        if not isinstance(ports,list) or len(ports)>2048:raise ValueError('Inventario demasiado grande')
+        expected={};counts={}
+        for p in ports:
+            if not isinstance(p,dict):raise ValueError('Puerto no válido')
+            kind=p.get('kind');label=p.get('label')
+            if not isinstance(kind,str) or not kind.strip() or len(kind)>40:raise ValueError('Tipo no válido')
+            counts[kind]=counts.get(kind,0)+1
+            if counts[kind]>32 or label!=kind+' '+str(counts[kind]):raise ValueError('Identidad corregida no válida')
+            expected[label]=kind
     if not isinstance(ports,list) or len(ports)!=len(expected):raise ValueError('Inventario de puertos diferente')
     result={}
     sockets=set()
@@ -30,4 +42,5 @@ def decode_port_packet(line, expected, with_verdict=False):
             sockets.add(socket)
     verdict=packet.get("verdict")
     if verdict not in (None,"OK","F"):raise ValueError("Valoración de puertos no válida")
+    if with_inventory:return result,verdict,edited
     return (result,verdict) if with_verdict else result

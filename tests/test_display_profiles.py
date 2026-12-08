@@ -46,21 +46,22 @@ class DisplayPortTests(unittest.TestCase):
         with patch('auditoria.display_ports.sys.platform','win32'),patch.object(ctypes,'WinDLL',return_value=api,create=True):
             result=native_targets()
         self.assertEqual(calls,[1,1])
-        self.assertEqual(video_counts(result),{'HDMI':1})
+        self.assertEqual(video_counts(result),{})
 
     def test_disconnected_hdmi_and_deduplication(self):
         records=[target(number=1),target(number=1),target(number=2),target(technology=11)]
-        self.assertEqual(video_counts(records),{'HDMI':2})
-        self.assertEqual(video_counts([target(10,number=1,connector=0),target(10,number=2,connector=0)]),{'DisplayPort':1})
+        self.assertEqual(video_counts(records),{})
+        self.assertEqual(video_counts([target(connected=True,connector=0)]),{'HDMI':1})
+        self.assertEqual(video_counts([target(10,number=1,connector=0,connected=True),target(10,number=2,connector=0,connected=True)]),{'DisplayPort':1})
 
     def test_unknown_inactive_zero_is_not_assumed_vga(self):
         self.assertEqual(video_counts([target(technology=0)]),{})
         self.assertEqual(video_counts([target(technology=0,connected=True)]),{'VGA':1})
-        self.assertEqual(video_counts([target(technology=0,connector=0)]),{'VGA':1})
+        self.assertEqual(video_counts([target(technology=0,connector=0)]),{})
 
     def test_native_and_wmi_sources_not_added_twice(self):
         proposal=propose_ports([],[],[],[{'VideoOutputTechnology':5}],[],[target()])
-        self.assertEqual(proposal['counts'],{'HDMI':1})
+        self.assertEqual(proposal['counts'],{})
 
 
 class ProfileTests(unittest.TestCase):

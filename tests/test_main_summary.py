@@ -42,7 +42,9 @@ class MainSummaryTests(unittest.TestCase):
             self.assertEqual(len(w.visible(['pantalla'])[0].rows),2)
             self.assertEqual(len(w.data['pantalla'].rows),4)  # Compact display keeps original facts.
             left={s.key for s in w.last_blocks[0].sections}
-            self.assertTrue({'pantalla','entrada'}<=left)
+            self.assertTrue({'pantalla','ram'}<=left)
+            right={s.key for s in w.last_blocks[1].sections}
+            self.assertIn('entrada',right);self.assertNotIn('ram',right)
             w.optional_state.update(touchpad=True,touchpads=['USB Trackpad'])
             self.assertEqual(w.visible(['entrada'])[0].rows[-1].label,'TOUCHPAD')
             from auditoria.audit_context import window_context

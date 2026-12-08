@@ -30,6 +30,7 @@ class ManualTests(QObject):
     changed=Signal()
     evaluated=Signal(str,str)
     ports_changed=Signal(object)
+    ports_inventory_changed=Signal(object)
     ports_evaluated=Signal(str)
     def __init__(self,parent,session_log):
         super().__init__(parent)
@@ -87,9 +88,12 @@ class ManualTests(QObject):
         while b'\n' in self._output:
             line,_,remaining=self._output.partition(b'\n');self._output=bytearray(remaining)
             try:
-                packet=decode_port_packet(bytes(line),self._expected_ports,with_verdict=True)
+                packet=decode_port_packet(bytes(line),self._expected_ports,with_verdict=True,with_inventory=True)
                 if packet is not None:
-                    rows,verdict=packet;self.ports_changed.emit(rows)
+                    rows,verdict,edited=packet
+                    if edited and {label:p["kind"] for label,p in rows.items()}!=self._expected_ports:
+                        self._expected_ports={label:p["kind"] for label,p in rows.items()};self.ports_inventory_changed.emit(rows)
+                    self.ports_changed.emit(rows)
                     if verdict:self.ports_evaluated.emit(verdict)
             except (ValueError,TypeError,KeyError) as exc:logging.warning('Resultado de puertos rechazado: %s',type(exc).__name__)
         if len(self._output)>MAX_PACKET:self._output.clear();logging.warning('Salida de pruebas descartada por tamaño')

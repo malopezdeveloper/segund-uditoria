@@ -69,6 +69,7 @@ class AuditWindow(QWidget):
         self.manual_tests.failed.connect(lambda message: QMessageBox.warning(self,'Pruebas de hardware',message))
         self.manual_tests.changed.connect(self.sync_test_state)
         self.manual_tests.ports_evaluated.connect(self.apply_port_verdict)
+        self.manual_tests.ports_inventory_changed.connect(self.adopt_port_inventory)
         self.manual_tests.ports_changed.connect(self.apply_port_verification)
         self.manual_tests.evaluated.connect(lambda mode,result:self.return_from_test())
         self.close_after_report=False
@@ -620,8 +621,8 @@ class AuditWindow(QWidget):
         icon_gap = max(7, size * 0.27)
         gap = max(10, size * 0.42)
         heading_h = max(24, size * 0.72)
-        left = self.visible((['equipo'] if separate_license else ['equipo', 'licencia'])+['pantalla','entrada'])
-        right = self.visible(['bateria', 'webcam', 'ram'])
+        left = self.visible((['equipo'] if separate_license else ['equipo', 'licencia'])+['pantalla','ram'])
+        right = self.visible(['bateria', 'webcam', 'entrada'])
         bottom = ([self.visible(['licencia'])] if separate_license else []) + [self.visible(['discos'])]
         port_width = max(1, area.width() - 2 * pad)
         port_lines, _ = self.port_lines(size + adjustments.get("puertos",0), port_width)
@@ -777,6 +778,7 @@ class AuditWindow(QWidget):
                              for r in section.rows),default=0) if widths else None
                 for row in section.rows:
                     rect=QRectF(block.rect.x()+pad,y,block.rect.width()-2*pad,line_h)
+                    if rect.bottom()>region.bottom():rect.setBottom(region.bottom())
                     if row.editable_label:
                         self.registry_row_rect=rect;self.registry_row=row
                     self.paint_row(p,row,rect,section_size,widths,label_w)
@@ -964,6 +966,15 @@ class AuditWindow(QWidget):
 
     def apply_port_verdict(self,verdict):
         if self._ports_result_current:self.ports.audit_result=verdict;self.update()
+
+    def adopt_port_inventory(self,packet):
+        from collections import Counter
+        counts=dict(Counter(p['kind'] for p in packet.values()))
+        custom=list(dict.fromkeys(self.ports.custom_types+[kind for kind in counts if kind not in self.ports.available_types]))
+        self.ports.configure(counts,custom_types=custom,manual=True)
+        self.ports.verification=None
+        logging.info('Inventario de puertos corregido desde prueba: %s',counts)
+        self.update()
 
     def apply_port_verification(self,packet):
         expected={p.label:p.kind for p in self.ports.ports}

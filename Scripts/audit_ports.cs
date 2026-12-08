@@ -23,6 +23,7 @@ using System.Windows.Forms;
 [DataContract] public sealed class PortAuditPacket {
     [DataMember(Name="ports")] public AuditPort[] Ports;
     [DataMember(Name="complete")] public bool Complete;
+    [DataMember(Name="inventory_edited")] public bool InventoryEdited;
     [DataMember(Name="verdict",EmitDefaultValue=false)] public string Verdict;
 }
 public sealed class PortConnection {
@@ -36,7 +37,7 @@ public sealed class PortAuditState {
     private readonly Dictionary<string,string> bindings=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> blocked=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public event Action Changed;
-    public string Verdict;
+    public string Verdict;public bool InventoryEdited;
     public static string Family(string kind){string k=(kind??"").ToUpperInvariant();if(k.Contains("USB"))return "USB";if(k.Contains("HDMI"))return "HDMI";if(k=="VGA")return "VGA";if(k=="DVI")return "DVI";if(k.Contains("DISPLAYPORT")||k.Contains("MINIDP"))return "DP";if(k.Contains("RJ45")||k.Contains("RJ-45")||k.StartsWith("ETHERNET"))return "LAN";return k;}
     public static PortAuditState FromContext(AuditContext context){PortAuditState state=new PortAuditState();state.Verdict=context.PortVerdict=="F"?"INCIDENCIA":null;HashSet<string> seen=new HashSet<string>();foreach(AuditPort p in context.Ports??new AuditPort[0])if(p!=null && !String.IsNullOrWhiteSpace(p.Label) && seen.Add(p.Label)){
         AuditPort saved=new AuditPort{Label=p.Label,Kind=p.Kind,Verified=p.Verified,Evidence=p.Evidence,Display=p.Display,Socket=p.Socket,Location=p.Location};
@@ -72,7 +73,15 @@ public sealed class PortAuditState {
             if(slot!=null)Assign(slot.Label,c,false);
         }
     }
-    public void Publish(){PortAuditPacket packet=new PortAuditPacket{Ports=Ports.ToArray(),Complete=Complete,Verdict=Verdict=="INCIDENCIA"?"F":Verdict=="OK (manual)"?"OK":null};using(MemoryStream stream=new MemoryStream()){new DataContractJsonSerializer(typeof(PortAuditPacket)).WriteObject(stream,packet);Console.WriteLine("AUDIT_PORTS:"+Convert.ToBase64String(stream.ToArray()));Console.Out.Flush();}if(Changed!=null)Changed();}
+    public void EditInventory(Dictionary<string,int> counts){
+        int total=0;foreach(KeyValuePair<string,int> entry in counts){if(entry.Value<0||entry.Value>32||String.IsNullOrWhiteSpace(entry.Key)||entry.Key.Length>40)throw new ArgumentException("Inventario no válido");total+=entry.Value;}if(total>2048)throw new ArgumentException("Inventario demasiado grande");
+        List<AuditPort> old=new List<AuditPort>(Ports);Ports.Clear();bindings.Clear();blocked.Clear();Verdict=null;
+        foreach(KeyValuePair<string,int> entry in counts){if(entry.Value<0||entry.Value>32||String.IsNullOrWhiteSpace(entry.Key)||entry.Key.Length>40)throw new ArgumentException("Inventario no válido");List<AuditPort> same=old.FindAll(delegate(AuditPort p){return p.Kind==entry.Key;});same.Sort(delegate(AuditPort a,AuditPort b){return b.Verified.CompareTo(a.Verified);});
+            for(int i=1;i<=entry.Value;i++){AuditPort p=i<=same.Count?same[i-1]:new AuditPort{Kind=entry.Key};p.Label=entry.Key+" "+i;Ports.Add(p);if(p.Verified){if(!String.IsNullOrEmpty(p.Socket))bindings[p.Socket]=p.Label;if(!String.IsNullOrEmpty(p.Location))bindings[p.Location]=p.Label;}}
+        }
+        InventoryEdited=true;if(AuditContext.Current!=null)AuditContext.Current.Ports=Ports.ToArray();AuditTestLog.Write("puertos-inventario","Inventario corregido por técnico; tomas="+Ports.Count);Publish();
+    }
+    public void Publish(){PortAuditPacket packet=new PortAuditPacket{Ports=Ports.ToArray(),Complete=Complete,InventoryEdited=InventoryEdited,Verdict=Verdict=="INCIDENCIA"?"F":Verdict=="OK (manual)"?"OK":null};using(MemoryStream stream=new MemoryStream()){new DataContractJsonSerializer(typeof(PortAuditPacket)).WriteObject(stream,packet);Console.WriteLine("AUDIT_PORTS:"+Convert.ToBase64String(stream.ToArray()));Console.Out.Flush();}if(Changed!=null)Changed();}
 }
 public static class NativePortConnections {
     [StructLayout(LayoutKind.Sequential)]private struct Info {public uint Size;public Guid ClassGuid;public uint DevInst;public UIntPtr Reserved;}
@@ -115,6 +124,7 @@ public static class NativePortConnections {
 }
 public sealed class PortsTestForm:AuditTestForm {
     public static bool LayoutTestMode;
+    public static string[] CatalogNames=new string[]{"USB-A","USB-C","HDMI","Audio","RJ45","DisplayPort","VGA","DVI"};
     private readonly PortAuditState state;private readonly ListView ports=new ListView{Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,MultiSelect=false,HideSelection=false};
     private readonly Label info=new Label{Dock=DockStyle.Top,Padding=new Padding(8)};
     private readonly FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoScroll=true,WrapContents=true,Height=100};
@@ -122,7 +132,7 @@ public sealed class PortsTestForm:AuditTestForm {
     public PortsTestForm(PortAuditState model,Action<bool> evaluated=null):base("Probar puertos"){
         state=model;Rectangle area=Screen.FromPoint(Cursor.Position).WorkingArea;Size=new Size(Math.Min(1100,area.Width),Math.Min(760,area.Height));MinimumSize=new Size(Math.Min(650,area.Width),Math.Min(420,area.Height));
         ports.Columns.Add("Puerto",180);ports.Columns.Add("Estado",170);ports.Columns.Add("Dispositivo / comprobación",520);ports.BackColor=Color.FromArgb(16,26,40);ports.ForeColor=Color.WhiteSmoke;
-        buttons.Controls.Add(ActionButton("Confirmar prueba manual",Manual));buttons.Controls.Add(ActionButton("Dejar pendiente",Reset));
+        buttons.Controls.Add(ActionButton("Editar lista de puertos",EditList));buttons.Controls.Add(ActionButton("Confirmar prueba manual",Manual));buttons.Controls.Add(ActionButton("Dejar pendiente",Reset));
         Controls.Add(ports);Controls.Add(buttons);Controls.Add(info);state.Changed+=StateChanged;timer.Interval=1800;timer.Tick+=delegate{Poll();};
         Shown+=delegate{Render();if(!LayoutTestMode){state.Publish();Poll();timer.Start();}};Resize+=delegate{ResizeContent();};
         FormClosed+=delegate{closing=true;timer.Stop();timer.Dispose();state.Changed-=StateChanged;};
@@ -133,6 +143,15 @@ public sealed class PortsTestForm:AuditTestForm {
     private void ResizeContent(){int width=Math.Max(160,ClientSize.Width-Padding.Horizontal);info.Height=Math.Max(66,TextRenderer.MeasureText(info.Text,info.Font,new Size(width-16,int.MaxValue),TextFormatFlags.WordBreak).Height+16);int total=0,row=48,rows=1;foreach(Control b in buttons.Controls){if(total+b.Width+b.Margin.Horizontal>width){rows++;total=0;}total+=b.Width+b.Margin.Horizontal;row=Math.Max(row,b.Height+b.Margin.Vertical);}buttons.Height=Math.Min(Math.Max(60,rows*row+8),Math.Max(80,ClientSize.Height/3));if(ports.Columns.Count>2)ports.Columns[2].Width=Math.Max(200,width-360);}
     private void Render(){string selected=Selected();int top=ports.TopItem==null?0:ports.TopItem.Index;ports.BeginUpdate();ports.Items.Clear();foreach(AuditPort p in state.Ports){ListViewItem item=new ListViewItem(p.Verified?(p.Display??p.Kind):p.Kind){Tag=p.Label,ForeColor=p.Verified?Color.LightGreen:Color.WhiteSmoke};item.SubItems.Add(p.Verified?"✓ Comprobado":"Pendiente");item.SubItems.Add(p.Verified?p.Evidence:"Inserta un dispositivo o cable");ports.Items.Add(item);item.Selected=p.Label==selected;}if(top<ports.Items.Count && ports.Items.Count>0)ports.TopItem=ports.Items[top];ports.EndUpdate();info.Text=state.VerifiedCount+" / "+state.Ports.Count+" comprobados"+(state.Complete?" · ✓ TODOS COMPROBADOS":"")+"\r\nVerde: conexión comprobada · Blanco: pendiente. Las tomas ocupadas se reconocen y las nuevas inserciones completan la lista.\r\nSe conserva el verde al desconectar. Componentes internos y dispositivos de un hub no cuentan como tomas adicionales. Confirma imagen, audio y comunicación. Si falta información del controlador, utiliza la confirmación manual.";ResizeContent();}
     private string Selected(){return ports.SelectedItems.Count>0?Convert.ToString(ports.SelectedItems[0].Tag):null;}
+    private void EditList(){
+        using(Form dialog=new Form{Text="Corregir conectores físicos del equipo",Size=new Size(500,620),StartPosition=FormStartPosition.CenterParent,BackColor=BackColor,ForeColor=ForeColor}){
+            FlowLayoutPanel rows=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoScroll=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};Dictionary<string,NumericUpDown> inputs=new Dictionary<string,NumericUpDown>();List<string> kinds=new List<string>(CatalogNames??new string[0]);
+            foreach(AuditPort port in state.Ports)if(!kinds.Contains(port.Kind))kinds.Add(port.Kind);
+            foreach(string kind in kinds){if(inputs.ContainsKey(kind))continue;FlowLayoutPanel row=new FlowLayoutPanel{Width=420,Height=34};row.Controls.Add(new Label{Text=kind,Width=280,Height=30});NumericUpDown number=new NumericUpDown{Minimum=0,Maximum=32,Width=80,Value=state.Ports.FindAll(delegate(AuditPort p){return p.Kind==kind;}).Count};inputs[kind]=number;row.Controls.Add(number);rows.Controls.Add(row);}
+            Button save=new Button{Text="Guardar inventario",Dock=DockStyle.Bottom,Height=42,DialogResult=DialogResult.OK};dialog.Controls.Add(rows);dialog.Controls.Add(save);dialog.AcceptButton=save;
+            if(dialog.ShowDialog(this)==DialogResult.OK){Dictionary<string,int> counts=new Dictionary<string,int>();foreach(KeyValuePair<string,NumericUpDown> entry in inputs)counts[entry.Key]=(int)entry.Value.Value;state.EditInventory(counts);}
+        }
+    }
     private void Manual(){string label=Selected();if(label==null)return;if(MessageBox.Show(this,"¿Has probado físicamente este conector y confirmado que funciona?","Confirmación del técnico",MessageBoxButtons.YesNo)==DialogResult.Yes)state.Assign(label,null,true);}
     private void Reset(){string label=Selected();if(label!=null)state.Reset(label);}
     private void Poll(){if(reading||closing)return;reading=true;Thread thread=new Thread(delegate(){try{List<PortConnection> observed=NativePortConnections.Read();if(!closing && IsHandleCreated)BeginInvoke((Action)delegate{if(closing)return;state.Observe(observed);List<string> keys=new List<string>();foreach(PortConnection c in observed)keys.Add(c.Key);keys.Sort(StringComparer.OrdinalIgnoreCase);string current=String.Join("|",keys.ToArray());if(signature!=current){signature=current;AuditTestLog.Write("puertos-cambio","Conexiones externas="+observed.Count+"; verificadas="+state.VerifiedCount+"/"+state.Ports.Count);}});}catch(Exception ex){if(!closing)AuditTestLog.Write("puertos","Error de supervisión",ex);}finally{reading=false;}});thread.IsBackground=true;thread.Start();}

@@ -158,7 +158,7 @@ def memory(wmi: Wmi) -> list[Section]:
 
 def disks(wmi: Wmi):
     # First publish disk identities. Optional media classification must not delay the basic list.
-    raw = wmi.query('SELECT Index, Model, Size, SerialNumber, InterfaceType, PNPDeviceID FROM Win32_DiskDrive')
+    raw = wmi.query('SELECT Index, Model, Size, SerialNumber, InterfaceType, PNPDeviceID, MediaType, Capabilities FROM Win32_DiskDrive')
     buses = wmi.optional('SELECT Number, BusType FROM MSFT_Disk',r'root\Microsoft\Windows\Storage')
     raw = [disk for disk in raw if not is_usb_disk(disk,buses=buses)]
     yield Section('discos', 'ALMACENAMIENTO', disk_rows(raw, []), 'loading')

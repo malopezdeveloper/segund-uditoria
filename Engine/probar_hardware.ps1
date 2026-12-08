@@ -163,3 +163,16 @@ if([ComponentInfo]::Available($desktop).Length -ne [ComponentInfo]::All.Length){
 $desktop.Device='Sobremesa';$desktop.Optional.Battery=$false;$desktop.Optional.PowerOverride=$true
 if(!@([ComponentInfo]::Available($desktop) | Where-Object {$_.Key -eq 'battery'}).Count){throw 'Corrección manual de fuente externa no se respeta'}
 Write-Output 'Opcionales: sobremesa sin periféricos, touchpad externo, mini con fuente y portátil con batería filtrados correctamente.'
+
+# Inventory edits are explicit, bounded and do not manufacture PASS for added sockets.
+$editedState=New-Object PortAuditState
+$editedState.Ports.Add([AuditPort]@{Label='HDMI 1';Kind='HDMI';Verified=$true;Socket='HDMI:test';Evidence='Manual'})
+$editedState.Ports.Add([AuditPort]@{Label='DisplayPort 1';Kind='DisplayPort'})
+$editedCounts=New-Object 'Collections.Generic.Dictionary[string,int]'
+$editedCounts.Add('HDMI',1);$editedCounts.Add('DisplayPort',0);$editedCounts.Add('USB-A',1)
+$editedState.EditInventory($editedCounts)
+if($editedState.Ports.Count -ne 2 -or !$editedState.Ports[0].Verified -or $editedState.Ports[1].Verified -or !$editedState.InventoryEdited){throw 'Inventario corregido no conserva pruebas/pending'}
+$editedCounts['USB-A']=33;$rejected=$false
+try {$editedState.EditInventory($editedCounts)} catch {$rejected=$true}
+if(!$rejected -or $editedState.Ports.Count -ne 2){throw 'Inventario inválido no se rechazó atómicamente'}
+Write-Output 'Edición de inventario: conserva comprobaciones, retira puertos, deja nuevos pendientes y rechaza cantidades inválidas.'

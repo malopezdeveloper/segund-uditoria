@@ -201,7 +201,8 @@ def match_disk(disk: dict, physical: list[dict]) -> dict:
 
 
 def is_usb_disk(disk: dict, physical: list[dict] = (), buses: list[dict] = ()) -> bool:
-    if str(disk.get('InterfaceType','')).strip().upper() == 'USB':
+    if 'REMOVABLE' in str(disk.get('MediaType','')).upper() or 7 in (disk.get('Capabilities') or []):return True
+    if str(disk.get('InterfaceType','')).strip().upper() in {'USB','1394'}:
         return True
     pnp=str(disk.get('PNPDeviceID','')).strip().upper()
     if pnp.startswith(('USBSTOR\\','USB\\')):
@@ -209,9 +210,9 @@ def is_usb_disk(disk: dict, physical: list[dict] = (), buses: list[dict] = ()) -
     if disk.get('Index') is not None:
         matched=[item for item in buses if item.get('Number') is not None
                  and str(item['Number'])==str(disk['Index'])]
-        if len(matched)==1 and str(matched[0].get('BusType','')).strip().upper() in {'7','USB'}:
+        if len(matched)==1 and str(matched[0].get('BusType','')).strip().upper() in {'4','1394','7','USB','12','SD','9','ISCSI'}:
             return True
-    return str(match_disk(disk,physical).get('BusType','')).strip().upper() in {'7','USB'}
+    return str(match_disk(disk,physical).get('BusType','')).strip().upper() in {'4','1394','7','USB','12','SD','9','ISCSI'}
 
 
 def disk_rows(disks: list[dict], physical: list[dict]) -> list[Row]:

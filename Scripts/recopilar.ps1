@@ -83,12 +83,13 @@ function Get-LicenseRows($os,$products,$service,$registry,$catalog,$edition) {
     return $rows.ToArray()
 }
 function Is-UsbDisk($disk,$buses,$physical) {
-    if ([string]$disk.InterfaceType -eq 'USB' -or [string]$disk.PNPDeviceID -match '^(USBSTOR|USB)\\') {return $true}
+    if ([string]$disk.MediaType -match 'Removable' -or @($disk.Capabilities) -contains 7) {return $true}
+    if ([string]$disk.InterfaceType -in 'USB','1394' -or [string]$disk.PNPDeviceID -match '^(USBSTOR|USB)\\') {return $true}
     if ($null -ne $disk.Index) {
         $mapped=@($buses | Where-Object {$null -ne $_.Number -and [string]$_.Number -eq [string]$disk.Index})
-        if ($mapped.Count -eq 1 -and [string]$mapped[0].BusType -in '7','USB') {return $true}
+        if ($mapped.Count -eq 1 -and [string]$mapped[0].BusType -in '4','1394','7','USB','12','SD','9','iSCSI') {return $true}
     }
-    return $physical.Count -eq 1 -and [string]$physical[0].BusType -in '7','USB'
+    return $physical.Count -eq 1 -and [string]$physical[0].BusType -in '4','1394','7','USB','12','SD','9','iSCSI'
 }
 function Get-AuditData($kind,$catalog) {
     switch ($kind) {
@@ -223,12 +224,11 @@ function Get-AuditData($kind,$catalog) {
             $unknown=[Math]::Max(0,$lanCount-[int]$counts['RJ45'])
             if ($unknown) {$counts['Ethernet (tipo N/D)']=$unknown;$sources+='Controladores Ethernet físicos'}
             $video=@(Optional 'WmiMonitorConnectionParams' 'root/wmi' | Select-Object -ExpandProperty VideoOutputTechnology -Unique)
-            foreach ($t in $video) {$type=@{5='HDMI';10='DisplayPort';4='DVI';0='VGA'}[[int]$t];if ($type -and !$counts[$type]) {$counts[$type]=1}}
-            if ($video.Count) {$sources+='Tecnologías de vídeo (pueden usar base/USB-C)'}
+            # Las tecnologías de monitores no acreditan tomas físicas del chasis.
             try {
                 $native=@(Read-VideoTargets);$nativeCounts=Get-NativeVideoCounts $native
-                foreach ($key in $nativeCounts.Keys) {$counts[$key]=[Math]::Max([int]$counts[$key],[int]$nativeCounts[$key])}
-                if ($native.Count) {$sources+='CCD: salidas del controlador; revisar tomas físicas'}
+                # CCD sólo se registra: no sumar rutas inactivas, USB-C o bases como HDMI/DP físicos.
+                if ($native.Count) {$sources+='CCD: diagnóstico de rutas, excluido del inventario físico'}
                 Write-AuditLog 'video-CCD' ("targets="+$native.Count+"; tipos="+($nativeCounts.Keys -join ',')+"; TargetNameErrors="+(@($native | Where-Object {!$_.name_valid} | ForEach-Object {$_.name_error}) -join ','))
             } catch {Write-AuditLog 'video-CCD' 'Consulta nativa no disponible; se mantienen fuentes WMI.' $_ 'WARN'}
             $serial=@(Optional 'Win32_SerialPort' | Where-Object {$_.PNPDeviceID -match '^(PCI|ACPI)\\'})

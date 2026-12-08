@@ -55,7 +55,7 @@ def video_counts(records):
     seen=set();counts=Counter()
     for record in records:
         technology=record.get('technology');kind=kinds.get(technology)
-        if not kind:continue
+        if not kind or not record.get('connected'):continue
         # Los datos por defecto de rutas inactivas pueden parecer VGA: no inventar una toma.
         if technology==0 and not record.get('connected') and not record.get('name_valid'):continue
         if record.get('name_valid') and record.get('connector') is not None:

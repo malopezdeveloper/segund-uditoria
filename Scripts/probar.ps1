@@ -210,7 +210,7 @@ if (-not ('AuditVideoNative' -as [type])) {Add-Type -Path (Join-Path $PSScriptRo
 Check ([Runtime.InteropServices.Marshal]::SizeOf([type][AuditVideoNative+PathInfo]) -eq 72 -and [Runtime.InteropServices.Marshal]::SizeOf([type][AuditVideoNative+ModeInfo]) -eq 64 -and [Runtime.InteropServices.Marshal]::SizeOf([type][AuditVideoNative+TargetName]) -eq 420) 'Estructuras CCD coinciden con ABI de Windows'
 $records=@([pscustomobject]@{adapter='GPU';target=1;technology=5;connected=$false;name_valid=$false;connector=-1},[pscustomobject]@{adapter='GPU';target=1;technology=5;connected=$false;name_valid=$false;connector=-1},[pscustomobject]@{adapter='GPU';target=2;technology=0;connected=$false;name_valid=$false;connector=-1},[pscustomobject]@{adapter='GPU';target=3;technology=11;connected=$true;name_valid=$false;connector=-1})
 $videoCounts=Get-NativeVideoCounts $records
-Check ($videoCounts['HDMI'] -eq 1 -and !$videoCounts.ContainsKey('VGA')) 'HDMI inactivo sin duplicar; no inventar VGA de ruta vacía'
+Check (!$videoCounts.ContainsKey('HDMI') -and !$videoCounts.ContainsKey('VGA')) 'Rutas de vídeo inactivas no se cuentan'
 $folder=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'));$path=Join-Path $folder 'perfiles_puertos.json'
 try {
  $id=Get-PortIdentity 'Dell Inc.' 'Latitude 5420' 'SKU1'
@@ -285,6 +285,16 @@ $inputRows=Lines 'Entrada'
 Check ($inputRows.Count -eq 4 -and $inputRows[3].Value -match 'Precision Touchpad') 'Touchpad presente añade una sola línea'
 $script:data.Pantalla=Result 'Pantalla' @((Row 'PANTALLA' '1920 × 1080 | Principal'))
 $layout=Layout $null 14 $area @{} $false
-Check ($layout.Blocks[0].Names -contains 'Entrada' -and $layout.Blocks[0].Names -contains 'Pantalla') 'Pantalla y entradas en el bloque izquierdo'
+Check ($layout.Blocks[0].Names -contains 'RAM' -and $layout.Blocks[1].Names -contains 'Entrada') 'RAM siempre a la izquierda y audio/entradas a la derecha'
 
+
+
+Check (Is-UsbDisk ([pscustomobject]@{InterfaceType='SCSI';MediaType='Removable Media';Capabilities=@(7)}) @() @()) 'Excluir memoria flash extraíble aunque use SCSI'
+Check (Is-UsbDisk ([pscustomobject]@{Index=2;InterfaceType='SCSI'}) @([pscustomobject]@{Number=2;BusType=12}) @()) 'Excluir tarjeta SD'
+$fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Receive-PortResult'},$false)
+. ([scriptblock]::Create($fn.Extent.Text))
+$script:testResults=@{};$script:panel=[pscustomobject]@{};$script:panel | Add-Member ScriptMethod Invalidate {}
+$packet=@{inventory_edited=$true;ports=@(@{label='HDMI 1';kind='HDMI';verified=$false;evidence=''})}|ConvertTo-Json -Compress -Depth 10
+Receive-PortResult ('AUDIT_PORTS:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($packet)))
+Check ($script:counts.HDMI -eq 1 -and (Ports).Count -eq 1 -and $null -ne $script:portVerification) 'Corregir inventario desde prueba y sincronizar pantalla principal'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

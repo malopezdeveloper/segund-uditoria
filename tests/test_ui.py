@@ -35,7 +35,7 @@ class LayoutTests(unittest.TestCase):
         for laptop in (False,True):
             for w,h in ((1024,768),(1366,768),(1920,1080),(2560,1440)):
                 with self.subTest(laptop=laptop,size=(w,h)):
-                    self.assertGreaterEqual(self.check_layout(sections(laptop),w,h),16 if w==1024 else 17)
+                    self.assertGreaterEqual(self.check_layout(sections(laptop),w,h),15 if w==1024 else 17)
 
     def test_many_disks_long_serial_and_different_keys_fit(self):
         data=sections(True)

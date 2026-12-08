@@ -4,7 +4,13 @@ Aplicación Windows para fotografiar la información del equipo durante la audit
 
 ## Resumen principal de pantalla y entradas
 
-En Python y PowerShell, el bloque izquierdo muestra la resolución actual (también en sobremesas), pantalla principal, micrófono, altavoces y teclado publicados por Windows, y touchpad sólo cuando está detectado o indicado por el técnico. Una línea por entrada y un máximo de dos para las pantallas; con más monitores se resume el total. La RAM aprovecha el bloque derecho, debajo de batería/webcam, para conservar letra grande.
+En Python y PowerShell, el bloque izquierdo muestra equipo, licencia, resolución y **RAM siempre a la izquierda**. **Audio y entradas siempre a la derecha**, junto a batería/webcam: micrófono, altavoces, teclado y touchpad sólo cuando está detectado o indicado por el técnico. Una línea por entrada y un máximo de dos para las pantallas; con más monitores se resume el total.
+
+El inventario físico de vídeo **no se calcula a partir de rutas CCD ni de tecnologías WMI de monitores**: pueden ser rutas inactivas o vídeo por USB-C/bases. Se conservan como diagnóstico en el log; el inventario usa conectores explícitos del firmware, perfil del modelo o corrección del técnico. Si Windows no publica las tomas reales, hay que introducirlas; una ruta DisplayPort no demuestra un DisplayPort físico.
+
+En **Probar puertos → Editar lista de puertos**, cambia las cantidades (0 elimina la toma). La lista se sincroniza con la pantalla principal y las pruebas avanzadas durante la sesión. Conserva las comprobaciones que caben en el nuevo inventario y los puertos añadidos quedan pendientes. Esta corrección no guarda automáticamente un perfil por modelo.
+
+Almacenamiento excluye unidades USB/UASP identificadas por bus, memorias extraíbles, tarjetas SD y almacenamiento externo identificado (1394/iSCSI). Un SSD interno NVMe/SATA permanece visible; «flash» no significa excluir SSD internos.
 
 Los nombres de entradas proceden del inventario PnP presente, consultado en segundo plano y actualizado periódicamente. Micrófono y altavoces se identifican por sus endpoints de audio y nombres publicados; no se presupone que una salida de altavoces sea integrada ni que emita sonido correctamente; un controlador de audio por sí solo no lo acredita. «No identificado» indica que Windows no lo ha identificado, no una prueba fallida ni ausencia confirmada. «Detectado» acredita presencia, no funcionamiento; se mantienen las pruebas manuales. Los nombres completos se conservan en el contexto del informe aunque la línea visible se abrevie.
 

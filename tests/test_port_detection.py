@@ -92,7 +92,7 @@ class ProposalTests(unittest.TestCase):
     def test_internal_display_and_mst_targets_not_counted_as_sockets(self):
         monitors=[{'VideoOutputTechnology':11},{'VideoOutputTechnology':6},
                   {'VideoOutputTechnology':5},{'VideoOutputTechnology':5}]
-        self.assertEqual(self.propose(monitors=monitors)['counts'],{'HDMI':1})
+        self.assertEqual(self.propose(monitors=monitors)['counts'],{})
 
     def test_generic_audio_controller_alone_does_not_create_jack(self):
         self.assertEqual(self.propose()['counts'],{})
