@@ -253,6 +253,21 @@ function Set-Ports($counts,$manual=$true,$reset=$false) {
     if ($manual) {$script:reviewed=$true}
 }
 $script:livePower=$null;$script:powerReadFailed=$false
+$script:refreshing=$false
+function Refresh-AllInfo {
+ if ($Demo -or $script:photo -or $script:refreshing) {return}
+ $script:refreshing=$true;$script:stamp=Get-Date -Format 'dd/MM/yyyy · HH:mm:ss'
+ foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos','Opcionales')) {
+  # A current read counts as fresh; never overlap or abandon a slow provider.
+  if (@($script:jobs | Where-Object {$_.Name -eq $name -and (!$_.Done -or !$_.Handle.IsCompleted)}).Count) {continue}
+  foreach ($old in @($script:jobs | Where-Object {$_.Name -eq $name})) {try {$old.PS.Dispose()} catch {}}
+  $script:jobs=@($script:jobs | Where-Object {$_.Name -ne $name})
+  $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
+  $script:jobs+=[pscustomobject]@{Name=$name;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
+ }
+ Write-AuditLog 'actualizar' 'Recopilación completa solicitada; se conservan comprobaciones y ajustes del auditor.'
+ $panel.Invalidate()
+}
 function Read-LivePower {
  $power=[Windows.Forms.SystemInformation]::PowerStatus;$flags=[int]$power.BatteryChargeStatus
  return @{online=$(switch ([string]$power.PowerLineStatus) {'Online' {$true};'Offline' {$false};default {$null}});charging=$(if ($flags -eq 255 -or ($flags -band 128)) {$null} else {[bool]($flags -band 8)});present=$(if ($flags -eq 255) {$null} else {![bool]($flags -band 128)});percent=$(if ($power.BatteryLifePercent -ge 0 -and $power.BatteryLifePercent -le 1) {[int][Math]::Round(100*$power.BatteryLifePercent)} else {$null})}
@@ -600,13 +615,14 @@ $panel.Add_Paint({
     $script:hits=@();$w=$panel.ClientSize.Width;$h=$panel.ClientSize.Height;$margin=16
     $snH=[Math]::Max(48,[Math]::Min(90,$h*.085));$top=52+$snH+8;$bottom=$h-40-$snH
     $area=Rect $margin $top ($w-2*$margin) ($bottom-$top-8)
-    Text $g 'CARACTERÍSTICAS DEL EQUIPO' 23 ([Drawing.Color]::WhiteSmoke) (Rect 16 6 ($w-80) 30)
-    Text $g "DEPARTAMENTO DE AUDITORÍA   |   $script:stamp" 11 $script:muted (Rect 16 34 ($w-80) 18) $false
+    $titleSize=23;while ($titleSize -gt 10 -and (Measure-Text $g 'CARACTERÍSTICAS DEL EQUIPO' $titleSize) -gt ($w-230)) {$titleSize--}
+    Text $g 'CARACTERÍSTICAS DEL EQUIPO' $titleSize ([Drawing.Color]::WhiteSmoke) (Rect 16 6 ($w-230) 30)
+    Text $g "DEPARTAMENTO DE AUDITORÍA   |   $script:stamp" 11 $script:muted (Rect 16 34 ([Math]::Max(100,$w-370)) 18) $false
     $deviceRect=Rect ($w-64) 6 48 44;Fill $g $deviceRect ([Drawing.ColorTranslator]::FromHtml('#172a37'));Draw-Device $g (Device) $deviceRect
-    if (!$script:photo) {Hit 'device' '' $deviceRect}
+    if (!$script:photo) {Hit 'device' '' $deviceRect;Button $g $(if ($script:refreshing) {'Actualizando…'} else {'↻ Actualizar'}) (Rect ($w-205) 7 130 26) 'refresh'}
     $notice='';if ($Demo) {$notice='DEMO · DATOS FICTICIOS'} elseif (@($script:jobs | Where-Object {!$_.Done -and $_.Name -ne 'Opcionales'}).Count) {$notice='CONSULTANDO…'} elseif (@($script:data.Values | Where-Object {$_.Error}).Count) {$notice='LECTURA CON INCIDENCIAS'}
     if ($script:reportProcess -and !$script:reportProcess.HasExited -and !$script:photo) {$notice='GENERANDO INFORME · ESPERA ANTES DE SALIR'}
-    if ($notice) {Text $g $notice 11 ([Drawing.Color]::Orange) (Rect ($w-325) 14 255 25)}
+    if ($notice) {Text $g $notice 11 ([Drawing.Color]::Orange) (Rect ($w-340) 35 270 16)}
     $snSize=[Math]::Min(90,$h*.07);$snText='SN: '+$script:sn
     while ($snSize -gt 1 -and (Measure-Text $g $snText $snSize) -gt $w-380) {$snSize--}
     Text $g $snText $snSize ([Drawing.Color]::WhiteSmoke) (Rect 70 52 ($w-140) $snH) $true $true
@@ -711,6 +727,7 @@ $panel.Add_MouseClick({
     if (!$hit) {return}
     switch ($hit.Kind) {
         'photo' {Set-Photo $true}
+        'refresh' {Refresh-AllInfo}
         {$_ -like 'test-*'} {Start-ManualTest ($hit.Kind.Substring(5))}
         'configure' {Show-ModelsMenu}
         'port' {Stop-PortMonitor;if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);socket=$(if ($before) {$before.socket} else {$null});location=$(if ($before) {$before.location} else {$null});stable_socket=[bool]($before -and $before.stable_socket);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks[$hit.Value]) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
@@ -810,9 +827,10 @@ $timer.Add_Tick({
             try {[void]$job.PS.BeginStop($null,$null)} catch {}; $job.Done=$true;$changed=$true
         }
     }
+    if ($script:refreshing -and !@($script:jobs | Where-Object {!$_.Done}).Count) {$script:refreshing=$false;$changed=$true;Write-AuditLog 'actualizar' 'Recopilación completa finalizada.'}
     foreach ($refresh in @(@('Opcionales',100),@('Bateria',17))) {
         $refreshName=$refresh[0];$period=[int]$refresh[1]
-        if (!$Demo -and $script:ticks % $period -eq 0 -and !@($script:jobs | Where-Object {$_.Name -eq $refreshName -and (!$_.Done -or !$_.Handle.IsCompleted)}).Count) {
+        if (!$Demo -and !$script:refreshing -and $script:ticks % $period -eq 0 -and !@($script:jobs | Where-Object {$_.Name -eq $refreshName -and (!$_.Done -or !$_.Handle.IsCompleted)}).Count) {
             foreach ($oldJob in @($script:jobs | Where-Object {$_.Name -eq $refreshName -and $_.Done})) {try {$oldJob.PS.Dispose()} catch {}}
             $script:jobs=@($script:jobs | Where-Object {$_.Name -ne $refreshName})
             $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($refreshName).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)

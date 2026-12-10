@@ -111,6 +111,7 @@ class AuditWindow(QWidget):
         self.shutdown_rect = QRectF()
         self.internet_hover = False
         self.device_rect = QRectF()
+        self.refresh_rect=QRectF();self.refresh_requested=False
         self.device_override = None
         self.optional_overrides={}
         equipment=self.data.get('equipo')
@@ -156,6 +157,24 @@ class AuditWindow(QWidget):
         if self.collector:
             self.collector.start()
             self.timer.start()
+
+    def refresh_information(self):
+        if self.demo or self.photo_mode or (self.collector and self.collector.pending):return
+        self.refresh_requested=True
+        self._start_refresh()
+
+    def _start_refresh(self):
+        if not self.refresh_requested:return
+        if self.battery_probe and self.battery_probe.worker and self.battery_probe.worker.is_alive():return
+        if self.collector and any(t.is_alive() for t in self.collector.threads):return
+        # Replace only the reader: technician checks, labels, variants and font controls survive.
+        self.refresh_requested=False;self.collector=Collector()
+        self.battery_probe=BatteryProbe()
+        self.snapshot_time=datetime.now().strftime('%d/%m/%Y · %H:%M:%S')
+        self.ports.detection_state='pending'
+        if self.presence_probe:self.presence_probe.refresh()
+        logging.info('Actualización completa solicitada por el auditor')
+        self.collector.start();self.timer.start();self.update()
 
     def poll(self):
         for section in self.collector.poll():
@@ -285,7 +304,7 @@ class AuditWindow(QWidget):
               'bluetooth':'Consultar adaptador; buscar y emparejar desde el panel de Windows.'}
         self.setToolTip(tips.get(test_hover,''))
         port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
-        if test_hover or port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
+        if test_hover or port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.refresh_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.schedule_editor_hide()
             self.editor_suppressed = False
@@ -323,6 +342,8 @@ class AuditWindow(QWidget):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.refresh_rect.contains(event.position()):
+                self.refresh_information();event.accept();return
             if self.device_rect.contains(event.position()):
                 self.choose_device();event.accept();return
             if self.internet_rect.contains(event.position()):
@@ -352,6 +373,7 @@ class AuditWindow(QWidget):
         super().mousePressEvent(event)
 
     def poll_optional(self):
+        self._start_refresh()
         if not self.demo:
             try:
                 power=read_power_status()
@@ -362,7 +384,7 @@ class AuditWindow(QWidget):
             except (OSError,AttributeError) as exc:
                 self.live_power=None
                 if not self.power_read_failed:logging.warning('Estado CA no disponible: %s',error_details(exc));self.power_read_failed=True
-            if self.battery_probe and (not self.collector or 'bateria' not in self.collector.pending):
+            if self.battery_probe and not self.refresh_requested and (not self.collector or 'bateria' not in self.collector.pending):
                 battery=self.battery_probe.poll()
                 if battery is not None:self.data['bateria']=battery;self.update()
         self.ensure_model_catalog()
@@ -1212,25 +1234,33 @@ class AuditWindow(QWidget):
             y += line_h
 
     def paint_header(self, p, margin, header_h):
+        self.refresh_rect=QRectF() if self.photo_mode else QRectF(self.width()-margin-48-8-130,7,130,26)
         title_size = 22 if self.width() >= 1100 else 17
+        title_width=(self.refresh_rect.left()-margin-10) if not self.photo_mode else self.width()-2*margin-62
+        while title_size>10 and QFontMetricsF(font(title_size)).horizontalAdvance('CARACTERÍSTICAS DEL EQUIPO')>title_width:title_size-=1
         p.setFont(font(title_size))
         p.setPen(INK)
-        p.drawText(QRectF(margin, 8, self.width() * 0.70, 29),
+        p.drawText(QRectF(margin, 8, title_width, 29),
                    Qt.AlignmentFlag.AlignVCenter, 'CARACTERÍSTICAS DEL EQUIPO')
         p.setFont(font(11, False))
         p.setPen(MUTED)
-        p.drawText(QRectF(margin, 34, self.width() * 0.70, 18),
-                   Qt.AlignmentFlag.AlignVCenter, f'DEPARTAMENTO DE AUDITORÍA   |   {self.snapshot_time}')
+        p.drawText(QRectF(margin, 34, max(100,self.width()-2*margin-350), 18),
+                   Qt.AlignmentFlag.AlignVCenter, QFontMetricsF(p.font()).elidedText(f'DEPARTAMENTO DE AUDITORÍA   |   {self.snapshot_time}',Qt.TextElideMode.ElideRight,int(max(100,self.width()-2*margin-350))))
         self.device_rect=QRectF(self.width()-margin-48,5,48,46)
         p.setBrush(QColor('#172a37'));p.setPen(QPen(BORDER,1))
         p.drawRoundedRect(self.device_rect,8,8)
         paint_device(p,self.current_device(),self.device_rect.adjusted(7,7,-7,-7),CYAN)
+        if not self.photo_mode:
+            busy=self.refresh_requested or bool(self.collector and self.collector.pending)
+            p.setBrush(QColor('#172a37' if busy else '#1b344a'));p.setPen(QPen(BORDER,1));p.drawRoundedRect(self.refresh_rect,5,5)
+            p.setFont(font(12));p.setPen(MUTED if busy or self.demo else CYAN)
+            p.drawText(self.refresh_rect,Qt.AlignmentFlag.AlignCenter,'Actualizando…' if busy else '↻ Actualizar')
         # Keep collection incidents and demo data explicit without the former completion badge.
         badge,color=self.collection_badge()
         if self.reporter.running and not self.photo_mode:badge,color='GENERANDO INFORME · ESPERA ANTES DE SALIR',TONES['warning']
         if self.demo or badge!='DATOS RECOPILADOS':
             p.setFont(font(11));p.setPen(color)
-            p.drawText(QRectF(self.width()-margin-340,14,280,28),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,badge)
+            p.drawText(QRectF(self.width()-margin-340,35,280,16),Qt.AlignmentFlag.AlignRight|Qt.AlignmentFlag.AlignVCenter,badge)
 
     def collection_badge(self):
         if self.demo:

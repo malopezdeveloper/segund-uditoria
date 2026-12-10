@@ -379,4 +379,23 @@ Check ($absent.Count -eq 0) 'No se inventa batería en sobremesa'
 $Demo=$false;$script:data.Bateria=Result 'Bateria' $original;$script:optionalOverrides=@{battery=$true;external_power=$true};$script:livePower=@{online=$false;charging=$false;percent=79;present=$true}
 $visibleBattery=Lines 'Bateria'
 Check ($visibleBattery.Count -eq 3 -and $visibleBattery[1].Value -eq 'Descargando | Sin cargador') 'Pantalla PowerShell usa filas en vivo sin anidamiento'
+# Exercise the real refresh scheduler with harmless workers, without WMI/WinForms.
+$fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Refresh-AllInfo'},$false)
+# ScriptBlock.Create has no source-file root; bind that literal for this isolated test only.
+$refreshSource=$fn.Extent.Text.Replace('$PSScriptRoot', ("'"+$PSScriptRoot.Replace("'","''")+"'"))
+. ([scriptblock]::Create($refreshSource))
+function Write-AuditLog {param($stage,$message,$details,$level)}
+$Demo=$false;$script:photo=$false;$script:refreshing=$false;$script:jobs=@();$worker='param($kind,$helper,$catalogPath,$logPath,$sessionId,$logContext) $kind'
+$script:testResults=@{teclado='OK'};$script:checks=@{'USB-A|1'=$true};$script:customLabel='CMAR'
+Refresh-AllInfo
+Check ($script:jobs.Count -eq 8 -and @($script:jobs.Name | Select-Object -Unique).Count -eq 8) 'Actualizar programa todas las áreas una sola vez'
+$firstJob=$script:jobs[0];Refresh-AllInfo
+Check ($script:jobs.Count -eq 8 -and $script:jobs[0] -eq $firstJob) 'Repetir clic durante actualización no duplica trabajadores'
+Check ($script:testResults.teclado -eq 'OK' -and $script:checks['USB-A|1'] -and $script:customLabel -eq 'CMAR') 'Actualizar conserva checks, valoraciones y etiquetas'
+foreach ($job in $script:jobs) {[void]$job.PS.EndInvoke($job.Handle);$job.Done=$true;$job.PS.Dispose()}
+$script:refreshing=$false;$script:jobs=@([pscustomobject]@{Name='RAM';Done=$false;Handle=[pscustomobject]@{IsCompleted=$false};PS=$null})
+Refresh-AllInfo
+Check (@($script:jobs | Where-Object {$_.Name -eq 'RAM'}).Count -eq 1 -and $script:jobs.Count -eq 8) 'No se solapa consulta RAM que aún está en curso'
+foreach ($job in @($script:jobs | Where-Object {$_.Name -ne 'RAM'})) {[void]$job.PS.EndInvoke($job.Handle);$job.PS.Dispose()}
+$script:jobs=@()
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

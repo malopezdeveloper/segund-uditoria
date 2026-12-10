@@ -2,6 +2,10 @@
 
 Aplicación Windows para fotografiar la información del equipo durante la auditoría de salida, antes de calidad. Pantalla completa, iconos vectoriales, texto grande en negrita y una línea por concepto o dispositivo. No cambia la configuración ni instala licencias.
 
+## Actualizar toda la información
+
+El botón **↻ Actualizar**, arriba a la derecha junto al icono del equipo, vuelve a consultar equipo, licencia/activación, RAM, discos/SMART, batería, webcam y detección de puertos. También renueva entradas/periféricos y resolución. Muestra **Actualizando…** mientras recopila; conserva los datos anteriores hasta recibir los nuevos. No borra checks de puertos, valoraciones, selección de modelo, etiquetas de licencia ni tamaños de letra. No duplica trabajadores que sigan consultando hardware. En modo foto se oculta; la demostración no consulta el equipo anfitrión. Disponible en Python y PowerShell; el EXE requiere recompilar.
+
 ## Cargador y batería en vivo
 
 En Python y PowerShell la pantalla principal consulta el estado de alimentación de Windows aproximadamente cada **medio segundo**. Al conectar/desconectar cambia **Con cargador / Sin cargador**; conectado con batería llena muestra reposo, sin confundir conexión con carga activa. La carga global se actualiza sólo si hay una batería; no se asigna el porcentaje agregado a varios packs. La telemetría de capacidad, consumo y salud se vuelve a consultar en segundo plano cada **dos segundos**, sin trabajadores solapados ni bloquear la ventana. El tiempo real observado depende también del controlador de Windows.
