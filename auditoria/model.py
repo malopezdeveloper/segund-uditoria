@@ -252,7 +252,7 @@ def battery_health(design_capacity: Any, full_capacity: Any) -> str:
 def battery_detail(status: dict, static: dict, full: dict, cycles: dict, index: int) -> list[Row]:
     prefix = f'BAT {index}'
     state = 'Cargando' if status.get('Charging') else 'Descargando' if status.get('Discharging') else 'En reposo'
-    power = 'Con cargador' if status.get('PowerOnline') else 'Sin cargador'
+    power = 'Con cargador' if status.get('PowerOnline') is True else 'Sin cargador' if status.get('PowerOnline') is False else 'Cargador N/D'
     design, maximum = number(static.get('DesignedCapacity')), number(full.get('FullChargedCapacity'))
     health = 'Salud estimada: ' + battery_health(design, maximum)
     rows = [Row(f'{prefix} ESTADO', f'{state} | {power} | {health}', 'battery')]

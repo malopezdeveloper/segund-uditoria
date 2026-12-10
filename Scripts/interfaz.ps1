@@ -252,6 +252,28 @@ function Set-Ports($counts,$manual=$true,$reset=$false) {
     $script:portKeys=$existing
     if ($manual) {$script:reviewed=$true}
 }
+$script:livePower=$null;$script:powerReadFailed=$false
+function Read-LivePower {
+ $power=[Windows.Forms.SystemInformation]::PowerStatus;$flags=[int]$power.BatteryChargeStatus
+ return @{online=$(switch ([string]$power.PowerLineStatus) {'Online' {$true};'Offline' {$false};default {$null}});charging=$(if ($flags -eq 255 -or ($flags -band 128)) {$null} else {[bool]($flags -band 8)});present=$(if ($flags -eq 255) {$null} else {![bool]($flags -band 128)});percent=$(if ($power.BatteryLifePercent -ge 0 -and $power.BatteryLifePercent -le 1) {[int][Math]::Round(100*$power.BatteryLifePercent)} else {$null})}
+}
+function Convert-LiveBatteryRows($rows,$power) {
+ if (!$rows.Count -or !$power -or $power.present -eq $false -or $null -eq $power.online) {return ,@($rows)}
+ $single=@($rows | Where-Object {$_.Label -match '^BATER[IÍ]A(?: \d+)?$'}).Count -eq 1
+ $powerText=if ($power.online) {'Con cargador'} else {'Sin cargador'};$result=@();$found=$false
+ foreach ($row in $rows) {
+  $copy=$row.PSObject.Copy();$value=[string]$copy.Value
+  if ($copy.Label -match '^BAT \d+ ESTADO$') {
+   $found=$true;$parts=$value -split ' \| '
+   if (!$power.online) {$parts[0]='Descargando'} elseif ($single -and $null -ne $power.charging) {$parts[0]=if ($power.charging) {'Cargando'} else {'En reposo'}} elseif ($parts[0] -eq 'Descargando') {$parts[0]='Con alimentación externa'}
+   $tail=@();if ($parts.Count -gt 2) {$tail=@($parts[2..($parts.Count-1)])};$value=(@($parts[0],$powerText)+$tail) -join ' | '
+  }
+  if ($single -and $copy.Label -match '^BATER[IÍ]A(?: \d+)?$' -and $null -ne $power.percent) {$value=($value -replace 'Carga: [^|]+',("Carga: "+$power.percent+' % ')).Trim()}
+  $copy.Value=$value;$result+=$copy
+ }
+ if (!$found) {$result+=Row 'ALIMENTACIÓN' $powerText}
+ return ,@($result)
+}
 function Lines($name) {
     if ($name -eq 'Bateria') {
         $optional=Get-OptionalHardware
@@ -284,7 +306,7 @@ function Lines($name) {
         } catch { $rows+=Row 'PANTALLA' 'Resolución no disponible' }
         return ,$rows
     }
-    if ($script:data.ContainsKey($name)) {return ,@($script:data[$name].Rows)}
+    if ($script:data.ContainsKey($name)) {if ($name -eq 'Bateria' -and !$Demo) {return (Convert-LiveBatteryRows @($script:data[$name].Rows) $script:livePower)};return ,@($script:data[$name].Rows)}
     return ,@((Row '' 'Consultando…'))
 }
 function Display-Text($row) {
@@ -738,6 +760,15 @@ $timer.Add_Tick({
         if ($script:closeAfterReport) {$form.Close();return}
     }
     $changed=$false;$script:ticks++
+    if (!$Demo -and $script:ticks % 4 -eq 0) {
+        try {
+            $power=Read-LivePower
+            if (($power | ConvertTo-Json -Compress) -ne ($script:livePower | ConvertTo-Json -Compress)) {
+                if (!$script:livePower -or $power.online -ne $script:livePower.online) {Write-AuditLog 'alimentacion' ('Cargador conectado: '+$power.online)}
+                $script:livePower=$power;$changed=$true
+            };$script:powerReadFailed=$false
+        } catch {$script:livePower=$null;if (!$script:powerReadFailed) {Write-AuditLog 'alimentacion' 'Estado CA no disponible.' $_ 'WARN';$script:powerReadFailed=$true};$changed=$true}
+    }
     if ($script:manualOutputTask) {
         for ($read=0;$read -lt 32 -and $script:manualOutputTask -and $script:manualOutputTask.IsCompleted;$read++) {
             try {$line=$script:manualOutputTask.GetAwaiter().GetResult();if ($null -eq $line) {$script:manualOutputTask=$null;break};Receive-PortResult $line;$script:manualOutputTask=$script:manualProcess.StandardOutput.ReadLineAsync()}
@@ -779,10 +810,14 @@ $timer.Add_Tick({
             try {[void]$job.PS.BeginStop($null,$null)} catch {}; $job.Done=$true;$changed=$true
         }
     }
-    if (!$Demo -and $script:ticks % 100 -eq 0 -and !@($script:jobs | Where-Object {$_.Name -eq 'Opcionales' -and !$_.Done}).Count) {
-        $script:jobs=@($script:jobs | Where-Object {$_.Name -ne 'Opcionales' -or !$_.Done})
-        $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument('Opcionales').AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
-        $script:jobs+=[pscustomobject]@{Name='Opcionales';PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
+    foreach ($refresh in @(@('Opcionales',100),@('Bateria',17))) {
+        $refreshName=$refresh[0];$period=[int]$refresh[1]
+        if (!$Demo -and $script:ticks % $period -eq 0 -and !@($script:jobs | Where-Object {$_.Name -eq $refreshName -and (!$_.Done -or !$_.Handle.IsCompleted)}).Count) {
+            foreach ($oldJob in @($script:jobs | Where-Object {$_.Name -eq $refreshName -and $_.Done})) {try {$oldJob.PS.Dispose()} catch {}}
+            $script:jobs=@($script:jobs | Where-Object {$_.Name -ne $refreshName})
+            $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($refreshName).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
+            $script:jobs+=[pscustomobject]@{Name=$refreshName;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}
+        }
     }
     if ($script:net -eq 'running' -and $script:pingTask.IsCompleted) {
         $script:net='failed'

@@ -90,7 +90,7 @@ $script:customLabel='CMAR';$script:customLabelKey='ABC'
 $row=Row 'CLAVE REGISTRO' 'ABC' 'normal' $true
 Check ((Display-Text $row) -eq 'CLAVE CMAR: ABC' -and $row.Label -eq 'CLAVE REGISTRO') 'Anotación manual sin modificar datos originales'
 # La geometría se prueba con métricas de fuente simuladas (sin GDI/WinForms).
-$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-OptionalHardware','Device','Lines','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
+$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-OptionalHardware','Device','Lines','Convert-LiveBatteryRows','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
 foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
 function Font($size,$bold=$true) {
  $object=[pscustomobject]@{Size=$size}
@@ -362,4 +362,21 @@ try {
  $rejected=$false;try {[void](Save-ModelEntry $modelPath $id @{'HDMI'=1} @() '')} catch {$rejected=$true}
  Check ($rejected -and (Get-Content $modelPath -Raw) -eq '{roto') 'Archivo dañado se conserva sin sobrescribir'
 } finally {if (Test-Path $folder) {Remove-Item $folder -Recurse -Force};$script:modelEntry=$null}
+# Live power overlay never alters health, capacities or test verdicts.
+$original=@((Row 'BATERÍA 1' 'Carga: 80 % | Salud estimada: 90 %'),(Row 'BAT 1 ESTADO' 'Cargando | Con cargador'),(Row 'BAT 1 CAPACIDAD' 'Máxima: 45 Wh'))
+$off=Convert-LiveBatteryRows $original @{online=$false;charging=$false;percent=79;present=$true}
+Check ($off[1].Value -eq 'Descargando | Sin cargador') 'Retirar cargador se refleja en filas principales'
+Check ($off[0].Value -eq 'Carga: 79 % | Salud estimada: 90 %' -and $off[2].Value -eq 'Máxima: 45 Wh') 'Carga en vivo mantiene salud y capacidades'
+Check ($original[0].Value -match '80 %' -and $original[1].Value -eq 'Cargando | Con cargador') 'Superposición no modifica lectura original'
+$on=Convert-LiveBatteryRows $original @{online=$true;charging=$true;percent=80;present=$true}
+Check ($on[1].Value -eq 'Cargando | Con cargador') 'Reconectar cargador se refleja sin reiniciar'
+$full=Convert-LiveBatteryRows $original @{online=$true;charging=$false;percent=100;present=$true}
+Check ($full[1].Value -eq 'En reposo | Con cargador') 'Cargador conectado no implica carga activa'
+$unknown=Convert-LiveBatteryRows $original @{online=$null;charging=$null;percent=$null;present=$null}
+Check ($unknown[0].Value -eq $original[0].Value -and $unknown[1].Value -eq $original[1].Value) 'Estado desconocido no inventa desconexión'
+$absent=Convert-LiveBatteryRows @() @{online=$true;present=$false}
+Check ($absent.Count -eq 0) 'No se inventa batería en sobremesa'
+$Demo=$false;$script:data.Bateria=Result 'Bateria' $original;$script:optionalOverrides=@{battery=$true;external_power=$true};$script:livePower=@{online=$false;charging=$false;percent=79;present=$true}
+$visibleBattery=Lines 'Bateria'
+Check ($visibleBattery.Count -eq 3 -and $visibleBattery[1].Value -eq 'Descargando | Sin cargador') 'Pantalla PowerShell usa filas en vivo sin anidamiento'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

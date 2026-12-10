@@ -71,3 +71,38 @@ class Collector:
                     changed.append(Section('pantalla', 'PANTALLA', [], 'hidden'))
             self.pending.clear()
         return changed
+
+
+class BatteryProbe:
+    """Refresh telemetry independently; never overlap workers or block the window."""
+    def __init__(self,reader=None,clock=monotonic,interval=2.0):
+        self.queue=Queue();self.worker=None;self.next=0;self.started=0;self.warned=False
+        self.reader=reader or self._read;self.clock=clock;self.interval=interval
+
+    @staticmethod
+    def _read():
+        from .windows import batteries
+        with session() as provider:return batteries(provider)[0]
+
+    def poll(self):
+        from queue import Empty
+        result=None
+        while True:
+            try:result=self.queue.get_nowait()
+            except Empty:break
+        now=self.clock()
+        if self.worker and self.worker.is_alive():
+            if now-self.started>TIMEOUT and not self.warned:
+                self.warned=True;logging.warning('Actualización de batería lenta; se mantiene lectura CA independiente')
+                result=Section('bateria','BATERÍA',[Row('BATERÍA','Telemetría sin actualizar · controlador lento','battery','warning')],'error')
+        elif now>=self.next:
+            self.started=now;self.next=now+self.interval;self.warned=False
+            self.worker=Thread(target=self._run,daemon=True,name='Bateria-en-vivo');self.worker.start()
+        return result
+
+    def _run(self):
+        try:result=self.reader()
+        except Exception as exc:
+            logging.error('Actualización de batería fallida: %s',error_details(exc))
+            result=Section('bateria','BATERÍA',[Row('BATERÍA','Telemetría no disponible · reintentando','battery','warning')],'error')
+        self.queue.put(result)

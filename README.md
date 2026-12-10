@@ -2,6 +2,12 @@
 
 Aplicación Windows para fotografiar la información del equipo durante la auditoría de salida, antes de calidad. Pantalla completa, iconos vectoriales, texto grande en negrita y una línea por concepto o dispositivo. No cambia la configuración ni instala licencias.
 
+## Cargador y batería en vivo
+
+En Python y PowerShell la pantalla principal consulta el estado de alimentación de Windows aproximadamente cada **medio segundo**. Al conectar/desconectar cambia **Con cargador / Sin cargador**; conectado con batería llena muestra reposo, sin confundir conexión con carga activa. La carga global se actualiza sólo si hay una batería; no se asigna el porcentaje agregado a varios packs. La telemetría de capacidad, consumo y salud se vuelve a consultar en segundo plano cada **dos segundos**, sin trabajadores solapados ni bloquear la ventana. El tiempo real observado depende también del controlador de Windows.
+
+Los cambios de alimentación y los errores se registran en el log. La presencia de un adaptador ACPI no acredita que el cargador siga conectado. No se crean resultados de prueba ni se modifica la salud por conectar/desconectar. Sin batería se mantiene la ocultación habitual. El modo demostración conserva sus valores ficticios y no consulta la alimentación del equipo anfitrión.
+
 ## Resumen principal de pantalla y entradas
 
 En Python y PowerShell, el bloque izquierdo muestra equipo, licencia, resolución y **RAM siempre a la izquierda**. **Audio y entradas siempre a la derecha**, junto a batería/webcam: micrófono, altavoces, teclado y touchpad sólo cuando está detectado o indicado por el técnico. Una línea por entrada y un máximo de dos para las pantallas; con más monitores se resume el total.

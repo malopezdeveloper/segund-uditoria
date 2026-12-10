@@ -6,7 +6,8 @@ from PySide6.QtCore import Qt, QRectF, QTimer, QSize, QPointF
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEvent, QLinearGradient, QPainterPath, QCursor
 from PySide6.QtWidgets import QWidget, QDialog, QMessageBox, QMenu, QInputDialog
 from .model import Row, Section
-from .collector import Collector, TITLES
+from .collector import Collector, TITLES, BatteryProbe
+from .power_status import read_power_status,live_section
 from .label_editor import LicenseLabelEditor
 from .license_labels import label_caption, normalize_label
 from .ports import PortChecklist
@@ -114,6 +115,8 @@ class AuditWindow(QWidget):
         self.optional_overrides={}
         equipment=self.data.get('equipo')
         self.optional_state=(equipment.metadata.get('optional_hardware',{}) if self.demo and equipment else {'touchpad':None,'battery':None,'external_power':None,'pending':True})
+        self.live_power=None;self.power_read_failed=False
+        self.battery_probe=None if self.demo else BatteryProbe()
         self.presence_probe=None if self.demo else PresenceProbe()
         self.presence_timer=QTimer(self);self.presence_timer.setInterval(500);self.presence_timer.timeout.connect(self.poll_optional)
         if self.presence_probe:self.presence_timer.start()
@@ -349,6 +352,19 @@ class AuditWindow(QWidget):
         super().mousePressEvent(event)
 
     def poll_optional(self):
+        if not self.demo:
+            try:
+                power=read_power_status()
+                if power!=self.live_power:
+                    if power and (self.live_power or {}).get('online')!=power.get('online'):logging.info('Alimentación en vivo: cargador=%s',power.get('online'))
+                    self.live_power=power;self.update()
+                self.power_read_failed=False
+            except (OSError,AttributeError) as exc:
+                self.live_power=None
+                if not self.power_read_failed:logging.warning('Estado CA no disponible: %s',error_details(exc));self.power_read_failed=True
+            if self.battery_probe and (not self.collector or 'bateria' not in self.collector.pending):
+                battery=self.battery_probe.poll()
+                if battery is not None:self.data['bateria']=battery;self.update()
         self.ensure_model_catalog()
         state=self.presence_probe.poll() if self.presence_probe else None
         if state is not None:
@@ -452,6 +468,7 @@ class AuditWindow(QWidget):
                     section=Section('bateria','CARGADOR',[Row('ALIMENTACIÓN','Externa · comprobar adaptador y conector','battery')])
                 elif optional.get('battery') is True and (section is None or section.status=='hidden'):
                     section=Section('bateria','BATERÍA Y CARGADOR',[Row('BATERÍA','Detectada · telemetría no publicada','battery')])
+                if section and optional.get('battery') is True:section=live_section(section,self.live_power)
             if section is None or not section.rows or section.status == 'hidden':
                 continue
             rows = [replace(row, label=label_caption(self.registry_label))
