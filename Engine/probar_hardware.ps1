@@ -132,6 +132,19 @@ for($mode=0;$mode -lt 4;$mode++) {
 if([ClassicKeyboard]::Token(28,$true) -eq [ClassicKeyboard]::Token(28,$false)){throw 'Intro numérico y principal se confunden'}
 Write-Output 'Teclado: ocho variantes en desplegable (cuatro distribuciones con/sin tecla ISO), columna derecha verificada, Shift largo sin huecos, sin solapamientos ni identidades duplicadas.'
 
+# Manual confirmation is reversible and remains independent of detected key presses.
+$manual=[Collections.Generic.HashSet[string]]::new()
+$id=[ClassicKeyboard]::Token(55,$true)
+if(![ClassicKeyboard]::ToggleManual($manual,$id) -or !$manual.Contains($id)){throw 'No marca tecla manual'}
+if([ClassicKeyboard]::ToggleManual($manual,$id) -or $manual.Count){throw 'No desmarca tecla manual'}
+if([ClassicKeyboard]::EventToken(0,$false,44) -ne $id -or [ClassicKeyboard]::EventToken(55,$false,106) -eq $id){throw 'Impr Pant se confunde con multiplicación numérica'}
+foreach($size in @(@(1366,600),@(700,320))) {
+ $caps=[ClassicKeyboard]::BuildSelection(7);$unit=[ClassicKeyboard]::Unit($caps,$size[0],$size[1])
+ foreach($key in $caps){$r=[ClassicKeyboard]::Bounds($key,$unit);$point=[Drawing.Point]::new([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2));$hit=[ClassicKeyboard]::Hit($caps,$size[0],$size[1],$point);if($null -eq $hit -or $hit.Id -ne $key.Id){throw 'Clic no corresponde a tecla dibujada'}}
+ if($null -ne [ClassicKeyboard]::Hit($caps,$size[0],$size[1],[Drawing.Point]::new(0,0))){throw 'Margen marcado como tecla'}
+}
+Write-Output 'Teclado: clic reversible, geometría compartida y normalización de Impr Pant correctos.'
+
 # Single-list automatic credits: one external socket, one retained result; internal functions and hub children do not multiply counts.
 $context=[AuditContext]::new();$context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A'},[AuditPort]@{Label='USB-A 2';Kind='USB-A'},[AuditPort]@{Label='USB-A 3';Kind='USB-A'},[AuditPort]@{Label='USB-C 1';Kind='USB-C'})
 $state=[PortAuditState]::FromContext($context);$live=[Collections.Generic.List[PortConnection]]::new()

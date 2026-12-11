@@ -468,3 +468,9 @@ La lista de auditoría avanzada y su recorrido usan el mismo filtro; sus pasos y
 La pantalla principal vuelve a consultar dispositivos opcionales en segundo plano aproximadamente cada 12 segundos. Auditoría avanzada recibe la detección al abrirse y hace una lectura alternativa cuando todavía está pendiente. Para incorporar cambios posteriores al recorrido, vuelve a abrirlo. Una lectura fallida queda como desconocida en el log; no demuestra ausencia. Los controladores genéricos pueden impedir una identificación inequívoca: en el menú del icono del equipo se puede declarar Touchpad, Batería y Cargador como **Detección automática / Presente (técnico) / No presente (técnico)**. Las correcciones son de sesión y quedan registradas; no modifican Windows ni inventan telemetría.
 
 La prueba de alimentación sin batería comprueba fuente, cable y estabilidad: indica realizar la desconexión con el equipo apagado, para no cortar corriente durante la auditoría. Actualiza **Scripts y Engine completos** y recompila: se añade `Scripts/optional_hardware.cs` al auxiliar y al recolector PowerShell.
+
+### Comprobación manual de teclas e Impr Pant
+
+En la prueba de teclado, un clic sobre una tecla la confirma manualmente en verde con una **M**; otro clic retira esa confirmación. Si la pulsación física ya se detectó, permanece verde por esa evidencia. El log distingue el número de teclas observadas y confirmadas manualmente y registra cada cambio manual, sin guardar el texto escrito. Se aplica a Python, PowerShell y auditoría avanzada.
+
+Impr Pant admite eventos de liberación sin pulsación previa y comprueba su estado mientras la prueba tiene el foco. Windows puede interceptarla (por ejemplo, con Recortes); si no llega ningún evento, puede confirmarse manualmente tras comprobar su funcionamiento. No se bloquea el comportamiento normal de Windows.
