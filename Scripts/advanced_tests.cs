@@ -88,7 +88,7 @@ public sealed class PointerTestForm:AuditTestForm {
 }
 public sealed class GpuVisualForm:AuditTestForm {
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();private double angle;private readonly Stopwatch watch=new Stopwatch();
-    public GpuVisualForm():base("Gráficos · Revisión visual") {DoubleBuffered=true;Size=new Size(900,620);timer.Interval=16;timer.Tick+=delegate{angle+=.025;Invalidate();if(watch.Elapsed.TotalSeconds>=60)Close();};Shown+=delegate{watch.Start();timer.Start();};FormClosed+=delegate{timer.Dispose();AuditTestLog.Write("gpu-visual","Patrón animado cerrado. Prueba GDI: no certifica estabilidad 3D ni carga GPU.");};}
+    public GpuVisualForm():base("Gráficos · Revisión visual") {DoubleBuffered=true;Size=new Size(900,620);timer.Interval=16;timer.Tick+=delegate{angle+=.025;Invalidate();if(watch.Elapsed.TotalSeconds>=30)Close();};Shown+=delegate{watch.Start();timer.Start();};FormClosed+=delegate{timer.Dispose();AuditTestLog.Write("gpu-visual","Patrón animado cerrado. Prueba GDI: no certifica estabilidad 3D ni carga GPU.");};}
     protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);for(int i=0;i<80;i++){float x=(float)(Width*.5+Math.Cos(angle+i*.12)*Width*.4),y=(float)(Height*.5+Math.Sin(angle*1.3+i*.18)*Height*.35);using(Brush b=new SolidBrush(Color.FromArgb(255,(i*17)%256,(i*37)%256,(i*53)%256)))e.Graphics.FillRectangle(b,x,y,32,32);}e.Graphics.DrawString("Observa parpadeos y artefactos · 60 s · Cierra con X\nEste patrón no es una prueba de estrés 3D.",Font,Brushes.White,12,12);}
 }
 public static class AdvancedChecks {
@@ -444,7 +444,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
             case "disk":RunJob("SMART-lectura",delegate{return AuditCommands.PowerShell("Get-PhysicalDisk | ForEach-Object { 'DISCO: '+$_.FriendlyName+' | SN: '+$_.SerialNumber+' | Estado: '+$_.HealthStatus; try { $_ | Get-StorageReliabilityCounter -ErrorAction Stop | Format-List Wear,Temperature,PowerOnHours,ReadErrorsUncorrected,WriteErrorsUncorrected | Out-String } catch { 'Contadores no disponibles: '+$_.Exception.Message } }",18000);});break;
             case "ram":RunJob("ram-muestra",delegate{return AdvancedChecks.MemoryProbe(delegate{return cancel;});});break;
             case "cpu":CpuLoad();break;
-            case "gpu":OpenTest(new GpuVisualForm());break;
+            case "gpu":OpenTest(new GpuLoadForm());break;
             case "keyboard":OpenTest(new KeyboardTestForm());break;
             case "mouse":case "touchpad":OpenTest(new PointerTestForm(false){Text="Prueba de "+component.Name});break;
             case "touch":OpenTest(new PointerTestForm(true));break;
@@ -478,7 +478,7 @@ public sealed class AdvancedAuditForm:AuditTestForm {
                 AddAction("Escritura/lectura temporal",delegate{using(FolderBrowserDialog dialog=new FolderBrowserDialog()){dialog.Description="Selecciona una carpeta DEL DISCO a comprobar (64 MiB temporales)";if(dialog.ShowDialog(this)==DialogResult.OK){string folder=dialog.SelectedPath;RunJob("archivo-disco",delegate{return AdvancedChecks.FileProbe(folder,delegate{return cancel;});});}}});break;
             case 1:AddAction("Muestra RAM 32 MiB",delegate{RunJob("ram-muestra",delegate{return AdvancedChecks.MemoryProbe(delegate{return cancel;});});});AddAction("Diagnóstico memoria Windows",delegate{AuditCommands.Open("mdsched.exe");AuditTestLog.Write("RAM","Abierto diagnóstico de Windows; el técnico decide el reinicio en su ventana.");});break;
             case 2:AddAction("Identificar CPU",delegate{RunJob("cpu-datos",delegate{return AuditCommands.PowerShell("Get-CimInstance Win32_Processor | Format-List Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | Out-String",12000);});});AddAction("CPU 30 s",CpuLoad);AddAction("Temperaturas disponibles",delegate{RunJob("temperaturas",AdvancedChecks.ThermalReadout);});break;
-            case 3:AddAction("Patrón visual",delegate{OpenTest(new GpuVisualForm());});break;
+            case 3:AddAction("Esfuerzo / rendimiento · 30 s",delegate{OpenTest(new GpuLoadForm());});AddAction("Patrón visual",delegate{OpenTest(new GpuVisualForm());});break;
             case 4:AddAction("Grabar / reproducir",delegate{OpenTest(new MicrophoneTestForm());});break;
             case 5:AddAction("Probar ratón / touchpad",delegate{OpenTest(new PointerTestForm(false){Text="Prueba de "+current.Name});});AddAction("Gestos / touchpad Windows",delegate{AuditCommands.Open("ms-settings:devices-touchpad");});break;
             case 6:AddAction("Cuadrícula táctil",delegate{OpenTest(new PointerTestForm(true));});AddAction("Prueba de colores",delegate{OpenTest(new PixelTestForm());});break;

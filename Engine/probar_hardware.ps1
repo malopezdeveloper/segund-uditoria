@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/optional_hardware.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/gpu_benchmark.cs'),(Join-Path $root 'Scripts/optional_hardware.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -247,3 +247,19 @@ if($state.VerifiedCount -ne 2){throw 'Se perdió desmarcado manual al reiniciar 
 $state.Observe([Collections.Generic.List[PortConnection]]::new());$state.Observe($connections)
 if($state.VerifiedCount -ne 3){throw 'Reconexión tras desmarcado no restaura el check'}
 Write-Output 'Modelo: capacidad máxima, tres tomas distintas, reinserciones sin duplicados y desmarcado manual preservado.'
+
+# Pure GPU benchmark rules: no actual GPU activation in this regression suite.
+if([GpuSamples]::LimitSeconds -ne 30 -or [GpuSamples]::Width -ne 1280 -or [GpuSamples]::Height -ne 720){throw 'Perfil GPU no acotado'}
+$gpuStats=[GpuSamples]::new();$gpuStats.Add(10);$gpuStats.Add(20);$gpuStats.Add(-1);$gpuStats.Add([double]::NaN)
+$summary=$gpuStats.Summary(.03)
+if($gpuStats.Times.Count -ne 2 -or $summary -notmatch 'FPS medios: 66.67' -or $summary -notmatch 'P95: 20.00'){throw 'Estadísticas GPU incorrectas'}
+$emptyStats=[GpuSamples]::new();if($emptyStats.Summary(1) -notmatch 'Sin fotogramas'){throw 'GPU sin frames presenta rendimiento'}
+if([Runtime.InteropServices.Marshal]::SizeOf([type][GpuNative+AdapterDesc]) -ne $(if([IntPtr]::Size -eq 8){312}else{296})){throw 'ABI DXGI AdapterDesc incorrecta'}
+if([Runtime.InteropServices.Marshal]::SizeOf([type][GpuNative+SwapDesc]) -ne $(if([IntPtr]::Size -eq 8){72}else{60})){throw 'ABI DXGI SwapDesc incorrecta'}
+Write-Output 'GPU: máximo 30 s, perfil fijo, estadísticas válidas/sin frames y ABI DXGI correctos. Falta prueba física D3D11.'
+
+$igpu=[AuditGpu]::new();$igpu.Name='GPU A';$igpu.Integrated=$true
+$dgpu=[AuditGpu]::new();$dgpu.Name='GPU B';$dgpu.Integrated=$false
+$unknownGpu=[AuditGpu]::new();$unknownGpu.Name='GPU C'
+if($igpu.ToString() -notmatch '^Integrada' -or $dgpu.ToString() -notmatch '^Dedicada' -or $unknownGpu.ToString() -notmatch '^Tipo no publicado'){throw 'GPU deduce tipo sin dato publicado'}
+Write-Output 'GPU: integrada/dedicada/desconocida conservan clasificación publicada y nombre.'
