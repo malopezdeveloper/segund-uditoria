@@ -107,10 +107,15 @@ if(([PortAuditState]::FromContext($empty)).Complete){throw 'Inventario vacío co
 if([ComponentSummary]::RemainingLife(12) -ne '88 %' -or [ComponentSummary]::RemainingLife(106) -ne '0 %' -or [ComponentSummary]::RemainingLife(-1) -ne 'Sin comprobar'){throw 'Porcentaje de desgaste inválido'}
 Write-Output 'Puertos: identidad, ambigüedad, correlación única, inserciones, conservación, retirada y estado vacío correctos. Salud calculada a partir de desgaste publicado.'
 
-# Three spatial keyboard layouts: no duplicate physical identity or overlapping key caps.
-for($mode=0;$mode -lt 3;$mode++) {
+# Four spatial keyboard layouts: no duplicate physical identity or overlapping key caps.
+for($mode=0;$mode -lt 4;$mode++) {
  foreach($iso in @($true,$false)) {
  $caps=[ClassicKeyboard]::Build($mode,$iso)
+ if($mode -eq 3){
+  foreach($scan in @(71,73,81,79)) { $key=@($caps | Where-Object {$_.Scan -eq $scan -and $_.Extended});if($key.Count -ne 1 -or $key[0].X -ne 15){throw 'Falta tecla en columna derecha'} }
+ }
+ $selected=[ClassicKeyboard]::BuildSelection($mode*2+$(if($iso){0}else{1}))
+ if(($selected.Id -join ',') -ne ($caps.Id -join ',')){throw 'Desplegable no corresponde a variante de teclado'}
  $extra=@($caps | Where-Object {$_.Scan -eq 86});if($extra.Count -ne $(if($iso){1}else{0})){throw 'Variante con/sin tecla ISO incorrecta'}
  $shift=$caps | Where-Object {$_.Scan -eq 42};$z=$caps | Where-Object {$_.Scan -eq 44}
  if([Math]::Abs($shift.W-$(if($iso){1.25}else{2.25})) -gt .001 -or (!$iso -and [Math]::Abs($shift.X+$shift.W-$z.X) -gt .001)){throw 'Shift largo no ocupa espacio de tecla ausente'}
@@ -121,11 +126,11 @@ for($mode=0;$mode -lt 3;$mode++) {
   if($a.X -lt $b.X+$b.W-0.001 -and $a.X+$a.W -gt $b.X+0.001 -and $a.Y -lt $b.Y+$b.H-0.001 -and $a.Y+$a.H -gt $b.Y+0.001){throw "Teclas solapadas modo=$mode : $($a.Name) / $($b.Name)"}
  }}
  $numeric=@($caps | Where-Object {$_.Scan -eq 28 -and $_.Extended})
- if(($mode -eq 0 -and $numeric.Count) -or ($mode -ne 0 -and $numeric.Count -ne 1)){throw 'Distribución numérica incorrecta'}
+ if(($mode -in @(0,3) -and $numeric.Count) -or ($mode -in @(1,2) -and $numeric.Count -ne 1)){throw 'Distribución numérica incorrecta'}
 }
 }
 if([ClassicKeyboard]::Token(28,$true) -eq [ClassicKeyboard]::Token(28,$false)){throw 'Intro numérico y principal se confunden'}
-Write-Output 'Teclado: seis variantes (tres distribuciones con/sin tecla ISO), Shift largo sin huecos, sin solapamientos ni identidades duplicadas.'
+Write-Output 'Teclado: ocho variantes en desplegable (cuatro distribuciones con/sin tecla ISO), columna derecha verificada, Shift largo sin huecos, sin solapamientos ni identidades duplicadas.'
 
 # Single-list automatic credits: one external socket, one retained result; internal functions and hub children do not multiply counts.
 $context=[AuditContext]::new();$context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A'},[AuditPort]@{Label='USB-A 2';Kind='USB-A'},[AuditPort]@{Label='USB-A 3';Kind='USB-A'},[AuditPort]@{Label='USB-C 1';Kind='USB-C'})

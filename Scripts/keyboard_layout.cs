@@ -9,6 +9,8 @@ public sealed class AuditKey {
  public AuditKey(string n,int s,float x,float y,float w=1,float h=1,bool e=false){Name=n;Scan=s;X=x;Y=y;W=w;H=h;Extended=e;}
 }
 public static class ClassicKeyboard {
+ public static readonly string[] LayoutNames={"Portátil sin numérico · con tecla < >","Portátil sin numérico · sin tecla < >","Portátil con numérico · con tecla < >","Portátil con numérico · sin tecla < >","Sobremesa completo · con tecla < >","Sobremesa completo · sin tecla < >","Portátil con columna derecha · con tecla < >","Portátil con columna derecha · sin tecla < >"};
+ public static List<AuditKey> BuildSelection(int selection){if(selection<0 || selection>=LayoutNames.Length)throw new ArgumentOutOfRangeException("selection");return Build(selection/2,selection%2==0);}
  public static List<AuditKey> Build(int mode){return Build(mode,true);}
  public static List<AuditKey> Build(int mode,bool extraIsoKey){
   List<AuditKey> keys=new List<AuditKey>();bool desktop=mode==2;
@@ -22,7 +24,8 @@ public static class ClassicKeyboard {
   keys.Add(new AuditKey("↑",72,nav+1,desktop?4.3f:5.3f,.85f,desktop?1:.48f,true));keys.Add(new AuditKey("←",75,nav,desktop?5.3f:5.82f,.85f,desktop?1:.48f,true));keys.Add(new AuditKey("↓",80,nav+1,desktop?5.3f:5.82f,.85f,desktop?1:.48f,true));keys.Add(new AuditKey("→",77,nav+2,desktop?5.3f:5.82f,.85f,desktop?1:.48f,true));
   if(!desktop)keys.Add(new AuditKey("Supr",83,14.7f,0,1,1,true));
   if(desktop){string[] names={"Insert","Inicio","RePág","Supr","Fin","AvPág"};int[] scans={82,71,73,83,79,81};for(int i=0;i<6;i++)keys.Add(new AuditKey(names[i],scans[i],nav+i%3,1.3f+i/3,1,1,true));keys.Add(new AuditKey("Impr",55,nav,0,1,1,true));keys.Add(new AuditKey("Bloq Despl",70,nav+1,0));keys.Add(new AuditKey("Pausa",69,nav+2,0));}
-  if(mode!=0){float x=desktop?19.5f:15.7f;keys.Add(new AuditKey("Bloq Num",69,x,1.3f,1,1,true));keys.Add(new AuditKey("/",53,x+1,1.3f,1,1,true));keys.Add(new AuditKey("*",55,x+2,1.3f));keys.Add(new AuditKey("−",74,x+3,1.3f));int[] scans={71,72,73,75,76,77,79,80,81};for(int i=0;i<9;i++)keys.Add(new AuditKey((i<3?7+i:i<6?4+i-3:1+i-6).ToString(),scans[i],x+i%3,2.3f+i/3));keys.Add(new AuditKey("+",78,x+3,2.3f,1,2));keys.Add(new AuditKey("Intro",28,x+3,4.3f,1,2,true));keys.Add(new AuditKey("0",82,x,5.3f,2));keys.Add(new AuditKey(",",83,x+2,5.3f));}
+  if(mode==3){string[] names={"Inicio","RePág","AvPág","Fin"};int[] scans={71,73,81,79};for(int i=0;i<4;i++)keys.Add(new AuditKey(names[i],scans[i],15,1.3f+i,1,1,true));keys.Add(new AuditKey("Impr",55,13.5f,0,1,1,true));}
+  if(mode==1 || desktop){float x=desktop?19.5f:15.7f;keys.Add(new AuditKey("Bloq Num",69,x,1.3f,1,1,true));keys.Add(new AuditKey("/",53,x+1,1.3f,1,1,true));keys.Add(new AuditKey("*",55,x+2,1.3f));keys.Add(new AuditKey("−",74,x+3,1.3f));int[] scans={71,72,73,75,76,77,79,80,81};for(int i=0;i<9;i++)keys.Add(new AuditKey((i<3?7+i:i<6?4+i-3:1+i-6).ToString(),scans[i],x+i%3,2.3f+i/3));keys.Add(new AuditKey("+",78,x+3,2.3f,1,2));keys.Add(new AuditKey("Intro",28,x+3,4.3f,1,2,true));keys.Add(new AuditKey("0",82,x,5.3f,2));keys.Add(new AuditKey(",",83,x+2,5.3f));}
   return keys;
  }
  public static string Token(int scan,bool extended){return scan+":"+extended;}
@@ -36,14 +39,13 @@ public class KeyboardTestForm:AuditTestForm,IMessageFilter {
  private readonly KeyboardCanvas canvas=new KeyboardCanvas{Dock=DockStyle.Fill};private readonly Timer timer=new Timer();private bool installed;private DateTime pauseUntil;
  public KeyboardTestForm():base("Prueba de teclado · distribución clásica"){
   Rectangle screen=Screen.FromPoint(Cursor.Position).WorkingArea;Size=new Size(Math.Min(1300,screen.Width),Math.Min(650,screen.Height));MinimumSize=new Size(Math.Min(700,screen.Width),Math.Min(480,screen.Height));
-  ComboBox layout=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};layout.Items.AddRange(new object[]{"Portátil sin teclado numérico","Portátil con teclado numérico","Sobremesa completo"});layout.SelectedIndex=0;
-  CheckBox noExtra=new CheckBox{Dock=DockStyle.Top,Height=30,Text="Sin tecla < > entre Mayús (Shift) y Z · Mayús izquierdo largo",AutoSize=false};
+  ComboBox layout=new ComboBox{Dock=DockStyle.Top,DropDownStyle=ComboBoxStyle.DropDownList};layout.DropDownWidth=550;layout.Items.AddRange(ClassicKeyboard.LayoutNames);layout.SelectedIndex=0;
   TextBox input=new TextBox{Dock=DockStyle.Bottom,Height=88,Multiline=true,AcceptsTab=true,AcceptsReturn=true,Font=new Font("Segoe UI",16)};
-  Label info=new Label{Dock=DockStyle.Top,Height=66,Text="Selecciona la distribución física · Amarillo: pulsada · Verde: observada\r\nEscribe debajo. Las etiquetas muestran una referencia española; usa la opción sin < > si esa tecla no existe y comprueba los caracteres reales en el cuadro. Fn puede no generar eventos. El texto no se guarda."};
+  Label info=new Label{Dock=DockStyle.Top,Height=66,Text="Selecciona la distribución física · Amarillo: pulsada · Verde: observada\r\nEscribe debajo. Las etiquetas muestran una referencia española; elige en la lista la variante sin < > si esa tecla no existe y comprueba los caracteres reales en el cuadro. Fn puede no generar eventos. El texto no se guarda."};
   Resize+=delegate{info.Height=Math.Max(54,TextRenderer.MeasureText(info.Text,info.Font,new Size(Math.Max(100,ClientSize.Width-Padding.Horizontal),int.MaxValue),TextFormatFlags.WordBreak).Height+8);};
-  Action updateLayout=delegate{canvas.Keys=ClassicKeyboard.Build(layout.SelectedIndex,!noExtra.Checked);HashSet<string> allowed=new HashSet<string>();foreach(AuditKey key in canvas.Keys)allowed.Add(key.Id);canvas.Down.IntersectWith(allowed);canvas.Tested.IntersectWith(allowed);canvas.Invalidate();AuditTestLog.Write("teclado","Distribución seleccionada="+layout.SelectedIndex+"; tecla ISO < >="+(!noExtra.Checked));input.Focus();};
-  layout.SelectedIndexChanged+=delegate{updateLayout();};noExtra.CheckedChanged+=delegate{updateLayout();};
-  Controls.Add(canvas);Controls.Add(input);Controls.Add(noExtra);Controls.Add(layout);Controls.Add(info);
+  Action updateLayout=delegate{canvas.Keys=ClassicKeyboard.BuildSelection(layout.SelectedIndex);HashSet<string> allowed=new HashSet<string>();foreach(AuditKey key in canvas.Keys)allowed.Add(key.Id);canvas.Down.IntersectWith(allowed);canvas.Tested.IntersectWith(allowed);canvas.Invalidate();AuditTestLog.Write("teclado","Distribución seleccionada="+ClassicKeyboard.LayoutNames[layout.SelectedIndex]);input.Focus();};
+  layout.SelectedIndexChanged+=delegate{updateLayout();};
+  Controls.Add(canvas);Controls.Add(input);Controls.Add(layout);Controls.Add(info);
   timer.Interval=50;timer.Tick+=delegate{if(DateTime.UtcNow>=pauseUntil && canvas.Down.Remove(ClassicKeyboard.Token(69,false)))canvas.Invalidate();if(!ContainsFocus && canvas.Down.Count>0){canvas.Down.Clear();canvas.Invalidate();}};
   Shown+=delegate{Application.AddMessageFilter(this);installed=true;timer.Start();input.Focus();};FormClosed+=delegate{if(installed)Application.RemoveMessageFilter(this);timer.Dispose();AuditTestLog.Write("teclado","Teclas físicas observadas="+canvas.Tested.Count+"; sin guardar texto");};
  }
