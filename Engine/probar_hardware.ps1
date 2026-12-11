@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/gpu_benchmark.cs'),(Join-Path $root 'Scripts/optional_hardware.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/gpu_benchmark.cs'),(Join-Path $root 'Scripts/test_automation.cs'),(Join-Path $root 'Scripts/optional_hardware.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -263,3 +263,21 @@ $dgpu=[AuditGpu]::new();$dgpu.Name='GPU B';$dgpu.Integrated=$false
 $unknownGpu=[AuditGpu]::new();$unknownGpu.Name='GPU C'
 if($igpu.ToString() -notmatch '^Integrada' -or $dgpu.ToString() -notmatch '^Dedicada' -or $unknownGpu.ToString() -notmatch '^Tipo no publicado'){throw 'GPU deduce tipo sin dato publicado'}
 Write-Output 'GPU: integrada/dedicada/desconocida conservan clasificación publicada y nombre.'
+
+# Credentials and transient WLAN XML: no hardware/network access.
+$previousLog=[AuditTestLog]::PathName;$tmp=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory((Join-Path $tmp 'snapshoot'));[AuditTestLog]::PathName=Join-Path $tmp 'snapshoot/test.log'
+try {
+ $credential=[HotspotCredentials]::new();$credential.Ssid='Auditoria & móvil';$credential.Password='Secret&<12345'
+ [HotspotStore]::Save($credential);$loaded=[HotspotStore]::Load()
+ if($loaded.Ssid -ne $credential.Ssid -or $loaded.Password -ne $credential.Password){throw 'Credenciales no sobreviven a reapertura'}
+ if([Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes((Join-Path $tmp 'wifi_auditoria.enc'))).Contains($credential.Password)){throw 'Contraseña guardada en claro'}
+ [xml]$profile=[WifiAutoTest]::Profile($loaded)
+ if($profile.WLANProfile.MSM.security.sharedKey.keyMaterial -ne $credential.Password -or $profile.WLANProfile.connectionMode -ne 'manual'){throw 'Perfil temporal invalido/escape XML roto'}
+ $credential.Password='';[HotspotStore]::Save($credential);if(([HotspotStore]::Load()).Password -ne ''){throw 'No renueva contraseña'}
+ [HotspotStore]::Delete();if($null -ne [HotspotStore]::Load()){throw 'No borra credenciales'}
+ $types=[WifiAutoTest].Assembly
+ $iface=$types.GetType('WifiAutoTest+Interface');$network=$types.GetType('WifiAutoTest+Network')
+ if([Runtime.InteropServices.Marshal]::SizeOf([type]$iface) -ne 532 -or [Runtime.InteropServices.Marshal]::SizeOf([type]$network) -ne 628){throw 'ABI WLAN incorrecta'}
+} finally {[AuditTestLog]::PathName=$previousLog;[IO.Directory]::Delete($tmp,$true)}
+Write-Output 'Automatización: credenciales portátiles, cifrado, renovación/borrado, perfil temporal XML y ABI WLAN correctos. Falta hardware Windows.'

@@ -37,6 +37,7 @@ public static class AuditCommands {
 public class MicrophoneTestForm:AuditTestForm {
     [DllImport("winmm.dll",CharSet=CharSet.Unicode)]private static extern uint mciSendString(string command,StringBuilder output,int size,IntPtr callback);
     [DllImport("winmm.dll",CharSet=CharSet.Unicode)]private static extern bool mciGetErrorString(uint code,StringBuilder text,int size);
+    private readonly AudioTestLevels levels=new AudioTestLevels(true);
     private readonly string alias="audit"+Guid.NewGuid().ToString("N");
     private readonly Label status=new Label{Dock=DockStyle.Fill,Padding=new Padding(12)};
     private readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
@@ -49,20 +50,21 @@ public class MicrophoneTestForm:AuditTestForm {
         buttons.Controls.Add(ActionButton("Entrada / permisos",delegate{AuditCommands.Open("ms-settings:sound");}));
         buttons.Controls.Add(ActionButton("Privacidad",delegate{AuditCommands.Open("ms-settings:privacy-microphone");}));
         Controls.Add(status);Controls.Add(info);Controls.Add(buttons);status.Text="Listo. Pulsa Grabar y habla.";
+        Shown+=delegate{try{levels.Maximize();}catch(Exception ex){status.Text="No se pudo preparar micrófono/volumen: "+ex.Message;}};
         timer.Interval=100;timer.Tick+=delegate{if(recording){status.Text="Grabando… "+Math.Min(15,watch.Elapsed.TotalSeconds).ToString("0.0")+" / 15 s";if(watch.Elapsed.TotalSeconds>=15)Stop();}};
         FormClosing+=delegate{timer.Stop();if(opened){uint code=mciSendString("close "+alias,null,0,IntPtr.Zero);if(code!=0)AuditTestLog.Write("microfono","Error cerrando captura MCI: "+code);opened=false;}recording=false;ready=false;};
-        FormClosed+=delegate{timer.Dispose();AuditTestLog.Write("microfono","Captura temporal cerrada sin guardar audio.");};
+        FormClosed+=delegate{levels.Dispose();timer.Dispose();AuditTestLog.Write("microfono","Captura temporal cerrada sin guardar audio.");};
     }
     private void Send(string command) {uint code=mciSendString(command,null,0,IntPtr.Zero);if(code!=0){StringBuilder text=new StringBuilder(512);mciGetErrorString(code,text,text.Capacity);throw new InvalidOperationException("MCI "+code+": "+text);}}
     private void Record() {
-        if(recording)return;
+        if(recording)return;levels.Maximize();
         if(opened){Send("close "+alias);opened=false;}
         ready=false;
         try{Send("open new type waveaudio alias "+alias);opened=true;Send("set "+alias+" time format ms bitspersample 16 channels 1 samplespersec 22050");Send("record "+alias+" from 0 to 15000");recording=true;watch.Restart();timer.Start();AuditTestLog.Write("microfono","Grabación temporal iniciada; máximo 15 s; sin archivo persistente.");}
         catch{if(opened){mciSendString("close "+alias,null,0,IntPtr.Zero);opened=false;}throw;}
     }
     private void Stop() {if(!opened)return;bool wasRecording=recording;try{Send("stop "+alias);if(wasRecording)ready=watch.ElapsedMilliseconds>100;}catch{ready=false;throw;}finally{recording=false;timer.Stop();}status.Text=ready?"Grabación detenida. Pulsa Reproducir y comprueba la voz.":"Sin grabación útil. Pulsa Grabar.";}
-    private void Play() {if(recording)Stop();if(!ready){status.Text="Primero graba tu voz.";return;}Send("play "+alias+" from 0");status.Text="Reproduciendo la grabación temporal. Valora claridad, nivel y ruido.";AuditTestLog.Write("microfono","Reproducción solicitada; requiere valoración del técnico.");}
+    private void Play() {levels.Maximize();if(recording)Stop();if(!ready){status.Text="Primero graba tu voz.";return;}Send("play "+alias+" from 0");status.Text="Reproduciendo la grabación temporal. Valora claridad, nivel y ruido.";AuditTestLog.Write("microfono","Reproducción solicitada; requiere valoración del técnico.");}
 }
 public sealed class PointerTestForm:AuditTestForm {
     private readonly Label status=new Label{Dock=DockStyle.Bottom,Height=65};

@@ -121,6 +121,7 @@ public class PixelTestForm:Form,IMessageFilter {
     }
 }
 public class AudioTestForm:AuditTestForm {
+    private readonly AudioTestLevels levels=new AudioTestLevels(false);
     private readonly byte[] right,left;private readonly Label status=new Label();private volatile bool running,closing;
     private readonly object gate=new object();private SoundPlayer player;
     public AudioTestForm(byte[] r,byte[] l):base("Prueba de audio estéreo") {
@@ -129,12 +130,12 @@ public class AudioTestForm:AuditTestForm {
         status.Dock=DockStyle.Fill;status.Padding=new Padding(12);
         FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=60};
         buttons.Controls.Add(ActionButton("Repetir",Play));buttons.Controls.Add(ActionButton("Salida de audio",delegate{OpenSettings("ms-settings:sound");}));
-        Controls.Add(status);Controls.Add(info);Controls.Add(buttons);Shown+=delegate{Play();};
+        Controls.Add(status);Controls.Add(info);Controls.Add(buttons);Shown+=delegate{try{levels.Maximize();Play();}catch(Exception ex){status.Text="No se pudo preparar volumen: "+ex.Message;}};FormClosed+=delegate{levels.Dispose();};
         FormClosing+=delegate{lock(gate){closing=true;if(player!=null)player.Stop();}};
     }
     private void SetStatus(string text) {if(!IsDisposed && IsHandleCreated)try{BeginInvoke((Action)delegate{status.Text=text;});}catch(InvalidOperationException){}}
     private void Play() {
-        if(running)return;running=true;
+        if(running)return;levels.Maximize();running=true;
         Thread thread=new Thread(delegate(){try {
             byte[][] waves={right,left};string[] labels={"Canal derecho","Canal izquierdo"};
             for(int i=0;i<2;i++) {
@@ -235,39 +236,15 @@ public class WebcamTestForm:AuditTestForm {
         control=null;video=null;Release(builderObject);Release(sourceObject);Release(graphObject);builderObject=null;sourceObject=null;graphObject=null;}
 }
 public class WirelessTestForm:AuditTestForm {
-    private readonly bool wifi;private readonly TextBox output=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,WordWrap=false};
-    private volatile bool busy,closing;private Process active;
-    public WirelessTestForm(bool isWifi):base(isWifi?"Comprobar Wi-Fi":"Comprobar Bluetooth") {
-        wifi=isWifi;Size=new Size(840,600);output.BackColor=Color.FromArgb(16,26,40);output.ForeColor=Color.WhiteSmoke;output.Font=new Font("Consolas",11);
-        FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=65};buttons.Controls.Add(ActionButton("Actualizar",RefreshStatus));
-        buttons.Controls.Add(ActionButton(wifi?"Conectar a una red":"Buscar / emparejar",delegate{OpenSettings(wifi?"ms-settings:network-wifi":"ms-settings:bluetooth");AuditTestLog.Write(wifi?"wifi":"bluetooth","Abierto panel nativo de Windows; confirmar conexión manualmente.");}));
-        Controls.Add(output);Controls.Add(buttons);Shown+=delegate{RefreshStatus();};
-        FormClosing+=delegate{closing=true;if(active!=null)try{if(!active.HasExited)active.Kill();}catch{}};
-    }
-    private string Netsh(string arguments) {
-        using(Process process=new Process()) {
-            process.StartInfo=new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System),"netsh.exe"),arguments){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage)};
-            if(closing)throw new OperationCanceledException("Ventana cerrada.");active=process;process.Start();if(closing){process.Kill();throw new OperationCanceledException("Ventana cerrada.");}string text=null,err=null;
-            Thread reader=new Thread(delegate(){try{text=process.StandardOutput.ReadToEnd();err=process.StandardError.ReadToEnd();}catch(Exception ex){AuditTestLog.Write("wifi","Lectura netsh interrumpida",ex);}});reader.IsBackground=true;reader.Start();
-            if(!process.WaitForExit(12000)){process.Kill();throw new TimeoutException("netsh no respondió en 12 segundos.");}
-            reader.Join(1500);if(process.ExitCode!=0)throw new InvalidOperationException("netsh "+arguments+" devolvió código "+process.ExitCode+". Revisa permisos y configuración de Windows.");
-            active=null;return text;
-        }
-    }
-    private void RefreshStatus() {
-        if(busy)return;busy=true;output.Text="Consultando adaptadores…";
-        Thread thread=new Thread(delegate(){string text;
-            try{if(wifi){text=Netsh("wlan show interfaces")+Environment.NewLine+Netsh("wlan show networks mode=bssid")+"\r\nLa búsqueda puede requerir ubicación/permisos de Windows. Usa Conectar a una red.";}
-                else{StringBuilder buffer=new StringBuilder("Adaptadores y dispositivos Bluetooth publicados por Windows:\r\n");int n=0;
-                    using(ManagementObjectSearcher search=new ManagementObjectSearcher(new ManagementScope("root\\cimv2"),new ObjectQuery("SELECT Name, Status, ConfigManagerErrorCode FROM Win32_PnPEntity WHERE PNPClass='Bluetooth'"),new EnumerationOptions{Timeout=TimeSpan.FromSeconds(10),ReturnImmediately=false}))
-                    using(ManagementObjectCollection devices=search.Get()){foreach(ManagementObject item in devices){using(item){n++;buffer.AppendLine(Convert.ToString(item["Name"])+" | Estado: "+item["Status"]+" | Código: "+item["ConfigManagerErrorCode"]);}}}
-                    if(n==0){buffer.AppendLine("No detectado: revisa radio, controlador o BIOS.");AuditTestLog.Write("bluetooth","No se han publicado dispositivos Bluetooth.");}
-                    buffer.AppendLine("\r\nBuscar / emparejar abre el panel de Windows. Un adaptador detectado no confirma transmisión.");text=buffer.ToString();}
-                AuditTestLog.Write(wifi?"wifi":"bluetooth","Consulta completada; confirmar conexión con el panel de Windows. No se guardan SSID ni dispositivos cercanos.");
-            }catch(Exception ex){text="No se pudo consultar. Revisa controlador/permisos y utiliza el panel de Windows.\r\n"+ex.Message;AuditTestLog.Write(wifi?"wifi":"bluetooth","Error de consulta",ex);}
-            if(!closing && IsHandleCreated)try{BeginInvoke((Action)delegate{output.Text=text;busy=false;});}catch(InvalidOperationException){}
-        });thread.IsBackground=true;thread.Start();
-    }
+ private readonly bool wifi;private readonly TextBox output=new TextBox{Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical,BackColor=Color.FromArgb(16,26,40),ForeColor=Color.WhiteSmoke};private volatile bool busy,closing,cancelRequested;private bool editPending;
+ public WirelessTestForm(bool isWifi):base(isWifi?"Comprobar Wi-Fi":"Comprobar Bluetooth"){
+  wifi=isWifi;Size=new Size(850,600);FlowLayoutPanel buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=100};buttons.Controls.Add(ActionButton("Probar automáticamente",Run));
+  if(wifi)buttons.Controls.Add(ActionButton("Configurar punto de acceso",delegate{if(busy){cancelRequested=true;editPending=true;output.Text="Deteniendo intento para configurar punto de acceso…";return;}HotspotEditor.Edit(this);Run();}));
+  buttons.Controls.Add(ActionButton("Detener",delegate{cancelRequested=true;}));
+  buttons.Controls.Add(ActionButton(wifi?"Redes de Windows":"Buscar / emparejar",delegate{OpenSettings(wifi?"ms-settings:network-wifi":"ms-settings:bluetooth");}));Controls.Add(output);Controls.Add(buttons);Shown+=delegate{Run();};FormClosing+=delegate{closing=true;};
+ }
+ private void Display(string text){if(closing||!IsHandleCreated)return;try{BeginInvoke((Action)delegate{if(!closing)output.Text=text;});}catch(InvalidOperationException){}}
+ private void Run(){if(busy)return;busy=true;cancelRequested=false;output.Text="Comprobación automática en curso…";Thread thread=new Thread(delegate(){bool passed=false;try{passed=wifi?WifiAutoTest.Run(delegate{return closing||cancelRequested;},Display):BluetoothAutoTest.Run(delegate{return closing||cancelRequested;},Display);AuditTestLog.Write(wifi?"wifi":"bluetooth",passed?"PASS automático: conexión y comunicación/enlace verificados":"PENDIENTE: sin evidencia suficiente de conexión");}catch(Exception ex){Display("PENDIENTE · "+ex.Message+"\r\nRevisa radio, permisos y configuración.");AuditTestLog.Write(wifi?"wifi":"bluetooth","Fallo en prueba automática (sin credenciales)",ex);}if(!closing&&IsHandleCreated)try{BeginInvoke((Action)delegate{busy=false;if(editPending){editPending=false;HotspotEditor.Edit(this);Run();}else if(passed && !cancelRequested)ManualTestVerdict.AutomaticPass(this,wifi?"wifi":"bluetooth");});}catch(InvalidOperationException){}});thread.IsBackground=true;thread.Start();}
 }
 public static class AuditHardwareTests {
     [STAThread] public static void Run(string mode,byte[] right,byte[] left) {
@@ -446,6 +423,8 @@ public sealed class InventoryForm:AuditTestForm {
 public static class ManualTestVerdict {
     public static int Code;
     public static bool ControlsVisible;
+    static readonly Dictionary<Form,Action> automatic=new Dictionary<Form,Action>();
+    public static void AutomaticPass(Form form,string mode){Action done;if(automatic.TryGetValue(form,out done)){AuditTestLog.Write(mode,"PASS automático verificado");done();}}
     public static void Attach(Form form,string mode){Attach(form,mode,null);}
     public static void Attach(Form form,string mode,Action<bool> evaluated) {
         ControlsVisible=true;
@@ -455,6 +434,7 @@ public static class ManualTestVerdict {
         Panel panel=new Panel{Size=new Size(56,94),BackColor=Color.FromArgb(16,26,40),Anchor=AnchorStyles.Top|AnchorStyles.Right};
         Button pass=new Button{Text="✓",AccessibleName="Aprobar prueba",Dock=DockStyle.Top,Height=44,Font=new Font("Segoe UI",22,FontStyle.Bold),BackColor=Color.DarkGreen,ForeColor=Color.White,TabStop=false};
         Button fail=new Button{Text="✕",AccessibleName="Suspender prueba",Dock=DockStyle.Bottom,Height=44,Font=new Font("Segoe UI",22,FontStyle.Bold),BackColor=Color.DarkRed,ForeColor=Color.White,TabStop=false};
+        automatic[form]=delegate{if(evaluated==null)Code=20;else evaluated(true);form.Close();};form.FormClosed+=delegate{automatic.Remove(form);};
         pass.Click+=delegate{if(evaluated==null)Code=20;else evaluated(true);AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: OK");form.Close();};
         fail.Click+=delegate{if(evaluated==null)Code=21;else evaluated(false);AuditTestLog.Write(mode,"VALORACIÓN DEL TÉCNICO: F / INCIDENCIA");form.Close();};
         panel.Controls.Add(pass);panel.Controls.Add(fail);form.Controls.Add(panel);

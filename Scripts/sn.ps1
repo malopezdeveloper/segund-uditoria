@@ -12,7 +12,7 @@ if (!$logPath) {[void][System.Windows.Forms.MessageBox]::Show('No se pudo crear 
     Write-AuditLog 'interfaz' 'Error no interceptado en la interfaz.' $eventArgs.Exception 'ERROR'
     [void][System.Windows.Forms.MessageBox]::Show('Se ha producido un error. Consulta el log del equipo en snapshoot.','Error de interfaz')
 })
-$required=@('recopilar.ps1','interfaz.ps1','capturas.ps1','catalogos.json','diagnostico.ps1','firmware.ps1','video.ps1','display_native.cs','smbios_ports.cs','perfiles.ps1','modelos.ps1','modelos_puertos.json','pruebas_hardware.ps1','hardware_tests.cs','keyboard_layout.cs','advanced_tests.cs','gpu_benchmark.cs','audit_context.cs','optional_hardware.cs','component_info.cs','audit_ports.cs','usb_socket.cs','component_summary.cs','smart.ps1','red_puertos.ps1')
+$required=@('recopilar.ps1','interfaz.ps1','capturas.ps1','catalogos.json','diagnostico.ps1','firmware.ps1','video.ps1','display_native.cs','smbios_ports.cs','perfiles.ps1','modelos.ps1','modelos_puertos.json','pruebas_hardware.ps1','comprobar_activacion.ps1','hardware_tests.cs','keyboard_layout.cs','advanced_tests.cs','gpu_benchmark.cs','test_automation.cs','audit_context.cs','optional_hardware.cs','component_info.cs','audit_ports.cs','usb_socket.cs','component_summary.cs','smart.ps1','red_puertos.ps1')
 foreach ($file in $required) {if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $file))) {throw "Falta $file. Copia la carpeta Scripts completa."}}
 . (Join-Path $PSScriptRoot 'recopilar.ps1')
 . (Join-Path $PSScriptRoot 'capturas.ps1')

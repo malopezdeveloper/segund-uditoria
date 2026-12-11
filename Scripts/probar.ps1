@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','modelos.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','modelos.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','comprobar_activacion.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"
@@ -405,4 +405,16 @@ Check (!(Observe-Charger @{online=$null;present=$true})) 'Cargador: estado desco
 Check (Observe-Charger @{online=$false;present=$true}) 'Cargador: conexión y desconexión aprueban'
 Check (!(Observe-Charger @{online=$true;present=$true})) 'Cargador: no duplica resultado'
 Check ((Charger-Row).Tone -eq 'good') 'Cargador: check verde en pantalla principal'
+
+
+$activationAst=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'interfaz.ps1'),[ref]$tokens,[ref]$errors)
+$receive=$activationAst.Find({param($n)$n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Receive-Activation'},$false)
+. ([scriptblock]::Create($receive.Extent.Text))
+$script:data.Licencia=[pscustomobject]@{Rows=@((Row 'WINDOWS' '11 Pro | OEM_DM | SIN ACTIVAR' 'warning'))}
+$packet=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"state":1}'))
+Receive-Activation ('AUDIT_ACTIVATION:'+$packet)
+Check ($script:data.Licencia.Rows[0].Value -eq '11 Pro | OEM_DM | ACTIVADO' -and $script:data.Licencia.Rows[0].Tone -eq 'good') 'Activación se actualiza sin reiniciar pantalla'
+Receive-Activation ('AUDIT_ACTIVATION:'+[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"state":null}')))
+Check ($script:data.Licencia.Rows[0].Value -match 'ACTIVADO$') 'Activación ambigua no inventa otro estado'
+
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

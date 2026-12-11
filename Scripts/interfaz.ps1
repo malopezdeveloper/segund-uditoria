@@ -148,6 +148,28 @@ function Sync-PortMonitor {
   if ($script:portMonitor.HasExited -and !$script:portMonitorTask) {throw 'Monitor de puertos finalizado inesperadamente'}
  } catch {Write-AuditLog 'puertos-monitor' 'No se pudo mantener supervisión; usar prueba manual.' $_ 'WARN';Stop-PortMonitor;$script:monitorDisabled=$true}
 }
+$script:activationProcess=$null;$script:activationTask=$null;$script:activationStarted=$null
+function Start-ActivationCheck {
+ if ($Demo -or $script:activationProcess) {return}
+ try {
+  $start=New-Object Diagnostics.ProcessStartInfo
+  $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+  $start.Arguments='-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'comprobar_activacion.ps1')+'" -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession
+  $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true
+  $script:activationProcess=New-Object Diagnostics.Process;$script:activationProcess.StartInfo=$start
+  [void]$script:activationProcess.Start();$script:activationTask=$script:activationProcess.StandardOutput.ReadLineAsync();$script:activationStarted=[DateTime]::UtcNow
+ } catch {Write-AuditLog 'activacion' 'No se pudo iniciar comprobación.' $_ 'ERROR';$script:activationProcess=$null}
+}
+function Receive-Activation($line) {
+ if ($line -notlike 'AUDIT_ACTIVATION:*') {return}
+ try {
+  $packet=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(17))) | ConvertFrom-Json
+  if ($null -eq $packet.state -or !$script:data.Licencia) {return}
+  $states=@{0='SIN LICENCIA';1='ACTIVADO';2='EN GRACIA';3='EN GRACIA';4='NO ORIGINAL';5='SIN ACTIVAR';6='EN GRACIA'}
+  $code=[int]$packet.state;if (!$states.ContainsKey($code)) {return};$script:lastActivationLine=$line
+  foreach($row in $script:data.Licencia.Rows){if($row.Label -eq 'WINDOWS'){$row.Value=($row.Value -replace '\|[^|]*$',('| '+$states[$code]));$row.Tone=if($code -eq 1){'good'}else{'warning'}}}
+ } catch {Write-AuditLog 'activacion' 'Paquete de estado no válido.' $_ 'WARN'}
+}
 function Start-ManualTest($mode) {
     Stop-PortMonitor
     if ($script:manualProcess) {return}
@@ -255,6 +277,7 @@ function Set-Ports($counts,$manual=$true,$reset=$false) {
 $script:livePower=$null;$script:powerReadFailed=$false;$script:chargerSeen=@{};$script:chargerComplete=$false
 $script:refreshing=$false
 function Refresh-AllInfo {
+ if(!$script:activationProcess){$script:lastActivationLine=$null}
  if ($Demo -or $script:photo -or $script:refreshing) {return}
  $script:refreshing=$true;$script:stamp=Get-Date -Format 'dd/MM/yyyy · HH:mm:ss'
  foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos','Opcionales')) {
@@ -644,7 +667,7 @@ $panel.Add_Paint({
         $y=$r.Y+10
         foreach ($name in $block.Names) {
             $group=$layout.Groups[$name];$s=$group.Size
-            $reserve=36;if ($name -eq 'Puertos') {$reserve=380}
+            $reserve=36;if ($name -eq 'Puertos') {$reserve=380};if ($name -eq 'Licencia' -and !$script:photo) {$reserve=240}
             $cardTitle=$script:titles[$name];if ($name -eq 'Bateria' -and (Get-OptionalHardware).battery -ne $true) {$cardTitle='CARGADOR'}
             $titleColor=$script:cyan;if ($name -eq 'Puertos') {if ($script:testResults['puertos'] -eq 'OK') {$titleColor=[Drawing.Color]::LightGreen} elseif ($script:testResults['puertos'] -eq 'F') {$titleColor=[Drawing.Color]::Tomato}}
             Text $g $cardTitle 12 $titleColor (Rect ($r.X+10) $y ($r.Width-20-$reserve) 26)
@@ -652,6 +675,7 @@ $panel.Add_Paint({
                 $x=$r.Right-34;if ($name -eq 'Puertos') {$x-=220}
                 Button $g '+' (Rect $x $y 24 24) 'plus' $name
             }
+            if ($name -eq 'Licencia' -and !$script:photo) {Button $g $(if($script:activationProcess){'Comprobando…'}else{'Comprobar activación'}) (Rect ($r.Right-230) $y 190 24) 'activation'}
             if ($name -eq 'Puertos') {
                 $netRect=Rect ($r.Right-220) $y 210 25;$color=$script:muted
                 if ($script:net -eq 'ok') {$color=[Drawing.Color]::LightGreen}
@@ -740,6 +764,7 @@ $panel.Add_MouseClick({
     switch ($hit.Kind) {
         'photo' {Set-Photo $true}
         'refresh' {Refresh-AllInfo}
+        'activation' {Start-ActivationCheck}
         {$_ -like 'test-*'} {Start-ManualTest ($hit.Kind.Substring(5))}
         'configure' {Show-ModelsMenu}
         'port' {Stop-PortMonitor;if ($null -ne $script:portVerification) {$p=$null;foreach ($candidate in (Ports)) {if ($candidate.Key -eq $hit.Value) {$p=$candidate;break}};if ($p) {$before=$script:portVerification[$p.Name];$script:portVerification[$p.Name]=[pscustomobject]@{label=$p.Name;kind=$p.Kind;verified=![bool]($before -and $before.verified);socket=$(if ($before) {$before.socket} else {$null});location=$(if ($before) {$before.location} else {$null});stable_socket=[bool]($before -and $before.stable_socket);evidence='Valoración manual desde pantalla principal'};Write-AuditLog 'puertos' ('Valoración manual: '+$p.Name)};$script:reviewed=$true;break};if ($script:checks[$hit.Value]) {$script:checks.Remove($hit.Value)} else {$script:checks[$hit.Value]=$true};$script:reviewed=$true}
@@ -789,6 +814,15 @@ $timer.Add_Tick({
         if ($script:closeAfterReport) {$form.Close();return}
     }
     $changed=$false;$script:ticks++
+    if ($script:activationProcess) {
+      try {
+       for($a=0;$a -lt 12 -and $script:activationTask -and $script:activationTask.IsCompleted;$a++){
+        $line=$script:activationTask.GetAwaiter().GetResult();if($null -eq $line){$script:activationTask=$null;break};Receive-Activation $line;$changed=$true;$script:activationTask=$script:activationProcess.StandardOutput.ReadLineAsync()
+       }
+       if(([DateTime]::UtcNow-$script:activationStarted).TotalSeconds -gt 75){if(!$script:activationProcess.HasExited){$script:activationProcess.Kill()};Write-AuditLog 'activacion' 'Tiempo agotado (75 s).' $null 'WARN'}
+       if($script:activationProcess.HasExited -and (!$script:activationTask -or $script:activationTask.IsCompleted)){$script:activationProcess.Dispose();$script:activationProcess=$null;$script:activationTask=$null;$changed=$true}
+      } catch {Write-AuditLog 'activacion' 'Error leyendo estado.' $_ 'WARN';$script:activationProcess=$null}
+    }
     if (!$Demo -and $script:ticks % 4 -eq 0) {
         try {
             $power=Read-LivePower
@@ -823,6 +857,7 @@ $timer.Add_Tick({
             try {
                 $items=@($job.PS.EndInvoke($job.Handle));$result=$items | Where-Object {$_.PSObject.Properties.Name -contains 'Kind'} | Select-Object -Last 1
                 if (!$result) {throw 'Sin resultado'};$script:data[$job.Name]=$result
+                if($job.Name -eq 'Licencia' -and $script:lastActivationLine){Receive-Activation $script:lastActivationLine}
                 if ($job.Name -eq 'Equipo') {$script:sn=Clean $result.Meta.SN;if ((!$script:manualProcess -or $script:manualProcess.HasExited) -and (!$script:reportProcess -or $script:reportProcess.HasExited)) {Set-AuditSerial $script:sn}}
                 if ($job.Name -eq 'Puertos') {$script:baseProposal=$result.Meta.Counts}
                 Apply-PortProfile
@@ -866,7 +901,10 @@ $form.Add_KeyDown({
     elseif ($_.KeyCode -eq 'F11') {if ($form.FormBorderStyle -eq 'None') {$form.FormBorderStyle='Sizable';$form.WindowState='Normal';$form.Size=New-Object Drawing.Size(1200,750)} else {Apply-FullScreen $form ([Windows.Forms.Screen]::FromControl($form).Bounds)}}
 })
 $panel.Add_Resize({$panel.Invalidate()})
-$form.Add_FormClosing({param($sender,$eventArgs)
+$form.Add_FormClosing({
+param($sender,$eventArgs)
+ if($script:activationProcess){try{if(!$script:activationProcess.HasExited){$script:activationProcess.Kill()};$script:activationProcess.Dispose()}catch{}}
+
 if ($script:reportProcess -and !$script:reportProcess.HasExited) {$eventArgs.Cancel=$true;$script:closeAfterReport=$true;Set-Photo $false;$panel.Invalidate();return}
 $script:closing=$true;Stop-PortMonitor;if ($script:reportProcess -and !$script:reportProcess.HasExited) {Write-AuditLog 'informe-completo' 'Cierre durante generación: informe puede estar incompleto.';try {$script:reportProcess.Kill()} catch {}};if ($script:manualProcess -and !$script:manualProcess.HasExited) {try {[void]$script:manualProcess.CloseMainWindow();if (!$script:manualProcess.WaitForExit(700)) {$script:manualProcess.Kill()};Write-AuditLog $script:manualMode 'Cerrada prueba al cerrar auditoría.'} catch {Write-AuditLog 'cierre' 'Error cerrando prueba.' $_ 'WARN'}};Write-AuditLog 'cierre' 'Cierre de la aplicación.';$snapshotTimer.Stop();$timer.Stop();foreach ($job in $script:jobs) {if (!$job.Handle.IsCompleted) {try {[void]$job.PS.BeginStop($null,$null)} catch {}}}})
 if ($Demo) {

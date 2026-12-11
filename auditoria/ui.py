@@ -15,7 +15,7 @@ from .model_catalog import ModelCatalog,machine_identity,template_summary
 from .ports_dialog import PortsDialog,ModelsDialog
 from .port_icons import paint_port_icon
 from .presentation import present_rows
-from .system_actions import InternetProbe, shutdown_windows
+from .system_actions import InternetProbe, shutdown_windows,ActivationProbe,apply_activation
 from .manual_tests import ManualTests, MODES
 from .optional_hardware import PresenceProbe,resolve as resolve_optional
 from .audit_context import window_context
@@ -90,6 +90,7 @@ class AuditWindow(QWidget):
         self.reporter.failed.connect(lambda message: QMessageBox.warning(self,'Informe completo',message))
         self.reporter.changed.connect(self.sync_test_state)
         self.test_rects=[]
+        self.activation_rect=QRectF()
         self.photo_mode = False
         self.snapshot_directory = snapshot_directory
         self.last_snapshot = None
@@ -107,6 +108,8 @@ class AuditWindow(QWidget):
         self.last_text_rects = []
         self.internet = InternetProbe(self)
         self.internet.changed.connect(lambda state:self.update())
+        self.activation=ActivationProbe(self,session_log);self.activation.changed.connect(self.update);self.activation.observed.connect(self.activation_observed)
+        self.activation_rect=QRectF();self.activation_state=None
         self.internet_rect = QRectF()
         self.shutdown_rect = QRectF()
         self.internet_hover = False
@@ -159,6 +162,7 @@ class AuditWindow(QWidget):
             self.timer.start()
 
     def refresh_information(self):
+        if not self.activation.running:self.activation_state=None
         if self.demo or self.photo_mode or (self.collector and self.collector.pending):return
         self.refresh_requested=True
         self._start_refresh()
@@ -178,6 +182,7 @@ class AuditWindow(QWidget):
 
     def poll(self):
         for section in self.collector.poll():
+            if section.key=='licencia' and self.activation_state is not None:section=apply_activation(section,self.activation_state)
             self.data[section.key] = section
             if section.key == 'puertos':
                 if section.metadata:
@@ -207,6 +212,12 @@ class AuditWindow(QWidget):
         if self.port_monitor.running and token!=self.port_watch_token:self.port_monitor.stop()
         if not self.port_monitor.running:
             self.port_watch_token=token;self.port_monitor.start('portwatch')
+
+    def activation_observed(self,state):
+        self.activation_state=state
+        if 'licencia' in self.data:self.data['licencia']=apply_activation(self.data['licencia'],state)
+        logging.info('Activación Windows actualizada en pantalla: estado=%s',state)
+        self.update()
 
     def sync_test_state(self):
         if hasattr(self,'port_monitor') and self.manual_tests.running:self.port_monitor.stop();self.port_watch_token=None
@@ -254,6 +265,7 @@ class AuditWindow(QWidget):
         self.port_watch_timer.stop();self.port_monitor.stop()
         self.manual_tests.stop()
         self.internet.stop()
+        self.activation.stop()
         self.editor_hide_timer.stop()
         self.label_editor.hide()
         # Collector threads are daemons: don't wait for an unresponsive WMI service.
@@ -306,7 +318,7 @@ class AuditWindow(QWidget):
               'bluetooth':'Consultar adaptador; buscar y emparejar desde el panel de Windows.'}
         self.setToolTip(tips.get(test_hover,''))
         port_hover = next((port for rect, port in self.port_hit_rects if rect.contains(point)), None)
-        if test_hover or port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.refresh_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
+        if test_hover or port_hover or self.port_config_rect.contains(point) or self.photo_button_rect.contains(point) or self.internet_rect.contains(point) or self.device_rect.contains(point) or self.refresh_rect.contains(point) or self.activation_rect.contains(point) or self.shutdown_hover or any(rect.contains(point) for rect,_ in self.font_buttons):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             self.schedule_editor_hide()
             self.editor_suppressed = False
@@ -344,6 +356,8 @@ class AuditWindow(QWidget):
             event.accept()
             return
         if event.button() == Qt.MouseButton.LeftButton:
+            if self.activation_rect.contains(event.position()):
+                self.activation.start();event.accept();return
             if self.refresh_rect.contains(event.position()):
                 self.refresh_information();event.accept();return
             if self.device_rect.contains(event.position()):
@@ -908,6 +922,7 @@ class AuditWindow(QWidget):
         return heading_h+count*QFontMetricsF(font(size)).height() <= region.height()+.1
 
     def paintEvent(self, event):
+        self.activation_rect=QRectF()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), BG)
@@ -941,6 +956,10 @@ class AuditWindow(QWidget):
                     p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'))
                     p.drawRoundedRect(button,4,4);p.setPen(INK);p.setFont(font(20))
                     p.drawText(button,Qt.AlignmentFlag.AlignCenter,'+')
+                if section.key=='licencia' and not self.photo_mode:
+                    self.activation_rect=QRectF(block.rect.right()-pad-220,y,185,24)
+                    p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'));p.drawRoundedRect(self.activation_rect,4,4)
+                    p.setFont(font(11));p.setPen(INK);p.drawText(self.activation_rect,Qt.AlignmentFlag.AlignCenter,self.activation.message)
                 if section.key=='puertos':
                     self.paint_ports(p,block,y,section_size,section_metrics)
                     y+=heading_h+len(section.rows)*line_h
@@ -949,7 +968,7 @@ class AuditWindow(QWidget):
                 p.setFont(header_font);p.setPen(CYAN)
                 first_icon=section.rows[0].icon if section.rows else 'info'
                 draw_icon(p,first_icon,QRectF(block.rect.x()+pad,y+1,heading_h-3,heading_h-3),CYAN)
-                p.drawText(QRectF(block.rect.x()+pad+heading_h+5,y,block.rect.width()-2*pad-heading_h-37,heading_h),
+                p.drawText(QRectF(block.rect.x()+pad+heading_h+5,y,block.rect.width()-2*pad-heading_h-(225 if section.key=='licencia' and not self.photo_mode else 37),heading_h),
                            Qt.AlignmentFlag.AlignLeft|Qt.AlignmentFlag.AlignVCenter,section.title)
                 y+=heading_h
                 widths=self.section_columns(section,section_size)
