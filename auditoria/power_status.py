@@ -1,4 +1,4 @@
-"""Read Windows power-line state without WMI; overlay live values, never test verdicts."""
+"""Read Windows power-line state without WMI; overlay live values and track observed charger transitions."""
 import ctypes
 import sys
 import re
@@ -51,3 +51,23 @@ def live_section(section,power):
     if not state_found:
         rows.append(Row('ALIMENTACIÓN',power_text,'battery'))
     return replace(section,rows=rows)
+
+
+class ChargerCheck:
+    """Only certify observed AC-state changes, never battery health or autonomy."""
+    def __init__(self):
+        self.seen=set()
+
+    @property
+    def complete(self):
+        return self.seen=={True,False}
+
+    def observe(self,power):
+        if not power or power.get('present') is not True or type(power.get('online')) is not bool:
+            return False
+        before=self.complete
+        self.seen.add(power['online'])
+        return self.complete and not before
+
+    def row(self):
+        return Row('PRUEBA CARGADOR','✓ OK · conexión y desconexión detectadas' if self.complete else 'Pendiente · conecta y desconecta el cargador','battery','good' if self.complete else 'normal')

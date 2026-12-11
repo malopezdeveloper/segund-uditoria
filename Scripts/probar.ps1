@@ -90,7 +90,7 @@ $script:customLabel='CMAR';$script:customLabelKey='ABC'
 $row=Row 'CLAVE REGISTRO' 'ABC' 'normal' $true
 Check ((Display-Text $row) -eq 'CLAVE CMAR: ABC' -and $row.Label -eq 'CLAVE REGISTRO') 'Anotación manual sin modificar datos originales'
 # La geometría se prueba con métricas de fuente simuladas (sin GDI/WinForms).
-$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-OptionalHardware','Device','Lines','Convert-LiveBatteryRows','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
+$functions=$ast.FindAll({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in 'Get-OptionalHardware','Device','Lines','Observe-Charger','Charger-Row','Convert-LiveBatteryRows','Measure-Text','Port-Lines','Port-Icon','Port-Display','Rect','Layout'},$false)
 foreach ($fn in $functions) {. ([scriptblock]::Create($fn.Extent.Text))}
 function Font($size,$bold=$true) {
  $object=[pscustomobject]@{Size=$size}
@@ -378,7 +378,7 @@ $absent=Convert-LiveBatteryRows @() @{online=$true;present=$false}
 Check ($absent.Count -eq 0) 'No se inventa batería en sobremesa'
 $Demo=$false;$script:data.Bateria=Result 'Bateria' $original;$script:optionalOverrides=@{battery=$true;external_power=$true};$script:livePower=@{online=$false;charging=$false;percent=79;present=$true}
 $visibleBattery=Lines 'Bateria'
-Check ($visibleBattery.Count -eq 3 -and $visibleBattery[1].Value -eq 'Descargando | Sin cargador') 'Pantalla PowerShell usa filas en vivo sin anidamiento'
+Check ($visibleBattery.Count -eq 4 -and $visibleBattery[1].Value -eq 'Descargando | Sin cargador' -and $visibleBattery[3].Label -eq 'PRUEBA CARGADOR') 'Pantalla PowerShell usa filas en vivo sin anidamiento'
 # Exercise the real refresh scheduler with harmless workers, without WMI/WinForms.
 $fn=$ast.Find({param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Refresh-AllInfo'},$false)
 # ScriptBlock.Create has no source-file root; bind that literal for this isolated test only.
@@ -398,4 +398,11 @@ Refresh-AllInfo
 Check (@($script:jobs | Where-Object {$_.Name -eq 'RAM'}).Count -eq 1 -and $script:jobs.Count -eq 8) 'No se solapa consulta RAM que aún está en curso'
 foreach ($job in @($script:jobs | Where-Object {$_.Name -ne 'RAM'})) {[void]$job.PS.EndInvoke($job.Handle);$job.PS.Dispose()}
 $script:jobs=@()
+$script:chargerSeen=@{};$script:chargerComplete=$false
+Check (!(Observe-Charger @{online=$true;present=$true})) 'Cargador: estado inicial no aprueba'
+Check (!(Observe-Charger @{online=$false;present=$false})) 'Cargador: sin batería no aprueba'
+Check (!(Observe-Charger @{online=$null;present=$true})) 'Cargador: estado desconocido no aprueba'
+Check (Observe-Charger @{online=$false;present=$true}) 'Cargador: conexión y desconexión aprueban'
+Check (!(Observe-Charger @{online=$true;present=$true})) 'Cargador: no duplica resultado'
+Check ((Charger-Row).Tone -eq 'good') 'Cargador: check verde en pantalla principal'
 Write-Output "$script:passed comprobaciones superadas. Falta validar interfaz y hardware en Windows."

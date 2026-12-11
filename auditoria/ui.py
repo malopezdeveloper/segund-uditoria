@@ -7,7 +7,7 @@ from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QKeyEven
 from PySide6.QtWidgets import QWidget, QDialog, QMessageBox, QMenu, QInputDialog
 from .model import Row, Section
 from .collector import Collector, TITLES, BatteryProbe
-from .power_status import read_power_status,live_section
+from .power_status import read_power_status,live_section,ChargerCheck
 from .label_editor import LicenseLabelEditor
 from .license_labels import label_caption, normalize_label
 from .ports import PortChecklist
@@ -116,7 +116,7 @@ class AuditWindow(QWidget):
         self.optional_overrides={}
         equipment=self.data.get('equipo')
         self.optional_state=(equipment.metadata.get('optional_hardware',{}) if self.demo and equipment else {'touchpad':None,'battery':None,'external_power':None,'pending':True})
-        self.live_power=None;self.power_read_failed=False
+        self.live_power=None;self.power_read_failed=False;self.charger_check=ChargerCheck()
         self.battery_probe=None if self.demo else BatteryProbe()
         self.presence_probe=None if self.demo else PresenceProbe()
         self.presence_timer=QTimer(self);self.presence_timer.setInterval(500);self.presence_timer.timeout.connect(self.poll_optional)
@@ -379,6 +379,9 @@ class AuditWindow(QWidget):
         if not self.demo:
             try:
                 power=read_power_status()
+                if self.charger_check.observe(power):
+                    logging.info('PRUEBA CARGADOR: OK · conexión y desconexión detectadas; no evalúa salud ni autonomía')
+                    self.update()
                 if power!=self.live_power:
                     if power and (self.live_power or {}).get('online')!=power.get('online'):logging.info('Alimentación en vivo: cargador=%s',power.get('online'))
                     self.live_power=power;self.update()
@@ -492,7 +495,9 @@ class AuditWindow(QWidget):
                     section=Section('bateria','CARGADOR',[Row('ALIMENTACIÓN','Externa · comprobar adaptador y conector','battery')])
                 elif optional.get('battery') is True and (section is None or section.status=='hidden'):
                     section=Section('bateria','BATERÍA Y CARGADOR',[Row('BATERÍA','Detectada · telemetría no publicada','battery')])
-                if section and optional.get('battery') is True:section=live_section(section,self.live_power)
+                if section and optional.get('battery') is True:
+                    section=live_section(section,self.live_power)
+                    if not self.demo:section=replace(section,rows=section.rows+[self.charger_check.row()])
             if section is None or not section.rows or section.status == 'hidden':
                 continue
             rows = [replace(row, label=label_caption(self.registry_label))
@@ -1099,9 +1104,8 @@ class AuditWindow(QWidget):
             self.test_rects.append((mode,button))
             label=self.test_result_label(mode,label)
             active=self.manual_tests.mode==mode
-            red=mode=='pantalla' and self.photo_blink
-            p.setPen(QPen(QColor('#ff4c61') if red else BORDER,1))
-            p.setBrush(QColor('#9a243d') if red else QColor('#234052') if active else QColor('#1b344a'))
+            p.setPen(QPen(BORDER,1))
+            p.setBrush(QColor('#234052') if active else QColor('#1b344a'))
             p.drawRoundedRect(button,4,4)
             text_size=10
             while text_size>8 and QFontMetricsF(font(text_size)).horizontalAdvance(label)>button.width()-6:text_size-=1

@@ -2,7 +2,7 @@ import unittest
 from dataclasses import replace
 from threading import Event
 from unittest.mock import patch
-from auditoria.power_status import SystemPowerStatus,decode,live_section
+from auditoria.power_status import SystemPowerStatus,decode,live_section,ChargerCheck
 from auditoria.collector import BatteryProbe,TIMEOUT
 from auditoria.model import Section,Row
 
@@ -76,4 +76,26 @@ class LivePowerTests(unittest.TestCase):
                 rows=window.visible(['bateria'])[0].rows
                 self.assertTrue(any(('Con cargador' if online else 'Sin cargador') in r.value for r in rows))
                 self.assertTrue(any('72 %' in r.value for r in rows))
+                check_row=next(r for r in rows if r.label=='PRUEBA CARGADOR')
+                self.assertEqual(check_row.tone,'good' if window.charger_check.complete else 'normal')
         finally:window.close();app.processEvents()
+
+
+class ChargerCheckTests(unittest.TestCase):
+    def test_requires_both_valid_states_and_records_completion_once(self):
+        for first in (True,False):
+            check=ChargerCheck()
+            self.assertFalse(check.observe({'online':first,'present':True}))
+            self.assertFalse(check.observe({'online':first,'present':True}))
+            self.assertFalse(check.complete)
+            self.assertTrue(check.observe({'online':not first,'present':True}))
+            self.assertTrue(check.complete)
+            self.assertFalse(check.observe({'online':first,'present':True}))
+            self.assertEqual(check.row().tone,'good')
+
+    def test_unknown_absent_and_failed_read_never_approve(self):
+        check=ChargerCheck()
+        for power in (None,{}, {'online':None,'present':True},{'online':False,'present':False},{'online':True,'present':None},{'online':1,'present':True}):
+            self.assertFalse(check.observe(power))
+        self.assertFalse(check.complete)
+        self.assertIn('Pendiente',check.row().value)

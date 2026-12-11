@@ -474,3 +474,7 @@ La prueba de alimentación sin batería comprueba fuente, cable y estabilidad: i
 En la prueba de teclado, un clic sobre una tecla la confirma manualmente en verde con una **M**; otro clic retira esa confirmación. Si la pulsación física ya se detectó, permanece verde por esa evidencia. El log distingue el número de teclas observadas y confirmadas manualmente y registra cada cambio manual, sin guardar el texto escrito. Se aplica a Python, PowerShell y auditoría avanzada.
 
 Impr Pant admite eventos de liberación sin pulsación previa y comprueba su estado mientras la prueba tiene el foco. Windows puede interceptarla (por ejemplo, con Recortes); si no llega ningún evento, puede confirmarse manualmente tras comprobar su funcionamiento. No se bloquea el comportamiento normal de Windows.
+
+### Check de cargador y botón de pantalla
+
+El botón Pantalla permanece fijo, sin parpadeo rojo. En equipos con batería, la pantalla principal registra los estados con y sin cargador durante la sesión; al observar ambos muestra **PRUEBA CARGADOR: ✓ OK** en verde y escribe el resultado en el log. El estado inicial por sí solo no aprueba. Las lecturas desconocidas o sin batería no generan aprobados. Este check confirma el cambio de alimentación, no salud, potencia, carga real o autonomía de la batería, ni sustituye la valoración del técnico en auditoría avanzada. Se conserva al actualizar la información y durante modo foto, hasta cerrar la app. Sin batería no se solicita desconectar la alimentación con el equipo encendido.

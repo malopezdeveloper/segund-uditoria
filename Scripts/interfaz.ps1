@@ -191,7 +191,7 @@ function Start-FullReport {
 }
 function Hit($kind,$value,$r) {$script:hits+=@{Kind=$kind;Value=$value;Rect=$r}}
 function Button($g,$label,$r,$kind,$value='') {
-    $buttonColor='#1b344a';if ($kind -eq 'test-pantalla' -and $script:blink) {$buttonColor='#9a243d'}
+    $buttonColor='#1b344a'
     Fill $g $r ([Drawing.ColorTranslator]::FromHtml($buttonColor));Border $g $r ([Drawing.Color]::SlateGray)
     $textRect=$r
     if ($kind -eq 'test-pantalla') {
@@ -252,7 +252,7 @@ function Set-Ports($counts,$manual=$true,$reset=$false) {
     $script:portKeys=$existing
     if ($manual) {$script:reviewed=$true}
 }
-$script:livePower=$null;$script:powerReadFailed=$false
+$script:livePower=$null;$script:powerReadFailed=$false;$script:chargerSeen=@{};$script:chargerComplete=$false
 $script:refreshing=$false
 function Refresh-AllInfo {
  if ($Demo -or $script:photo -or $script:refreshing) {return}
@@ -271,6 +271,17 @@ function Refresh-AllInfo {
 function Read-LivePower {
  $power=[Windows.Forms.SystemInformation]::PowerStatus;$flags=[int]$power.BatteryChargeStatus
  return @{online=$(switch ([string]$power.PowerLineStatus) {'Online' {$true};'Offline' {$false};default {$null}});charging=$(if ($flags -eq 255 -or ($flags -band 128)) {$null} else {[bool]($flags -band 8)});present=$(if ($flags -eq 255) {$null} else {![bool]($flags -band 128)});percent=$(if ($power.BatteryLifePercent -ge 0 -and $power.BatteryLifePercent -le 1) {[int][Math]::Round(100*$power.BatteryLifePercent)} else {$null})}
+}
+function Observe-Charger($power) {
+ if (!$power -or $power.present -ne $true -or $power.online -isnot [bool]) {return $false}
+ $before=$script:chargerComplete
+ $script:chargerSeen[[string]$power.online]=$true
+ $script:chargerComplete=$script:chargerSeen.ContainsKey('True') -and $script:chargerSeen.ContainsKey('False')
+ return ($script:chargerComplete -and !$before)
+}
+function Charger-Row {
+ if ($script:chargerComplete) {return (Row 'PRUEBA CARGADOR' '✓ OK · conexión y desconexión detectadas' 'good')}
+ return (Row 'PRUEBA CARGADOR' 'Pendiente · conecta y desconecta el cargador')
 }
 function Convert-LiveBatteryRows($rows,$power) {
  if (!$rows.Count -or !$power -or $power.present -eq $false -or $null -eq $power.online) {return ,@($rows)}
@@ -321,7 +332,7 @@ function Lines($name) {
         } catch { $rows+=Row 'PANTALLA' 'Resolución no disponible' }
         return ,$rows
     }
-    if ($script:data.ContainsKey($name)) {if ($name -eq 'Bateria' -and !$Demo) {return (Convert-LiveBatteryRows @($script:data[$name].Rows) $script:livePower)};return ,@($script:data[$name].Rows)}
+    if ($script:data.ContainsKey($name)) {if ($name -eq 'Bateria' -and !$Demo) {$rows=Convert-LiveBatteryRows @($script:data[$name].Rows) $script:livePower;return ,@($rows+@((Charger-Row)))};return ,@($script:data[$name].Rows)}
     return ,@((Row '' 'Consultando…'))
 }
 function Display-Text($row) {
@@ -697,7 +708,6 @@ $panel.Add_Paint({
              $bw=($leftW-5*($modes.Count-1))/$modes.Count
             $testRect=Rect $x ($h-29) $bw 23
             Button $g $labels[$i] $testRect ('test-'+$modes[$i])
-            if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
             $x+=$bw+5
         }
         Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
@@ -782,6 +792,7 @@ $timer.Add_Tick({
     if (!$Demo -and $script:ticks % 4 -eq 0) {
         try {
             $power=Read-LivePower
+            if (Observe-Charger $power) {Write-AuditLog 'cargador' 'PRUEBA CARGADOR: OK · conexión y desconexión detectadas; no evalúa salud ni autonomía';$changed=$true}
             if (($power | ConvertTo-Json -Compress) -ne ($script:livePower | ConvertTo-Json -Compress)) {
                 if (!$script:livePower -or $power.online -ne $script:livePower.online) {Write-AuditLog 'alimentacion' ('Cargador conectado: '+$power.online)}
                 $script:livePower=$power;$changed=$true
