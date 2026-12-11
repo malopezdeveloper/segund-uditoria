@@ -2,6 +2,10 @@
 
 Aplicación Windows para fotografiar la información del equipo durante la auditoría de salida, antes de calidad. Pantalla completa, iconos vectoriales, texto grande en negrita y una línea por concepto o dispositivo. No cambia la configuración ni instala licencias.
 
+## Pruebas visibles en modo foto
+
+En Python y PowerShell se conservan los botones inferiores izquierdos de pantalla, audio, teclado, webcam, micrófono, touchpad (si existe), Wi-Fi, Bluetooth y auditoría avanzada. Se pueden abrir las pruebas y al cerrarlas se vuelve a la pantalla principal en modo foto. La captura PNG incluye esos botones y sus resultados visibles. Los controles de edición, los botones +, actualización, apagado y las acciones centrales/derechas permanecen ocultos. F8 o Escape permiten salir del modo foto.
+
 ## Actualizar toda la información
 
 El botón **↻ Actualizar**, arriba a la derecha junto al icono del equipo, vuelve a consultar equipo, licencia/activación, RAM, discos/SMART, batería, webcam y detección de puertos. También renueva entradas/periféricos y resolución. Muestra **Actualizando…** mientras recopila; conserva los datos anteriores hasta recibir los nuevos. No borra checks de puertos, valoraciones, selección de modelo, etiquetas de licencia ni tamaños de letra. No duplica trabajadores que sigan consultando hardware. En modo foto se oculta; la demostración no consulta el equipo anfitrión. Disponible en Python y PowerShell; el EXE requiere recompilar.
@@ -73,7 +77,7 @@ Para revisar el diseño con **datos ficticios**, ejecuta `Engine/demo.cmd`. La v
 - **Esc**: salir (en modo foto, primero vuelve a la vista normal).
 - **+** en cada sección (equipo, licencia, batería, pantalla, RAM, discos y puertos): aumenta su letra de forma independiente. Su tarjeta puede crecer y las demás se recolocan; el límite mantiene todos los datos en una sola pantalla, sin reducir la letra de las otras secciones. Si se reduce la ventana, los aumentos se limitan al espacio disponible. Los cambios duran esta sesión.
 - El botón **Modo foto** parpadea suavemente para localizarlo.
-- **F8** o **Modo foto**: ocultar controles, botones + y cursor para fotografiar; F8 vuelve a mostrarlos.
+- **F8** o **Modo foto**: ocultar controles de edición y botones + para fotografiar; las pruebas de la izquierda siguen visibles y utilizables. F8 vuelve a mostrar los demás controles.
 - **F11**: alternar entre pantalla completa y ventana.
 - El icono de la esquina superior derecha representa el dispositivo detectado. Púlsalo para elegir **portátil, sobremesa, mini PC, tablet o móvil**; es una corrección visual durante la sesión. Los avisos de consulta y de incidencias siguen visibles cuando corresponde, pero se elimina el texto «Datos recopilados». El aviso DEMO se conserva.
 
@@ -173,7 +177,7 @@ Sin aportar certificados ni cuentas, el compilador genera y añade una **firma A
 
 ## Capturas al activar modo foto
 
-Al entrar en **Modo foto** (botón o F8) se ocultan los controles y después se guarda automáticamente una imagen PNG de la ventana de auditoría. En pantalla completa corresponde a la pantalla de la aplicación; no captura otras ventanas ni monitores.
+Al entrar en **Modo foto** (botón o F8) se ocultan los controles de edición, conservando las pruebas de abajo a la izquierda, y después se guarda automáticamente una imagen PNG de la ventana de auditoría. En pantalla completa corresponde a la pantalla de la aplicación; no captura otras ventanas ni monitores.
 
 La carpeta **`snapshoot`** se crea sólo si no existe, **junto al EXE real**, no en el temporal de PyInstaller. Ejecutando el código Python, queda junto a `main.py`. Ejemplo: `E:\SegundaAuditoria.exe` guarda en `E:\snapshoot\SN_2026-12-01_23-20-45_123.png`. La fecha y hora son las de la foto, con milisegundos; si ya existe un nombre, añade un sufijo sin sobrescribir. Los caracteres del SN incompatibles con Windows se sustituyen por `_`.
 
@@ -435,7 +439,7 @@ Al entrar se abre **Arranque y comprobaciones iniciales** y comienza el recorrid
 
 En **Arranque** se muestra el arranque de Windows publicado por el sistema. El resultado detallado del POST figura como no disponible; la ejecución de Windows no lo sustituye. El ámbito de checksum (firmware, Windows o disco) sigue pendiente de concretar, por lo que no se muestra un checksum inventado ni un aprobado de integridad.
 
-El teclado ofrece **Portátil sin numérico**, **Portátil con numérico** y **Sobremesa completo**, con teclas colocadas espacialmente y bloques de navegación/flechas/numérico. Las etiquetas son referencia española ISO: el cuadro permite comprobar la escritura real. Se utilizan scan codes para separar Intro principal/numérico, modificadores y navegación del bloque numérico, incluso con Bloq Num desactivado. Amarillo indica pulsación; verde, tecla observada. Esc se puede probar sin cerrar esta ventana. Fn puede no producir eventos y no se supone comprobada. No se guarda el texto escrito.
+El teclado ofrece **Portátil sin numérico**, **Portátil con numérico** y **Sobremesa completo**, con teclas colocadas espacialmente y bloques de navegación/flechas/numérico. Las etiquetas son referencia española ISO: el cuadro permite comprobar la escritura real. Se utilizan scan codes para separar Intro principal/numérico, modificadores y navegación del bloque numérico, incluso con Bloq Num desactivado. Amarillo indica pulsación; verde, tecla observada. Esc se puede probar sin cerrar esta ventana. Fn puede no producir eventos y no se supone comprobada. No se guarda el texto escrito. También incluye **Sin tecla < > entre Mayús (Shift) y Z** en cualquiera de las tres distribuciones: elimina la tecla ISO adicional (scan code 86) y alarga el Shift izquierdo, sin dejar un hueco. No cambia la distribución de Windows; el cuadro de escritura muestra los caracteres reales. Las teclas no presentes en la variante elegida no se suman al registro de teclas observadas.
 
 En la pantalla principal **Probar puertos** ocupa el centro inferior y utiliza exactamente la misma prueba y sincronización de conectores que avanzada. **Dispositivos** queda en el extremo derecho, Modo foto a su izquierda y Wi-Fi/Bluetooth en el grupo izquierdo. Las ventanas individuales también utilizan los símbolos grandes ✓ / ✕ y vuelven a la pantalla principal al valorar.
 

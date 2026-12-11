@@ -592,7 +592,7 @@ function Set-Photo($enabled) {
     if (!$enabled) {$snapshotTimer.Stop()}
     if ($entering) {$snapshotTimer.Start()}
     $script:photo=$enabled;$script:hover='';$script:labelHover=''
-    if ($enabled) {[Windows.Forms.Cursor]::Hide()} else {[Windows.Forms.Cursor]::Show();$panel.Cursor=[Windows.Forms.Cursors]::Default}
+    $panel.Cursor=[Windows.Forms.Cursors]::Default
     $panel.Invalidate()
 }
 function Show-LicenseMenu($point,$key) {
@@ -687,6 +687,7 @@ $panel.Add_Paint({
         $g.DrawArc($pen,($power.X+11),($power.Y+11),26,26,-50,280)
         $g.DrawLine($pen,($power.X+24),($power.Y+7),($power.X+24),($power.Y+24));$pen.Dispose()
         Hit 'power' '' $power
+    }
         $modes=@('pantalla','audio','teclado','webcam','microfono');if ((Get-OptionalHardware).touchpad -eq $true) {$modes+='touchpad'};$modes+=@('wifi','bluetooth')
         $names=@{pantalla='▣ Pantalla';audio='♫ Audio';teclado='⌨ Teclado';webcam='◉ Webcam';microfono='● Micrófono';touchpad='Touchpad';wifi='Wi-Fi';bluetooth='Bluetooth'};$labels=@($modes | ForEach-Object {$names[$_]})
         $inventory=Rect (($w-128)/2) ($h-29) 128 23
@@ -699,18 +700,18 @@ $panel.Add_Paint({
             if ($i -eq 0 -and $script:blink) {Border $g $testRect ([Drawing.Color]::Red) 2}
             $x+=$bw+5
         }
+        Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
+    if (!$script:photo) {
         Button $g 'Probar puertos' $inventory 'test-puertos'
         Button $g 'Dispositivos' (Rect ($w-128) ($h-29) 112 23) 'test-inventario'
         $pen=New-Object Drawing.Pen([Drawing.Color]::WhiteSmoke,1)
         $g.DrawRectangle($pen,($inventory.X+5),($inventory.Y+5),12,13)
         foreach ($dy in @(8,11,14)) {$g.DrawLine($pen,($inventory.X+7),($inventory.Y+$dy),($inventory.X+15),($inventory.Y+$dy))};$pen.Dispose()
-        Button $g 'Auditoría avanzada' (Rect 16 ($bottom+$snH/2+2) 160 23) 'test-avanzada'
         $photoRect=Rect ($w-262) ($h-29) 129 23;Button $g 'Modo foto · F8' $photoRect 'photo'
         if ($script:blink) {Border $g $photoRect $script:cyan 2}
     }
 })
 $panel.Add_MouseMove({
-    if ($script:photo) {return}
     # Event coordinates must be captured before a pipeline rebinds $_.
     $point=$_.Location;$hit=$script:hits | Where-Object {$_.Rect.Contains([single]$point.X,[single]$point.Y)} | Select-Object -First 1
     $new='';if ($hit) {$new=$hit.Kind}
@@ -722,9 +723,10 @@ $panel.Add_MouseMove({
 })
 $panel.Add_MouseLeave({$script:hover='';$script:labelHover='';$panel.Invalidate()})
 $panel.Add_MouseClick({
-    if ($script:photo -or $_.Button -ne 'Left') {return}
+    if ($_.Button -ne 'Left') {return}
     $point=$_.Location;$hit=$script:hits | Where-Object {$_.Rect.Contains([single]$point.X,[single]$point.Y)} | Select-Object -First 1
     if (!$hit) {return}
+    if ($script:photo -and $hit.Kind -notlike 'test-*') {return}
     switch ($hit.Kind) {
         'photo' {Set-Photo $true}
         'refresh' {Refresh-AllInfo}
@@ -886,5 +888,5 @@ try {
 }
 $form.Add_Shown({$timer.Start();$form.Activate()})
 try {[void]$form.ShowDialog()} finally {
-    if ($script:photo) {[Windows.Forms.Cursor]::Show()};$snapshotTimer.Dispose();$timer.Dispose();$tip.Dispose();if ($script:ping -and (!$script:pingTask -or $script:pingTask.IsCompleted)) {$script:ping.Dispose()};$form.Dispose()
+    $snapshotTimer.Dispose();$timer.Dispose();$tip.Dispose();if ($script:ping -and (!$script:pingTask -or $script:pingTask.IsCompleted)) {$script:ping.Dispose()};$form.Dispose()
 }

@@ -279,7 +279,9 @@ class AuditWindow(QWidget):
 
     def mouseMoveEvent(self, event):
         if self.photo_mode:
-            self.setCursor(Qt.CursorShape.BlankCursor)
+            hit=any(rect.contains(event.position()) for _,rect in self.test_rects)
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hit else Qt.CursorShape.ArrowCursor)
+            self.setToolTip('Abrir prueba' if hit else '')
             return
         point = event.position()
         net_hover=self.internet_rect.contains(point)
@@ -330,13 +332,13 @@ class AuditWindow(QWidget):
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
-        if self.photo_mode:
-            event.accept()
-            return
         if event.button() == Qt.MouseButton.LeftButton:
             for mode,rect in self.test_rects:
                 if rect.contains(event.position()):
                     self.manual_tests.start(mode);event.accept();return
+        if self.photo_mode:
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self.photo_button_rect.contains(event.position()):
             self.set_photo_mode(True)
             event.accept()
@@ -684,7 +686,7 @@ class AuditWindow(QWidget):
         else:
             self.blink_timer.start()
         self.editor_hide_timer.stop()
-        self.setCursor(Qt.CursorShape.BlankCursor if self.photo_mode else Qt.CursorShape.ArrowCursor)
+        self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
 
     def capture_photo(self):
@@ -957,8 +959,7 @@ class AuditWindow(QWidget):
                     y+=line_h
         self.photo_button_rect=QRectF()
         self.test_rects=[]
-        if not self.photo_mode:
-            self.paint_controls(p,margin)
+        self.paint_controls(p,margin)
         p.end()
 
     def paint_row(self,p,row,rect,size,columns=None,label_width=None):
@@ -1110,6 +1111,13 @@ class AuditWindow(QWidget):
                 p.drawText(button.adjusted(16,0,0,0),Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,'Pantalla'))
             else:p.drawText(button,Qt.AlignmentFlag.AlignCenter,label)
             x+=widths[i]+gap
+        for mode,label,button in (
+                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22)),):
+            self.test_rects.append((mode,button))
+            p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode==mode else QColor('#1b344a'))
+            p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(self.test_result_color(mode))
+            p.drawText(button,Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,label))
+        if self.photo_mode:return
         self.test_rects.append(('puertos',inventory))
         p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode=='puertos' else QColor('#1b344a'))
         p.drawRoundedRect(inventory,4,4)
@@ -1124,12 +1132,6 @@ class AuditWindow(QWidget):
         self.test_rects.append(('inventario',right_inventory))
         p.setPen(QPen(BORDER,1));p.setBrush(QColor('#1b344a'));p.drawRoundedRect(right_inventory,4,4)
         p.setPen(INK);p.drawText(right_inventory,Qt.AlignmentFlag.AlignCenter,'Dispositivos')
-        for mode,label,button in (
-                ('avanzada','Auditoría avanzada',QRectF(rect.x(),self.last_sn_rects[-1].center().y()+2,160,22)),):
-            self.test_rects.append((mode,button))
-            p.setPen(QPen(CYAN,1));p.setBrush(QColor('#234052') if self.manual_tests.mode==mode else QColor('#1b344a'))
-            p.drawRoundedRect(button,4,4);p.setFont(font(11));p.setPen(self.test_result_color(mode))
-            p.drawText(button,Qt.AlignmentFlag.AlignCenter,self.test_result_label(mode,label))
         self.photo_button_rect=QRectF(right_inventory.left()-gap-photo_width,rect.y(),photo_width,22)
         p.setPen(QPen(CYAN if self.photo_blink else BORDER,1));p.setBrush(QColor('#28665e') if self.photo_blink else QColor('#1b344a'))
         p.drawRoundedRect(self.photo_button_rect,5,5)

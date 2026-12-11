@@ -62,10 +62,10 @@ class NativeTestLaunchTests(unittest.TestCase):
         with patch('sys.frozen',True,create=True),patch('sys._MEIPASS','C:/bundle',create=True):
             self.assertEqual(helper_path(),Path('C:/bundle/manual_tests/pruebas_hardware.ps1'))
 
-    def test_click_launch_and_photo_hides_all_test_hit_areas(self):
+    def test_click_launch_and_photo_keeps_left_tests_visible_and_clickable(self):
         w=AuditWindow(sections(True));w.resize(1366,768);w.show();self.app.processEvents()
         try:
-            self.assertEqual([mode for mode,_ in w.test_rects],[m for m,_ in w.available_test_modes()])
+            self.assertCountEqual([mode for mode,_ in w.test_rects],[m for m,_ in w.available_test_modes()])
             ports=next(r for mode,r in w.test_rects if mode=='puertos')
             inventory=next(r for mode,r in w.test_rects if mode=='inventario')
             self.assertEqual(ports.center().x(),w.width()/2)
@@ -77,7 +77,12 @@ class NativeTestLaunchTests(unittest.TestCase):
                     QTest.mouseClick(w,Qt.MouseButton.LeftButton,pos=rect.center().toPoint())
                     start.assert_called_with(mode)
             w.set_photo_mode(True);self.app.processEvents()
-            self.assertEqual(w.test_rects,[])
+            expected={m for m,_ in w.available_test_modes()}-{'puertos','inventario'}
+            self.assertEqual({m for m,_ in w.test_rects},expected)
+            self.assertTrue(w.photo_button_rect.isEmpty());self.assertEqual(w.font_buttons,[])
+            with patch.object(w.manual_tests,'start') as start:
+                for mode,rect in w.test_rects:
+                    QTest.mouseClick(w,Qt.MouseButton.LeftButton,pos=rect.center().toPoint());start.assert_called_with(mode)
             w.set_photo_mode(False);self.app.processEvents();self.assertEqual(len(w.test_rects),len(w.available_test_modes()))
         finally:w.close()
 

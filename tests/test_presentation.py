@@ -62,7 +62,7 @@ class PresentationTests(unittest.TestCase):
         self.assertTrue(w.port_config_rect.isEmpty())
         self.assertTrue(w.photo_button_rect.isEmpty())
         self.assertEqual(w.port_hit_rects,[])
-        self.assertEqual(w.cursor().shape(),Qt.CursorShape.BlankCursor)
+        self.assertEqual(w.cursor().shape(),Qt.CursorShape.ArrowCursor)
         self.assertEqual(w.data,before)
         self.assertEqual(w.snapshot_time,timestamp)
         self.assertIn('DEMO',w.collection_badge()[0])

@@ -109,7 +109,11 @@ Write-Output 'Puertos: identidad, ambigüedad, correlación única, inserciones,
 
 # Three spatial keyboard layouts: no duplicate physical identity or overlapping key caps.
 for($mode=0;$mode -lt 3;$mode++) {
- $caps=[ClassicKeyboard]::Build($mode)
+ foreach($iso in @($true,$false)) {
+ $caps=[ClassicKeyboard]::Build($mode,$iso)
+ $extra=@($caps | Where-Object {$_.Scan -eq 86});if($extra.Count -ne $(if($iso){1}else{0})){throw 'Variante con/sin tecla ISO incorrecta'}
+ $shift=$caps | Where-Object {$_.Scan -eq 42};$z=$caps | Where-Object {$_.Scan -eq 44}
+ if([Math]::Abs($shift.W-$(if($iso){1.25}else{2.25})) -gt .001 -or (!$iso -and [Math]::Abs($shift.X+$shift.W-$z.X) -gt .001)){throw 'Shift largo no ocupa espacio de tecla ausente'}
  $ids=@($caps | ForEach-Object {$_.Id})
  if(@($ids | Select-Object -Unique).Count -ne $ids.Count){throw "Identidad física de teclado duplicada: $mode"}
  for($i=0;$i -lt $caps.Count;$i++){for($j=$i+1;$j -lt $caps.Count;$j++){
@@ -119,8 +123,9 @@ for($mode=0;$mode -lt 3;$mode++) {
  $numeric=@($caps | Where-Object {$_.Scan -eq 28 -and $_.Extended})
  if(($mode -eq 0 -and $numeric.Count) -or ($mode -ne 0 -and $numeric.Count -ne 1)){throw 'Distribución numérica incorrecta'}
 }
+}
 if([ClassicKeyboard]::Token(28,$true) -eq [ClassicKeyboard]::Token(28,$false)){throw 'Intro numérico y principal se confunden'}
-Write-Output 'Teclado: tres distribuciones físicas sin solapamientos, identidades únicas y bloque numérico separado.'
+Write-Output 'Teclado: seis variantes (tres distribuciones con/sin tecla ISO), Shift largo sin huecos, sin solapamientos ni identidades duplicadas.'
 
 # Single-list automatic credits: one external socket, one retained result; internal functions and hub children do not multiply counts.
 $context=[AuditContext]::new();$context.Ports=[AuditPort[]]@([AuditPort]@{Label='USB-A 1';Kind='USB-A'},[AuditPort]@{Label='USB-A 2';Kind='USB-A'},[AuditPort]@{Label='USB-A 3';Kind='USB-A'},[AuditPort]@{Label='USB-C 1';Kind='USB-C'})
