@@ -1,3 +1,4 @@
+from tests.qt_helpers import move_mouse
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import unittest
@@ -59,7 +60,7 @@ class SystemActionTests(unittest.TestCase):
         rect=w.shutdown_rect
         before=w.grab().toImage()
         with patch.object(w,'request_shutdown') as shutdown:
-            QTest.mouseMove(w,rect.center().toPoint());self.app.processEvents()
+            move_mouse(w,rect.center().toPoint());self.app.processEvents()
             self.assertTrue(w.shutdown_hover)
             self.assertEqual(w.cursor().shape(),Qt.CursorShape.PointingHandCursor)
             after=w.grab().toImage()
@@ -69,6 +70,6 @@ class SystemActionTests(unittest.TestCase):
                            for y in range(int(rect.top()),int(rect.bottom())))
             self.assertGreater(red(after),red(before))
             shutdown.assert_not_called()
-            QTest.mouseMove(w,rect.topLeft().toPoint()-QPoint(20,20))
+            move_mouse(w,rect.topLeft().toPoint()-QPoint(20,20))
             self.app.processEvents();self.assertFalse(w.shutdown_hover)
         w.close()

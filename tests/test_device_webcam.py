@@ -1,3 +1,4 @@
+from tests.qt_helpers import move_mouse
 import os
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import unittest
@@ -55,7 +56,7 @@ class DeviceWebcamTests(unittest.TestCase):
         labels=[row.label for _,row in w.last_text_rects]
         self.assertGreater(labels.index('WEBCAM 1'),labels.index('PANTALLA 1'))
         w.internet.set_state('ok')
-        QTest.mouseMove(w,w.internet_rect.center().toPoint());self.app.processEvents()
+        move_mouse(w,w.internet_rect.center().toPoint());self.app.processEvents()
         self.assertTrue(w.internet_hover)
         self.assertEqual(w.internet.state,'ok')
         image=w.grab().toImage();rect=w.internet_rect
@@ -64,6 +65,6 @@ class DeviceWebcamTests(unittest.TestCase):
                   for x in range(int(rect.right()-20),int(rect.right()-2))
                   for y in range(int(rect.top()),int(rect.bottom())))
         self.assertGreater(green,0)
-        QTest.mouseMove(w,QPoint(5,5));self.app.processEvents()
+        move_mouse(w,QPoint(5,5));self.app.processEvents()
         self.assertFalse(w.internet_hover)
         w.close()

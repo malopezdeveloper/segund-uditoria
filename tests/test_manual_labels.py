@@ -1,3 +1,4 @@
+from tests.qt_helpers import move_mouse
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import unittest
@@ -53,9 +54,9 @@ class ManualLabelTests(unittest.TestCase):
 
     def hover(self):
         w = self.window
-        QTest.mouseMove(w, QPoint(10, w.height() - 15))
+        move_mouse(w, QPoint(10, w.height() - 15))
         self.app.processEvents()
-        QTest.mouseMove(w, w.registry_row_rect.center().toPoint())
+        move_mouse(w, w.registry_row_rect.center().toPoint())
         self.app.processEvents()
         self.assertTrue(w.label_editor.isVisible())
         return w.label_editor.combo
@@ -94,7 +95,7 @@ class ManualLabelTests(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(self.shown_registry().label, 'CLAVE CMAR')
         self.assertFalse(self.window.label_editor.isVisible())
-        QTest.mouseMove(self.window, self.window.registry_row_rect.center().toPoint())
+        move_mouse(self.window, self.window.registry_row_rect.center().toPoint())
         self.app.processEvents()
         self.assertFalse(self.window.label_editor.isVisible())
 
@@ -129,7 +130,7 @@ class ManualLabelTests(unittest.TestCase):
     def test_leaving_without_editing_dismisses_selector(self):
         self.hover()
         self.window.setFocus()
-        QTest.mouseMove(self.window, QPoint(10, self.window.height() - 15))
+        move_mouse(self.window, QPoint(10, self.window.height() - 15))
         QTest.qWait(300)
         self.app.processEvents()
         self.assertFalse(self.window.label_editor.isVisible())
@@ -166,7 +167,7 @@ class ManualLabelTests(unittest.TestCase):
         self.window.update()
         self.app.processEvents()
         self.assertTrue(self.window.registry_row_rect.isEmpty())
-        QTest.mouseMove(self.window, QPoint(300, 250))
+        move_mouse(self.window, QPoint(300, 250))
         self.app.processEvents()
         self.assertFalse(self.window.label_editor.isVisible())
 
