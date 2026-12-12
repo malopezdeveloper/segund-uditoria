@@ -1,9 +1,10 @@
-﻿# Validación de compilación y separación estéreo; no abre ventanas ni activa cámara/red.
+﻿﻿# Validación de compilación y separación estéreo; no abre ventanas ni activa cámara/red.
 $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT') {throw 'Esta prueba de compilación requiere Windows PowerShell 5.1 en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-Add-Type -Path @((Join-Path $root 'Scripts/keyboard_layout.cs'),(Join-Path $root 'Scripts/hardware_tests.cs'),(Join-Path $root 'Scripts/advanced_tests.cs'),(Join-Path $root 'Scripts/gpu_benchmark.cs'),(Join-Path $root 'Scripts/test_automation.cs'),(Join-Path $root 'Scripts/optional_hardware.cs'),(Join-Path $root 'Scripts/audit_context.cs'),(Join-Path $root 'Scripts/component_info.cs'),(Join-Path $root 'Scripts/usb_socket.cs'),(Join-Path $root 'Scripts/audit_ports.cs'),(Join-Path $root 'Scripts/component_summary.cs'),(Join-Path $root 'Scripts/display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+$sources=@((Get-Content (Join-Path $root 'Scripts/motor_fuentes.json') -Raw | ConvertFrom-Json).sources | ForEach-Object {Join-Path $root ('Scripts/'+$_)})
+Add-Type -Path $sources -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 $mono=[byte[]]@(1,0,254,255)
 foreach ($right in @($true,$false)) {
  $wave=[ChannelAudio]::CreateWave($mono,$right)
@@ -281,3 +282,19 @@ try {
  if([Runtime.InteropServices.Marshal]::SizeOf([type]$iface) -ne 532 -or [Runtime.InteropServices.Marshal]::SizeOf([type]$network) -ne 628){throw 'ABI WLAN incorrecta'}
 } finally {[AuditTestLog]::PathName=$previousLog;[IO.Directory]::Delete($tmp,$true)}
 Write-Output 'Automatización: credenciales portátiles, cifrado, renovación/borrado, perfil temporal XML y ABI WLAN correctos. Falta hardware Windows.'
+
+if(![AdvancedChecks]::ValidResult('OK (automático)')){throw 'No admite resultado automático'}
+function Get-CimInstance {param($ClassName,$OperationTimeoutSec) [pscustomobject]@{InterfaceType='USB';PNPDeviceID='USBSTOR\X';MediaType='Fixed';SerialNumber='BRIDGE'}}
+function Get-PhysicalDisk {
+ @([pscustomobject]@{FriendlyName='InternalOnly';SerialNumber='INTERNAL';BusType=17;HealthStatus='Healthy'},
+ [pscustomobject]@{FriendlyName='UsbNumeric';SerialNumber='USB';BusType=7;HealthStatus='Healthy'},
+ [pscustomobject]@{FriendlyName='SdCard';SerialNumber='SD';BusType='SD';HealthStatus='Healthy'},
+ [pscustomobject]@{FriendlyName='UsbBridge';SerialNumber='BRIDGE';BusType='SCSI';HealthStatus='Healthy'})
+}
+function Get-StorageReliabilityCounter {param([Parameter(ValueFromPipeline=$true)]$disk)process{[pscustomobject]@{Wear=10}}}
+$diskOutput=Invoke-Expression ([StorageAudit]::Command) | Out-String
+if($diskOutput -notmatch 'InternalOnly' -or $diskOutput -match 'UsbNumeric|SdCard|UsbBridge'){throw 'Diagnóstico incluye almacenamiento externo'}
+$decisionJson='{"version":1,"serial":"T","test_results":[{"version":1,"test":"wifi","verdict":"OK","method":"automatic","evidence":"enlace","recorded_utc":"2026-12-12T12:00:00Z"}]}'
+$decisionContext=[AuditContext]::ParseBase64([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($decisionJson)))
+if($decisionContext.TestResults[0].Method -ne 'automatic'){throw 'Contexto pierde origen de prueba'}
+Write-Output 'Resultados automáticos preservados; discos excluyen USB numérico, SD y puentes USB/SCSI.'

@@ -28,3 +28,6 @@ perfiles_puertos.json*
 # Portable audit hotspot secrets (never commit either file).
 wifi_auditoria.enc
 wifi_auditoria.key
+# Generated native engine (built for the USB package, not committed).
+AuditHardware.dll
+AuditHardware.dll.json

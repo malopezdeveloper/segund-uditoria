@@ -62,9 +62,16 @@ def resolve(raw,device,battery_present=False,overrides=None):
 
 class PresenceProbe:
     """One COM worker at a time; late/failed reads never block the UI or become a PASS."""
-    def __init__(self):self.queue=Queue();self.worker=None;self.next=0;self.started=0;self.warned=False;self.last=None
+    def __init__(self):
+        import sys
+        self.queue=Queue();self.worker=None;self.next=0;self.started=0;self.warned=False;self.last=None
+        self.process_reader=None
+        if sys.platform=='win32':
+            from .workers import ProcessReader
+            self.process_reader=ProcessReader('opcionales')
     def refresh(self):self.next=0
     def poll(self):
+        if self.process_reader is not None:return self._poll_process()
         result=None
         while True:
             try:result=self.queue.get_nowait()
@@ -85,3 +92,17 @@ class PresenceProbe:
         if signature!=self.last:
             logging.info('Hardware opcional: %s',result);self.last=signature
         self.queue.put(result)
+
+    def _poll_process(self):
+        reader=self.process_reader;result=None;now=monotonic()
+        for kind,name,value in reader.drain():
+            if kind=='value':result=value
+            elif kind=='error':result={'touchpad':None,'battery':None,'external_power':None,'pending':False,'errors':[value]}
+        if reader.busy and now-reader.started>=20:
+            reader.close();self.next=now+12
+            logging.warning('Hardware opcional: proveedor detenido al agotar tiempo')
+        if not reader.busy and now>=self.next:reader.start();self.next=now+12
+        return result
+
+    def close(self):
+        if self.process_reader is not None:self.process_reader.close()

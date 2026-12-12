@@ -1,4 +1,4 @@
-﻿# Pruebas manuales compartidas por EXE y PowerShell. No modificar configuración de hardware.
+﻿﻿# Pruebas manuales compartidas por EXE y PowerShell. No modificar configuración de hardware.
 param(
  [Parameter(Mandatory=$true)][ValidateSet('puertos','touchpad','pantalla','audio','teclado','webcam','wifi','bluetooth','inventario','microfono','avanzada','informe','portwatch')][string]$Mode,
  [Parameter(Mandatory=$true)][string]$LogPath,
@@ -14,7 +14,8 @@ try {
  $encodedSnapshot=$null
  if ($Mode -in @('avanzada','puertos','informe','portwatch') -and $SnapshotStdin) {$encodedSnapshot=[Console]::In.ReadLine()}
  Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
- Add-Type -Path @((Join-Path $PSScriptRoot 'keyboard_layout.cs'),(Join-Path $PSScriptRoot 'hardware_tests.cs'),(Join-Path $PSScriptRoot 'advanced_tests.cs'),(Join-Path $PSScriptRoot 'gpu_benchmark.cs'),(Join-Path $PSScriptRoot 'test_automation.cs'),(Join-Path $PSScriptRoot 'optional_hardware.cs'),(Join-Path $PSScriptRoot 'audit_context.cs'),(Join-Path $PSScriptRoot 'component_info.cs'),(Join-Path $PSScriptRoot 'usb_socket.cs'),(Join-Path $PSScriptRoot 'audit_ports.cs'),(Join-Path $PSScriptRoot 'component_summary.cs'),(Join-Path $PSScriptRoot 'display_native.cs')) -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
+ . (Join-Path $PSScriptRoot 'cargar_motor.ps1')
+ [void](Import-AuditEngine -SourceDirectory $PSScriptRoot)
  [PortsTestForm]::CatalogNames=[string[]]@((Get-Content (Join-Path $PSScriptRoot 'catalogos.json') -Raw -Encoding UTF8 | ConvertFrom-Json).ports)
  [AuditTestLog]::PathName=$LogPath;[AuditTestLog]::Session=$SessionId
  if ($Mode -in @('avanzada','puertos','informe','portwatch') -and $SnapshotStdin) {

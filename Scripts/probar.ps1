@@ -5,7 +5,7 @@ function Check($condition,$name) {
     if (!$condition) {throw "FALLO: $name"}
     $script:passed++;Write-Output "OK: $name"
 }
-foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','modelos.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','comprobar_activacion.ps1','probar.ps1')) {
+foreach ($file in @('sn.ps1','recopilar.ps1','interfaz.ps1','capturas.ps1','diagnostico.ps1','firmware.ps1','video.ps1','perfiles.ps1','modelos.ps1','red_puertos.ps1','smart.ps1','pruebas_hardware.ps1','cargar_motor.ps1','recolector_proceso.ps1','trabajador_aislado.ps1','comprobar_activacion.ps1','probar.ps1')) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $file),[ref]$tokens,[ref]$errors)
     Check ($errors.Count -eq 0) "Sintaxis $file"

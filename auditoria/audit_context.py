@@ -31,6 +31,7 @@ def window_context(window):
     sections.append({'key':'puertos','title':'PUERTOS Y CONEXIÓN','status':window.ports.detection_state,'rows':rows})
     return {'port_discovery_only':not bool(window.model_entry),'optional':window.optional_hardware(),'version':1,'serial':str(window.serial_number()),'device':DEVICE_TYPES.get(window.current_device(),str(window.current_device())),
         'captured':datetime.now().isoformat(timespec='seconds'),'sections':sections,
+        'test_results':[result.document() for result in window.manual_tests.result_details.values()],
         'port_verdict':window.ports.audit_result,
         'ports':[{'label':p.label,'kind':p.kind,'verified':window.ports.checked(p),
                   'evidence':(window.ports.verification or {}).get(p.label,{}).get('evidence',''),

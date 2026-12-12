@@ -8,7 +8,7 @@ public class AuditPanel : Panel {
 }
 '@ -ReferencedAssemblies @('System.Windows.Forms','System.Drawing')
 try {[void][AuditDpi]::SetProcessDPIAware()} catch {}
-$script:testResults=@{}
+$script:testResults=@{};$script:testResultDetails=@{}
 $script:portVerification=$null;$script:manualOutputTask=$null
 $script:manualProcess=$null;$script:manualMode='';$script:manualStarted=$null
 $script:data=@{};$script:jobs=@();$script:hits=@();$script:boost=@{}
@@ -81,9 +81,19 @@ function Get-AdvancedContext {
     $ports+=@{label='Internet (ping)';value=(@{idle='Sin comprobar';running='Comprobando';ok='Respuesta recibida';failed='Sin respuesta'}[$script:net]);tone='info'}
     $sections+=@{key='puertos';title='PUERTOS Y CONEXIÓN';status='ready';rows=@($ports)}
     $definitions=@();foreach ($p in (Ports)) {$v=$null;if ($null -ne $script:portVerification) {$v=$script:portVerification[$p.Name]};$definitions+=@{label=$p.Name;kind=$p.Kind;verified=[bool]($v -and $v.verified);evidence=$(if ($v) {$v.evidence} else {''});display=$(if ($v) {$v.display} else {$null});socket=$(if ($v) {$v.socket} else {$null});location=$(if ($v) {$v.location} else {$null});stable_socket=[bool]($v -and $v.stable_socket)}}
-    return @{port_discovery_only=(!$script:modelEntry);optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
+    return @{test_results=@($script:testResultDetails.Values);port_discovery_only=(!$script:modelEntry);optional=(Get-OptionalHardware);version=1;serial=[string]$script:sn;device=(Device);captured=(Get-Date -Format 's');sections=@($sections);ports=@($definitions);port_verdict=$(if ($script:testResults) {$script:testResults['puertos']} else {''})}
 }
 function Receive-PortResult([string]$line) {
+    if ($line.StartsWith('AUDIT_RESULT:')) {
+     try {
+      if($line.Length -gt 16384){throw 'Resultado demasiado grande'}
+      $r=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($line.Substring(13))) | ConvertFrom-Json
+      if($r.version -ne 1 -or $r.method -notin @('manual','automatic') -or $r.verdict -notin @('OK','F') -or !$r.test -or $r.test.Length -gt 80 -or $r.evidence.Length -gt 2000){throw 'Resultado incompatible'}
+      $script:testResultDetails[$r.test]=$r
+      Write-AuditLog $r.test ('Resultado='+$r.verdict+'; origen='+$r.method)
+     } catch {Write-AuditLog 'resultado' 'Paquete rechazado.' $_ 'WARN'}
+     return
+    }
     if (!$line.StartsWith('AUDIT_PORTS:')) {return}
     try {
         if ($line.Length -gt 1MB) {throw 'Paquete de puertos demasiado grande'}
@@ -179,16 +189,16 @@ function Start-ManualTest($mode) {
         if (!(Test-Path -LiteralPath $helper)) {throw 'Falta pruebas_hardware.ps1. Copia Scripts completo.'}
         # Windows paths cannot contain double quotes; quoted arguments preserve USB paths with spaces.
         $arguments='-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File "'+$helper+'" -Mode '+$mode+' -LogPath "'+$script:AuditLogPath+'" -SessionId '+$script:AuditSession
-        if ($mode -in @('avanzada','puertos')) {
+        if ($mode -in @('avanzada','puertos','wifi','bluetooth','pantalla','audio','teclado','webcam','microfono','touchpad')) {
             $json=Get-AdvancedContext | ConvertTo-Json -Depth 10 -Compress
             $bytes=[Text.Encoding]::UTF8.GetBytes($json)
             if ($bytes.Length -gt 2MB) {throw 'El resumen de auditoría es demasiado grande.'}
             $start=New-Object Diagnostics.ProcessStartInfo
-            $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe";$start.Arguments=$arguments+' -SnapshotStdin'
+            $start.FileName="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe";$start.Arguments=$arguments+$(if($mode -in @('avanzada','puertos')){' -SnapshotStdin'}else{''})
             $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardInput=$true;$start.RedirectStandardOutput=$true
             $script:manualProcess=New-Object Diagnostics.Process;$script:manualProcess.StartInfo=$start
             [void]$script:manualProcess.Start()
-            $script:manualProcess.StandardInput.WriteLine([Convert]::ToBase64String($bytes));$script:manualProcess.StandardInput.Close()
+            if($mode -in @('avanzada','puertos')){$script:manualProcess.StandardInput.WriteLine([Convert]::ToBase64String($bytes))};$script:manualProcess.StandardInput.Close()
             $script:manualOutputTask=$script:manualProcess.StandardOutput.ReadLineAsync()
         } else {
             $script:manualProcess=Start-Process -FilePath "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList $arguments -WindowStyle Hidden -PassThru
@@ -841,7 +851,7 @@ $timer.Add_Tick({
     }
     if ($script:manualProcess -and $script:manualProcess.HasExited -and !$script:manualOutputTask) {
         $code=$script:manualProcess.ExitCode;Write-AuditLog $script:manualMode ("Prueba cerrada; código="+$code) $null $(if ($code -in @(0,20,21)) {'INFO'} else {'ERROR'})
-        if ($code -in @(20,21)) {$script:testResults[$script:manualMode]=$(if ($code -eq 20) {'OK'} else {'F'});Write-AuditLog $script:manualMode ('VALORACIÓN DEL TÉCNICO: '+$script:testResults[$script:manualMode]);$form.Activate();$changed=$true}
+        if ($code -in @(20,21)) {$script:testResults[$script:manualMode]=$(if ($code -eq 20) {'OK'} else {'F'});Write-AuditLog $script:manualMode ('RESULTADO: '+$script:testResults[$script:manualMode]+'; origen='+$(if($script:testResultDetails.ContainsKey($script:manualMode)){$script:testResultDetails[$script:manualMode].method}else{'manual'}));$form.Activate();$changed=$true}
         if ($code -notin @(0,20,21)) {[void][Windows.Forms.MessageBox]::Show($form,'La prueba no pudo finalizar. Consulta el log del equipo en snapshoot.','Prueba de hardware')}
         $script:manualProcess.Dispose();$script:manualProcess=$null;Set-AuditSerial $script:sn
     }
@@ -918,18 +928,7 @@ if ($Demo) {
     if ($Portatil) {$script:data.Bateria=Result 'Bateria' @((Row 'BATERÍA 1' 'Carga: 86 % | Salud estimada: 88.9 %'),(Row 'ESTADO' 'Cargando | Con cargador'),(Row 'CAPACIDAD' 'Restante: 40 Wh | Máxima: 48 Wh | Diseño: 54 Wh'),(Row 'DATOS' '12 V | 18 W | 1500 mA aprox. | Ciclos: 124'));$script:data.Webcam=Result 'Webcam' @((Row 'WEBCAM 1' 'Integrated Camera | Detectada'))}
     Set-Ports @{'USB-A'=2;'USB-C'=2;'HDMI'=1} $false
 } else {
-    $worker=@'
-param($kind,$helper,$catalogPath,$logPath,$sessionId,$logContext)
-. $helper
-Set-AuditLogContext $logPath $sessionId $logContext
-try {
- $catalog=Get-Content -LiteralPath $catalogPath -Raw -Encoding UTF8 | ConvertFrom-Json
- Get-AuditData $kind $catalog
-} catch {
- Write-AuditLog 'recolector' ("grupo="+$kind) $_ 'ERROR'
- [pscustomobject]@{Kind=$kind;Rows=@(Row '' 'NO DISPONIBLE' 'warning');Meta=@{};Error=$true}
-}
-'@
+    $worker=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'trabajador_aislado.ps1') -Raw -Encoding UTF8
     foreach ($name in @('Equipo','Licencia','RAM','Discos','Bateria','Webcam','Puertos','Opcionales')) {
         $ps=[PowerShell]::Create();[void]$ps.AddScript($worker).AddArgument($name).AddArgument((Join-Path $PSScriptRoot 'recopilar.ps1')).AddArgument((Join-Path $PSScriptRoot 'catalogos.json')).AddArgument($script:AuditLogPath).AddArgument($script:AuditSession).AddArgument($script:AuditLogContext)
         $script:jobs+=[pscustomobject]@{Name=$name;PS=$ps;Handle=$ps.BeginInvoke();Started=[DateTime]::UtcNow;Done=$false}

@@ -36,8 +36,20 @@ def main():
                '--paths', str(ROOT), '--hidden-import', 'win32timezone',
                '--hidden-import', 'win32com.client', '--hidden-import', 'pythoncom',
                '--hidden-import', 'pywintypes']
-    for name in ('pruebas_hardware.ps1','comprobar_activacion.ps1','hardware_tests.cs','keyboard_layout.cs','advanced_tests.cs','gpu_benchmark.cs','test_automation.cs','audit_context.cs','optional_hardware.cs','component_info.cs','audit_ports.cs','usb_socket.cs','component_summary.cs','display_native.cs','diagnostico.ps1','catalogos.json','modelos_puertos.json'):
+    native=work/'native'/'AuditHardware.dll'
+    native.parent.mkdir(parents=True,exist_ok=True)
+    native_build=subprocess.run(['powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(ENGINE/'compilar_motor.ps1'),'-OutputPath',str(native)],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding='utf-8',errors='replace')
+    if native_build.stdout:print(native_build.stdout)
+    if native_build.returncode:
+        (ENGINE/'compilacion.log').write_text(native_build.stdout or 'No se pudo compilar el motor nativo.',encoding='utf-8')
+        return native_build.returncode
+
+    manifest=json.loads((ROOT/'Scripts/motor_fuentes.json').read_text(encoding='utf-8-sig'))
+    assets=['pruebas_hardware.ps1','comprobar_activacion.ps1','cargar_motor.ps1','motor_fuentes.json','diagnostico.ps1','catalogos.json','modelos_puertos.json']+manifest['sources']
+    for name in assets:
         command += ['--add-data',str(ROOT/'Scripts'/name)+os.pathsep+'manual_tests']
+    for path in (native,Path(str(native)+'.json')):
+        command += ['--add-data',str(path)+os.pathsep+'manual_tests']
     command.append(str(ROOT/'main.py'))
     log_path = ENGINE / 'compilacion.log'
     with log_path.open('w', encoding='utf-8') as log:

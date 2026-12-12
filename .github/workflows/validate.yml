@@ -1,0 +1,26 @@
+name: Validate audit app
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -q
+      - shell: powershell
+        run: |
+          ./Scripts/probar.ps1
+          ./Engine/probar_motor.ps1
+          ./Engine/probar_aislamiento.ps1
+          ./Engine/probar_hardware.ps1
+          ./Engine/compilar_motor.ps1 -OutputPath "$env:RUNNER_TEMP/AuditHardware.dll"

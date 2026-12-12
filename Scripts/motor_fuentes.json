@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "sources": [
+    "keyboard_layout.cs",
+    "hardware_tests.cs",
+    "advanced_tests.cs",
+    "gpu_benchmark.cs",
+    "audio_levels.cs",
+    "hotspot_settings.cs",
+    "wifi_test.cs",
+    "bluetooth_test.cs",
+    "optional_hardware.cs",
+    "audit_context.cs",
+    "component_info.cs",
+    "usb_socket.cs",
+    "audit_ports.cs",
+    "component_summary.cs",
+    "display_native.cs",
+    "storage_checks.cs"
+  ]
+}

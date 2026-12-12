@@ -1,10 +1,10 @@
-﻿# Windows UI regression check. Opens test windows with simulated data; no device queries/tests.
+﻿﻿# Windows UI regression check. Opens test windows with simulated data; no device queries/tests.
 param([string]$OutputDirectory=(Join-Path $PSScriptRoot 'build/layout-checks'))
 $ErrorActionPreference='Stop'
 if ($env:OS -ne 'Windows_NT' -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {throw 'Ejecuta con Windows PowerShell -STA en Windows.'}
 $root=Split-Path $PSScriptRoot -Parent
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing,System.Management
-$files=@('hardware_tests.cs','keyboard_layout.cs','advanced_tests.cs','gpu_benchmark.cs','test_automation.cs','audit_context.cs','optional_hardware.cs','component_info.cs','audit_ports.cs','usb_socket.cs','component_summary.cs','display_native.cs') | ForEach-Object {Join-Path $root ('Scripts/'+$_)}
+$files=@((Get-Content (Join-Path $root 'Scripts/motor_fuentes.json') -Raw | ConvertFrom-Json).sources | ForEach-Object {Join-Path $root ('Scripts/'+$_)})
 Add-Type -Path $files -ReferencedAssemblies System,System.Windows.Forms,System.Drawing,System.Management,System.Core,System.Runtime.Serialization,System.Xml
 [AdvancedAuditForm]::LayoutTestMode=$true
 $json=@{version=1;serial='PRUEBA-UI';device='Sobremesa';captured='DATOS SIMULADOS';sections=@(@{key='puertos';title='PUERTOS';status='ready';rows=@(@{label='USB-A 1';value='Marcado';tone='normal'})})} | ConvertTo-Json -Depth 8 -Compress

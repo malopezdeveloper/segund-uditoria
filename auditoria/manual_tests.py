@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import sys
 from PySide6.QtCore import QObject, QProcess, Signal
+from .test_results import decode_result
 from .snapshots import application_directory
 from .audit_context import encode_context
 from .port_verification import decode_port_packet,MAX_PACKET
@@ -41,6 +42,7 @@ class ManualTests(QObject):
         self.report_directory=None
         self.mode=None
         self.results={}
+        self.result_details={}
         self._output=bytearray()
         self._expected_ports={}
 
@@ -89,6 +91,11 @@ class ManualTests(QObject):
         while b'\n' in self._output:
             line,_,remaining=self._output.partition(b'\n');self._output=bytearray(remaining)
             try:
+                result=decode_result(bytes(line))
+                if result is not None:
+                    self.result_details[result.test]=result
+                    logging.info('Resultado %s: %s; origen=%s',result.test,result.verdict,result.method)
+                    continue
                 packet=decode_port_packet(bytes(line),self._expected_ports,with_verdict=True,with_inventory=True)
                 if packet is not None:
                     rows,verdict,edited=packet
@@ -110,7 +117,7 @@ class ManualTests(QObject):
         # Do not log stdout: it may include speech/camera or user-specific data.
         if code in (20,21) and status==QProcess.ExitStatus.NormalExit and not self.stopping:
             self.results[self.mode]='OK' if code==20 else 'F'
-            logging.info('Valoración manual %s: %s',self.mode,self.results[self.mode])
+            logging.info('Resultado %s: %s; origen=%s',self.mode,self.results[self.mode],self.result_details[self.mode].method if self.mode in self.result_details else 'manual (auxiliar anterior)')
             self.evaluated.emit(self.mode,self.results[self.mode])
         elif (code or status==QProcess.ExitStatus.CrashExit) and not self.stopping:
             logging.error('Prueba %s terminó con código=%s estado=%s',self.mode,code,status)
