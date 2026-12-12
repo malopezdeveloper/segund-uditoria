@@ -27,8 +27,10 @@ class SnapshotTests(unittest.TestCase):
 
     def test_exe_directory_not_bundle_temporary_directory(self):
         import auditoria.snapshots as module
-        with patch.object(module.sys,'frozen',True,create=True),patch.object(module.sys,'executable','/usb/SegundaAuditoria.exe'):
-            self.assertEqual(application_directory(),Path('/usb'))
+        with TemporaryDirectory() as temp:
+            usb=Path(temp).resolve()
+            with patch.object(module.sys,'frozen',True,create=True),patch.object(module.sys,'executable',str(usb/'SegundaAuditoria.exe')):
+                self.assertEqual(application_directory(),usb)
 
     def test_png_folder_and_collision_preserve_old_photo(self):
         with TemporaryDirectory() as temp:

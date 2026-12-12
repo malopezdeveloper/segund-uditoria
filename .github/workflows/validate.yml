@@ -9,13 +9,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     env:
-      QT_QPA_PLATFORM: offscreen
+      QT_QPA_PLATFORM: windows
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
+      - run: python -c "from PySide6.QtWidgets import QApplication; from PySide6.QtGui import QFontInfo,QFontMetricsF; from auditoria.ui import font; app=QApplication([]); print('platform',app.platformName(),'DPI',app.primaryScreen().logicalDotsPerInch(),'font',QFontInfo(font(18)).family(),'height',QFontMetricsF(font(18)).height())"
       - run: python -m unittest discover -s tests -q
       - shell: powershell
         run: |
